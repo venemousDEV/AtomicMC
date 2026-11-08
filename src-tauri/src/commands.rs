@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::{error::AppError, paths};
+use crate::{error::AppError, meta::manifest, paths};
 
 /// Basic info about the launcher, shown by the frontend.
 #[derive(Serialize)]
@@ -22,4 +22,28 @@ pub fn get_app_info() -> Result<AppInfo, AppError> {
         app_version: env!("CARGO_PKG_VERSION").to_string(),
         root_dir: paths::root_dir()?.to_string_lossy().into_owned(),
     })
+}
+
+/// One version shown in the version list.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionSummary {
+    id: String,
+    version_type: String,
+    release_time: String,
+}
+
+/// Returns all versions from the Mojang manifest (cached copy when offline).
+#[tauri::command]
+pub async fn list_versions() -> Result<Vec<VersionSummary>, AppError> {
+    let fetched = manifest::fetch_version_manifest().await?;
+    Ok(fetched
+        .versions
+        .into_iter()
+        .map(|version| VersionSummary {
+            id: version.id,
+            version_type: version.version_type,
+            release_time: version.release_time,
+        })
+        .collect())
 }

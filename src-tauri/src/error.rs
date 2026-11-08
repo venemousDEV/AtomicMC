@@ -11,6 +11,16 @@ pub enum AppError {
     #[error("File system error: {0}")]
     Io(std::io::Error),
 
+    /// An HTTP request failed (downloading manifests, versions, ...).
+    #[error("Network error: {0}")]
+    Http(reqwest::Error),
+
+    // `#[from]` auto-generates the From implementations listed at the bottom
+    // of this file, so `?` works on `reqwest` and `serde_json` errors too.
+    /// A response could not be parsed as JSON.
+    #[error("Invalid JSON: {0}")]
+    Json(#[from] serde_json::Error),
+
     /// Catch-all for errors that only need a message (bad input, etc.).
     #[error("{0}")]
     Message(String),
@@ -28,6 +38,13 @@ impl AppError {
 impl From<std::io::Error> for AppError {
     fn from(err: std::io::Error) -> Self {
         AppError::Io(err)
+    }
+}
+
+// Same for `reqwest::Error` (the JSON one comes from the `#[from]` above).
+impl From<reqwest::Error> for AppError {
+    fn from(err: reqwest::Error) -> Self {
+        AppError::Http(err)
     }
 }
 
