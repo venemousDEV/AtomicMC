@@ -10,7 +10,7 @@ mod instance;
 mod java;
 mod launch;
 mod loaders;
-mod meta;
+pub mod meta;
 mod mods;
 pub mod paths;
 

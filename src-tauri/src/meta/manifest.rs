@@ -97,17 +97,23 @@ fn cache_file() -> Result<std::path::PathBuf, AppError> {
     Ok(paths::meta_dir()?.join(CACHE_FILE_NAME))
 }
 
-/// Downloads the manifest text. Returns `None` when the network fails (so
-/// the caller can fall back to the cached copy).
+/// Downloads the version manifest text. Returns `None` when the network
+/// fails (so the caller can fall back to the cached copy).
 async fn download_manifest_text() -> Option<String> {
+    http_get_text(VERSION_MANIFEST_URL).await
+}
+
+/// Plain HTTP GET helper shared by the meta modules: returns the response
+/// body, or `None` when the request fails or the server says no.
+pub(crate) async fn http_get_text(url: &str) -> Option<String> {
     let client = reqwest::Client::builder()
         .user_agent(concat!("AtomicMC/", env!("CARGO_PKG_VERSION")))
         .build()
         .ok()?;
 
-    let response = client.get(VERSION_MANIFEST_URL).send().await.ok()?;
+    let response = client.get(url).send().await.ok()?;
     if !response.status().is_success() {
-        tracing::warn!("Mojang returned HTTP {}", response.status());
+        tracing::warn!("GET {url} failed with HTTP {}", response.status());
         return None;
     }
     response.text().await.ok()
