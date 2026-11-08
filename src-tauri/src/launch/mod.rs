@@ -1,1 +1,1015 @@
-//! Classpath, argument building, natives, process spawn.
+//! Building the command line that starts Minecraft for one instance.
+//!
+//! A launch needs three things that the version JSON alone does not contain:
+//! the instance settings (memory, extra JVM arguments), the account (name,
+//! UUID, token) and the launcher's shared folders (libraries, assets). This
+//! module combines them into a [`LaunchCommand`]:
+//!
+//! ```text
+//! java -Xms512M -Xmx4096M -Djava.library.path=... -cp <classpath> \
+//!      net.minecraft.client.main.Main --username Steve --uuid ... ...
+//! ```
+//!
+//! Both argument formats from AGENTS.md are supported:
+//!
+//! - old versions (`minecraftArguments`) have only game arguments, so the
+//!   classpath and the natives folder are added here by hand;
+//! - new versions (`arguments.game` / `arguments.jvm`) describe their own JVM
+//!   arguments, already filtered by OS/feature rules in `meta::version`.
+//!
+//! Every `${placeholder}` is filled in before the game is started. Offline
+//! accounts launch with `--accessToken 0` and `--userType legacy`, exactly
+//! like vanilla offline mode.
+//!
+//! Building the command is pure (no disk or network access), which keeps it
+//! unit-testable; [`prepare`] is the small async wrapper that resolves the
+//! real folders and loads the version JSON.
+//!
+//! The second half of the module runs the game: [`launch_instance`] installs
+//! the version when needed and starts it, [`spawn`] streams the process
+//! output as "game-log" events, reports "game-exited" when it ends and
+//! [`kill`] stops it.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::process::Stdio;
+use std::sync::{Mutex, OnceLock};
+
+use serde::Serialize;
+use tauri::Emitter;
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::sync::oneshot;
+
+use crate::auth::{Account, AccountType};
+use crate::error::AppError;
+use crate::instance::Instance;
+use crate::meta::version::{self, Library, Version};
+
+/// Launcher name reported to the game (telemetry / crash reports).
+const LAUNCHER_NAME: &str = crate::paths::APP_NAME;
+/// Launcher version reported to the game.
+const LAUNCHER_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The character that separates classpath entries: `;` on Windows, `:` on
+/// Linux/macOS (kept here so the launch code is easy to port).
+const CLASSPATH_SEPARATOR: &str = if cfg!(windows) { ";" } else { ":" };
+
+/// Everything needed to start the game.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchCommand {
+    /// Java executable to run (callers resolve it, e.g. auto-detect later).
+    pub java: String,
+    /// Full argument list: JVM options, main class, game arguments.
+    pub args: Vec<String>,
+    /// The game directory the process runs in (the instance's `minecraft/`).
+    pub working_dir: String,
+}
+
+impl LaunchCommand {
+    /// The whole command as one line, for logs. Pieces containing spaces are
+    /// quoted so the line can be copy-pasted into a shell.
+    pub fn as_command_line(&self) -> String {
+        let mut line = quote_if_needed(&self.java);
+        for arg in &self.args {
+            line.push(' ');
+            line.push_str(&quote_if_needed(arg));
+        }
+        line
+    }
+}
+
+/// Wraps a piece in double quotes when it contains a space.
+fn quote_if_needed(piece: &str) -> String {
+    if piece.contains(' ') {
+        format!("\"{piece}\"")
+    } else {
+        piece.to_string()
+    }
+}
+
+/// Loads an instance's version JSON (cached copy as offline fallback) and
+/// builds its launch command. This is what a "launch instance" command calls.
+pub async fn prepare(
+    instances_dir: &Path,
+    instance: &Instance,
+    account: &Account,
+    java: &str,
+) -> Result<LaunchCommand, AppError> {
+    let version = version::fetch_version_by_id(&instance.mc_version).await?;
+    let root = crate::paths::root_dir()?;
+    let game_dir = crate::instance::minecraft_dir(instances_dir, &instance.id);
+    tokio::fs::create_dir_all(&game_dir).await?;
+
+    let command = build_command(&version, instance, account, java, &root, &game_dir)?;
+    tracing::info!("launch command: {}", command.as_command_line());
+    Ok(command)
+}
+
+/// Builds the full command line for one instance and account.
+///
+/// `root` is the launcher root (`libraries/`, `assets/`, `versions/` live in
+/// it) and `game_dir` the instance's `minecraft/` folder.
+pub fn build_command(
+    version: &Version,
+    instance: &Instance,
+    account: &Account,
+    java: &str,
+    root: &Path,
+    game_dir: &Path,
+) -> Result<LaunchCommand, AppError> {
+    // Microsoft accounts need real tokens, which this phase does not have.
+    if account.kind != AccountType::Offline {
+        return Err(AppError::message(
+            "Only offline accounts can be launched right now",
+        ));
+    }
+
+    let libraries_dir = root.join("libraries");
+    let assets_dir = root.join("assets");
+    let natives_dir = root.join("versions").join(&version.id).join("natives");
+    let classpath = build_classpath(version, root);
+
+    let placeholders = placeholders_for(
+        version,
+        account,
+        &libraries_dir,
+        &assets_dir,
+        &natives_dir,
+        &classpath,
+        game_dir,
+    );
+
+    // Memory comes first so the version's own JVM arguments (and the user's)
+    // can still override a value if they contain one.
+    let mut args = vec![
+        format!("-Xms{}M", instance.memory_min),
+        format!("-Xmx{}M", instance.memory_max),
+    ];
+
+    // JVM arguments declared by the version JSON (empty for old versions).
+    let version_jvm: Vec<String> = version
+        .jvm_arguments()
+        .iter()
+        .map(|piece| substitute(piece, &placeholders))
+        .collect();
+    let has_library_path = version_jvm
+        .iter()
+        .any(|piece| piece.starts_with("-Djava.library.path="));
+    let has_classpath = version_jvm
+        .iter()
+        .any(|piece| piece == "-cp" || piece == "-classpath" || piece.starts_with("-cp="));
+
+    // Old versions describe no JVM arguments at all, but Java still needs the
+    // natives folder and the classpath.
+    if !has_library_path {
+        args.push(format!("-Djava.library.path={}", natives_dir.display()));
+    }
+    args.extend(version_jvm);
+    if !has_classpath {
+        args.push("-cp".to_string());
+        args.push(classpath);
+    }
+
+    // Instance settings: the user's extra JVM flags (e.g. "-XX:+UseG1GC"),
+    // which also lets them override the memory flags above.
+    args.extend(instance.jvm_args.split_whitespace().map(str::to_owned));
+
+    // Main class, then the game arguments from the version JSON.
+    args.push(version.main_class.clone());
+    args.extend(
+        version
+            .game_arguments()
+            .iter()
+            .map(|piece| substitute(piece, &placeholders)),
+    );
+
+    let command = LaunchCommand {
+        java: java.to_string(),
+        args,
+        working_dir: game_dir.to_string_lossy().into_owned(),
+    };
+    tracing::debug!("built launch command: {}", command.as_command_line());
+    Ok(command)
+}
+
+/// Builds the Java classpath: every active library's plain jar in manifest
+/// order, then the client jar (see AGENTS.md).
+fn build_classpath(version: &Version, root: &Path) -> String {
+    let libraries_dir = root.join("libraries");
+    let mut entries: Vec<String> = Vec::new();
+
+    for library in version.active_libraries() {
+        if let Some(path) = library_jar_path(library) {
+            entries.push(
+                join_maven_path(&libraries_dir, &path)
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        }
+    }
+    entries.push(
+        root.join("versions")
+            .join(&version.id)
+            .join(format!("{}.jar", version.id))
+            .to_string_lossy()
+            .into_owned(),
+    );
+    entries.join(CLASSPATH_SEPARATOR)
+}
+
+/// Joins a slash-separated maven path ("com/mojang/netty/...jar") onto a
+/// folder using the platform separator, so logged paths look normal on
+/// Windows instead of mixing `\` and `/`.
+fn join_maven_path(folder: &Path, relative: &str) -> std::path::PathBuf {
+    let mut path = folder.to_path_buf();
+    for part in relative.split('/').filter(|part| !part.is_empty()) {
+        path.push(part);
+    }
+    path
+}
+
+/// The path of a library's plain jar below `libraries/`, or `None` for
+/// libraries that only have native-classifier jars (those go in the natives
+/// folder instead of the classpath).
+fn library_jar_path(library: &Library) -> Option<String> {
+    if let Some(downloads) = &library.downloads {
+        // `artifact` is the normal jar; natives-only libraries lack it.
+        let artifact = downloads.artifact.as_ref()?;
+        return Some(
+            artifact
+                .path
+                .clone()
+                .unwrap_or_else(|| crate::install::maven_path(&library.name, None)),
+        );
+    }
+    // Very old metadata has no `downloads` block; derive the maven path from
+    // the coordinates instead (the same layout the installer uses).
+    Some(crate::install::maven_path(&library.name, None))
+}
+
+/// Every value a `${placeholder}` can expand to for this launch.
+fn placeholders_for(
+    version: &Version,
+    account: &Account,
+    libraries_dir: &Path,
+    assets_dir: &Path,
+    natives_dir: &Path,
+    classpath: &str,
+    game_dir: &Path,
+) -> HashMap<&'static str, String> {
+    // Offline accounts use a throwaway token and the "legacy" user type.
+    let access_token = "0";
+    let user_type = "legacy";
+    let version_type = version.r#type.as_deref().unwrap_or("release").to_string();
+
+    HashMap::from([
+        ("auth_player_name", account.username.clone()),
+        // The game accepts the UUID with or without dashes (Minecraft Wiki).
+        ("auth_uuid", account.uuid.clone()),
+        ("auth_access_token", access_token.to_string()),
+        // Pre-1.6 versions use this combined `--session` value.
+        (
+            "auth_session",
+            format!("token:{access_token}:{}", account.uuid),
+        ),
+        ("user_type", user_type.to_string()),
+        ("user_properties", "{}".to_string()),
+        ("clientid", String::new()),
+        ("auth_xuid", String::new()),
+        ("version_name", version.id.clone()),
+        ("version_type", version_type),
+        ("game_directory", game_dir.to_string_lossy().into_owned()),
+        ("assets_root", assets_dir.to_string_lossy().into_owned()),
+        ("assets_index_name", version.asset_index.id.clone()),
+        // Old (pre-1.7) versions read assets from this unpacked folder.
+        (
+            "game_assets",
+            assets_dir
+                .join("virtual")
+                .join(&version.asset_index.id)
+                .to_string_lossy()
+                .into_owned(),
+        ),
+        (
+            "natives_directory",
+            natives_dir.to_string_lossy().into_owned(),
+        ),
+        ("classpath", classpath.to_string()),
+        ("classpath_separator", CLASSPATH_SEPARATOR.to_string()),
+        (
+            "library_directory",
+            libraries_dir.to_string_lossy().into_owned(),
+        ),
+        ("launcher_name", LAUNCHER_NAME.to_string()),
+        ("launcher_version", LAUNCHER_VERSION.to_string()),
+    ])
+}
+
+/// Replaces every `${name}` in `text` with its value. Unknown placeholders
+/// are left alone and logged: they should only appear behind feature rules
+/// that never match, so seeing one means the launcher is missing a value.
+fn substitute(text: &str, placeholders: &HashMap<&'static str, String>) -> String {
+    let mut result = text.to_string();
+    for (name, value) in placeholders {
+        result = result.replace(&format!("${{{name}}}"), value);
+    }
+    if result.contains("${") {
+        tracing::warn!("launch argument '{result}' still contains a placeholder");
+    }
+    result
+}
+
+// ---------------------------------------------------------------------------
+// Running the game
+// ---------------------------------------------------------------------------
+
+/// One line of game output, emitted to the frontend as "game-log".
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameLogEvent {
+    /// Instance whose game printed the line.
+    pub instance_id: String,
+    /// Which pipe it came from: "stdout" or "stderr".
+    pub stream: String,
+    /// The line itself, without its newline.
+    pub line: String,
+}
+
+/// Emitted to the frontend as "game-exited" once the process is gone.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameExitedEvent {
+    /// Instance whose game ended.
+    pub instance_id: String,
+    /// Exit code, or `None` when killed or the OS could not report one.
+    pub code: Option<i32>,
+}
+
+/// Kill handles of running games, keyed by instance id. Sending on the
+/// channel asks the task that owns the child process to stop it.
+fn running_games() -> &'static Mutex<HashMap<String, oneshot::Sender<()>>> {
+    static RUNNING: OnceLock<Mutex<HashMap<String, oneshot::Sender<()>>>> = OnceLock::new();
+    RUNNING.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// The Java executable for an instance: its configured `java_path`, else
+/// plain `java` from PATH (real Java detection arrives in Phase 4).
+pub fn java_executable(instance: &Instance) -> String {
+    instance
+        .java_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|path| !path.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| "java".to_string())
+}
+
+/// Installs the instance's version when its client jar is missing, emitting
+/// the usual "install-progress" events so the UI can show the download.
+async fn ensure_installed(
+    instance: &Instance,
+    root: &Path,
+    app: &tauri::AppHandle,
+) -> Result<(), AppError> {
+    if crate::install::is_installed(root, &instance.mc_version) {
+        return Ok(());
+    }
+    tracing::info!(
+        "version {} is not installed yet; installing before launch",
+        instance.mc_version
+    );
+    let version = version::fetch_version_by_id(&instance.mc_version).await?;
+    let cancel = crate::install::register_cancel_token(&instance.mc_version);
+    let progress = crate::install::progress_events(app.clone());
+    let result = crate::install::install_version(&version, root, &cancel, Some(progress)).await;
+    crate::install::unregister_cancel_token(&instance.mc_version);
+    result
+}
+
+/// Installs the version if needed, builds the command and starts the game.
+/// Returns the Java process id.
+pub async fn launch_instance(
+    instances_dir: &Path,
+    instance: &Instance,
+    account: &Account,
+    app: &tauri::AppHandle,
+) -> Result<u32, AppError> {
+    let root = crate::paths::root_dir()?;
+    ensure_installed(instance, &root, app).await?;
+
+    let java = java_executable(instance);
+    let command = prepare(instances_dir, instance, account, &java).await?;
+    spawn(&command, &instance.id, app)
+}
+
+/// Ids of every instance whose game is running right now.
+pub fn running_instances() -> Vec<String> {
+    let mut ids: Vec<String> = running_games()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .keys()
+        .cloned()
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// Asks a running instance's game to stop. The "game-exited" event follows.
+pub fn kill(instance_id: &str) -> Result<(), AppError> {
+    let sender = running_games()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .remove(instance_id);
+    match sender {
+        Some(sender) => {
+            // The exit task is waiting on this channel and kills the child.
+            let _ = sender.send(());
+            tracing::info!("killing the game of instance {instance_id}");
+            Ok(())
+        }
+        None => Err(AppError::message("This instance is not running")),
+    }
+}
+
+/// Receives one game log line (the real app turns this into an event).
+type LogCallback = std::sync::Arc<dyn Fn(GameLogEvent) + Send + Sync>;
+/// Receives the exit notice (the real app turns this into an event).
+type ExitCallback = std::sync::Arc<dyn Fn(GameExitedEvent) + Send + Sync>;
+
+/// Starts the game, streams its output as "game-log" events and emits
+/// "game-exited" when it ends. Returns the process id.
+pub fn spawn(
+    command: &LaunchCommand,
+    instance_id: &str,
+    app: &tauri::AppHandle,
+) -> Result<u32, AppError> {
+    let log_app = app.clone();
+    let exit_app = app.clone();
+    spawn_tracked(
+        command,
+        instance_id,
+        std::sync::Arc::new(move |event| {
+            let _ = log_app.emit("game-log", event);
+        }),
+        std::sync::Arc::new(move |event| {
+            let _ = exit_app.emit("game-exited", event);
+        }),
+    )
+}
+
+/// The part of [`spawn`] that does not know about Tauri: it calls `on_log`
+/// for every output line and `on_exit` once the process is gone. Separate so
+/// tests can run a real (short-lived) process without an app handle.
+fn spawn_tracked(
+    command: &LaunchCommand,
+    instance_id: &str,
+    on_log: LogCallback,
+    on_exit: ExitCallback,
+) -> Result<u32, AppError> {
+    // Claim the slot before spawning: two Play clicks must not start two
+    // games for the same instance.
+    let mut games = running_games()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if games.contains_key(instance_id) {
+        return Err(AppError::message("This instance is already running"));
+    }
+
+    let mut process = tokio::process::Command::new(&command.java);
+    process
+        .args(&command.args)
+        .current_dir(&command.working_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    // On Windows java.exe would otherwise open its own console window.
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        process.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let mut child = process.spawn().map_err(|error| {
+        AppError::message(format!(
+            "Could not start Java ({}): {error}. Is Java installed and on PATH?",
+            command.java
+        ))
+    })?;
+    let pid = child.id().unwrap_or(0);
+    tracing::info!("started instance {instance_id} (pid {pid})");
+
+    // One task per pipe: each line becomes a "game-log" event.
+    if let Some(stdout) = child.stdout.take() {
+        spawn_log_reader(stdout, instance_id.to_string(), "stdout", on_log.clone());
+    }
+    if let Some(stderr) = child.stderr.take() {
+        spawn_log_reader(stderr, instance_id.to_string(), "stderr", on_log);
+    }
+
+    let (kill_tx, kill_rx) = oneshot::channel::<()>();
+    games.insert(instance_id.to_string(), kill_tx);
+    drop(games);
+
+    // Wait for the process (or a kill request), then report its exit code.
+    let instance = instance_id.to_string();
+    tokio::spawn(async move {
+        let status = tokio::select! {
+            result = child.wait() => result.ok(),
+            _ = kill_rx => {
+                let _ = child.kill().await;
+                child.wait().await.ok()
+            }
+        };
+        running_games()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(&instance);
+        let code = status.and_then(|status| status.code());
+        tracing::info!("instance {instance} exited with code {code:?}");
+        on_exit(GameExitedEvent {
+            instance_id: instance,
+            code,
+        });
+    });
+
+    Ok(pid)
+}
+
+/// Reads one of the game's pipes line by line and reports "game-log" events.
+fn spawn_log_reader<R>(reader: R, instance_id: String, stream: &'static str, on_log: LogCallback)
+where
+    R: tokio::io::AsyncRead + Unpin + Send + 'static,
+{
+    tokio::spawn(async move {
+        let mut lines = BufReader::new(reader).lines();
+        loop {
+            match lines.next_line().await {
+                Ok(Some(line)) => {
+                    on_log(GameLogEvent {
+                        instance_id: instance_id.clone(),
+                        stream: stream.to_string(),
+                        line,
+                    });
+                }
+                Ok(None) => break, // the pipe closed
+                Err(error) => {
+                    tracing::warn!("could not read game {stream}: {error}");
+                    break;
+                }
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::auth::{AccountData, offline_uuid};
+    use crate::instance::Loader;
+    use crate::meta::version::parse_version_json;
+
+    /// Reads a real version JSON fixture (1.8.9 or 1.21.4).
+    fn fixture_version(name: &str) -> Version {
+        let text = std::fs::read_to_string(format!(
+            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/{}.json"),
+            name
+        ))
+        .expect("fixture file should exist");
+        parse_version_json(&text).expect("fixture should parse")
+    }
+
+    /// An instance with known memory settings and custom JVM arguments.
+    fn test_instance(mc_version: &str) -> Instance {
+        Instance {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: "Test instance".to_string(),
+            icon: String::new(),
+            group: None,
+            mc_version: mc_version.to_string(),
+            loader: Loader::None,
+            java_path: None,
+            memory_min: 512,
+            memory_max: 4096,
+            jvm_args: "-XX:+UseG1GC -Dcustom.setting=1".to_string(),
+            created: 0,
+            last_played: None,
+        }
+    }
+
+    /// An offline account with the vanilla generated UUID.
+    fn offline_account(name: &str) -> Account {
+        Account {
+            kind: AccountType::Offline,
+            username: name.to_string(),
+            uuid: offline_uuid(name),
+            data: AccountData::Offline,
+        }
+    }
+
+    /// The value after `flag` in an argument list (the way Java reads them).
+    fn value_after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
+        let index = args.iter().position(|arg| arg == flag)?;
+        args.get(index + 1).map(String::as_str)
+    }
+
+    /// How many times `needle` appears in `args`.
+    fn count(args: &[String], needle: &str) -> usize {
+        args.iter().filter(|arg| arg.as_str() == needle).count()
+    }
+
+    #[test]
+    fn builds_1_8_9_command_with_every_placeholder_filled() {
+        let version = fixture_version("1.8.9");
+        let instance = test_instance("1.8.9");
+        let account = offline_account("Steve");
+        let root = PathBuf::from("C:/data/AtomicMC");
+        let game_dir = root.join("instances").join(&instance.id).join("minecraft");
+
+        let command = build_command(&version, &instance, &account, "java.exe", &root, &game_dir)
+            .expect("1.8.9 should build");
+
+        assert_eq!(command.java, "java.exe");
+        assert_eq!(command.working_dir, game_dir.to_string_lossy());
+
+        // Memory, then the classpath Java needs (1.8.9 has no JVM arguments
+        // in its JSON, so the launcher adds them).
+        assert_eq!(command.args[0], "-Xms512M");
+        assert_eq!(command.args[1], "-Xmx4096M");
+        assert_eq!(
+            command.args[2],
+            format!(
+                "-Djava.library.path={}",
+                root.join("versions")
+                    .join("1.8.9")
+                    .join("natives")
+                    .display()
+            )
+        );
+        let cp_index = command
+            .args
+            .iter()
+            .position(|arg| arg == "-cp")
+            .expect("a classpath flag is added");
+        let classpath = &command.args[cp_index + 1];
+        assert!(
+            classpath.contains(&format!(
+                "{}versions{}1.8.9{}1.8.9.jar",
+                std::path::MAIN_SEPARATOR,
+                std::path::MAIN_SEPARATOR,
+                std::path::MAIN_SEPARATOR
+            )),
+            "the client jar must end the classpath: {classpath}"
+        );
+        assert!(
+            classpath.contains("netty-1.8.8.jar"),
+            "libraries belong on the classpath: {classpath}"
+        );
+        assert!(
+            !classpath.contains("natives"),
+            "native classifier jars must not be on the classpath: {classpath}"
+        );
+
+        // Custom JVM args sit between the version JVM args and the main class.
+        let main_index = command
+            .args
+            .iter()
+            .position(|arg| *arg == version.main_class)
+            .expect("main class is present");
+        assert_eq!(count(&command.args, &version.main_class), 1);
+        let custom = command
+            .args
+            .iter()
+            .position(|arg| arg == "-XX:+UseG1GC")
+            .expect("custom JVM args are kept");
+        assert!(custom > cp_index && custom < main_index);
+        assert!(command.args.contains(&"-Dcustom.setting=1".to_string()));
+
+        // Game arguments from the old `minecraftArguments` string.
+        let args = &command.args[main_index..];
+        assert_eq!(value_after(args, "--username"), Some("Steve"));
+        assert_eq!(value_after(args, "--uuid"), Some(account.uuid.as_str()));
+        assert_eq!(value_after(args, "--accessToken"), Some("0"));
+        assert_eq!(value_after(args, "--userType"), Some("legacy"));
+        assert_eq!(value_after(args, "--version"), Some("1.8.9"));
+        assert_eq!(value_after(args, "--assetIndex"), Some("1.8"));
+        assert_eq!(
+            value_after(args, "--assetsDir"),
+            Some(root.join("assets").to_string_lossy().as_ref())
+        );
+        assert_eq!(
+            value_after(args, "--gameDir"),
+            Some(game_dir.to_string_lossy().as_ref())
+        );
+        assert_eq!(value_after(args, "--userProperties"), Some("{}"));
+
+        // Nothing leaked through unfilled.
+        assert!(command.args.iter().all(|arg| !arg.contains("${")));
+        // And the full line reads like a real launch command.
+        let line = command.as_command_line();
+        assert!(line.starts_with("java.exe -Xms512M -Xmx4096M "));
+        assert!(line.contains("net.minecraft.client.main.Main --username Steve"));
+        // `cargo test launch -- --nocapture` prints the line for inspection.
+        println!("1.8.9:\n{line}");
+    }
+
+    #[test]
+    fn builds_1_21_4_command_from_the_new_argument_format() {
+        let version = fixture_version("1.21.4");
+        let instance = test_instance("1.21.4");
+        let account = offline_account("Alex");
+        let root = PathBuf::from("C:/data/AtomicMC");
+        let game_dir = root.join("instances").join(&instance.id).join("minecraft");
+
+        let command = build_command(&version, &instance, &account, "javaw.exe", &root, &game_dir)
+            .expect("1.21.4 should build");
+
+        let natives_dir = root.join("versions").join("1.21.4").join("natives");
+        let natives = format!("-Djava.library.path={}", natives_dir.display());
+
+        // The version's own JVM arguments are used, with our values filled in.
+        assert!(
+            command.args.contains(&natives),
+            "the version's natives flag should be substituted, not duplicated"
+        );
+        assert_eq!(
+            command.args.iter().filter(|arg| *arg == &natives).count(),
+            1
+        );
+        assert!(
+            command
+                .args
+                .contains(&format!("-Djna.tmpdir={}", natives_dir.display()))
+        );
+        assert!(
+            command
+                .args
+                .contains(&format!("-Dminecraft.launcher.brand={LAUNCHER_NAME}"))
+        );
+        assert!(
+            command
+                .args
+                .contains(&format!("-Dminecraft.launcher.version={LAUNCHER_VERSION}"))
+        );
+
+        // Windows-only rule applied, macOS-only rule dropped.
+        assert!(
+            command
+                .args
+                .iter()
+                .any(|arg| arg.starts_with("-XX:HeapDumpPath="))
+        );
+        assert!(!command.args.contains(&"-XstartOnFirstThread".to_string()));
+
+        // Exactly one classpath, and it is the client jar plus libraries.
+        assert_eq!(count(&command.args, "-cp"), 1);
+        let cp_index = command
+            .args
+            .iter()
+            .position(|arg| arg == "-cp")
+            .expect("classpath flag");
+        let classpath = &command.args[cp_index + 1];
+        assert!(classpath.contains("versions") && classpath.ends_with("1.21.4.jar"));
+        assert!(classpath.contains("lwjgl"));
+        // Since 1.19 the LWJGL native jars are separate library entries *on
+        // the classpath*; the rules keep the Windows ones and drop the rest.
+        assert!(classpath.contains("natives-windows"));
+        assert!(!classpath.contains("natives-linux"));
+        assert!(!classpath.contains("natives-macos"));
+
+        // The instance's extra JVM arguments are kept, memory is applied, and
+        // the main class comes after all JVM options.
+        let main_index = command
+            .args
+            .iter()
+            .position(|arg| *arg == version.main_class)
+            .expect("main class");
+        assert_eq!(command.args[0], "-Xms512M");
+        assert_eq!(command.args[1], "-Xmx4096M");
+        let custom = command
+            .args
+            .iter()
+            .position(|arg| arg == "-XX:+UseG1GC")
+            .expect("custom JVM arg");
+        assert!(custom > cp_index && custom < main_index);
+
+        // Game arguments: values substituted, feature-gated ones left out.
+        let args = &command.args[main_index..];
+        assert_eq!(value_after(args, "--username"), Some("Alex"));
+        assert_eq!(value_after(args, "--uuid"), Some(account.uuid.as_str()));
+        assert_eq!(value_after(args, "--accessToken"), Some("0"));
+        assert_eq!(value_after(args, "--userType"), Some("legacy"));
+        assert_eq!(value_after(args, "--clientId"), Some(""));
+        assert_eq!(value_after(args, "--xuid"), Some(""));
+        assert_eq!(value_after(args, "--versionType"), Some("release"));
+        assert!(!args.contains(&"--demo".to_string()));
+        assert!(!args.contains(&"--width".to_string()));
+        assert!(command.args.iter().all(|arg| !arg.contains("${")));
+        // `cargo test launch -- --nocapture` prints the line for inspection.
+        println!("1.21.4:\n{}", command.as_command_line());
+    }
+
+    #[test]
+    fn memory_and_custom_jvm_arguments_come_from_the_instance() {
+        let version = fixture_version("1.21.4");
+        let mut instance = test_instance("1.21.4");
+        instance.memory_min = 1024;
+        instance.memory_max = 8192;
+        instance.jvm_args = "-XX:MaxGCPauseMillis=50".to_string();
+
+        let command = build_command(
+            &version,
+            &instance,
+            &offline_account("Steve"),
+            "java",
+            Path::new("C:/data/AtomicMC"),
+            Path::new("C:/data/AtomicMC/instances/x/minecraft"),
+        )
+        .expect("should build");
+
+        assert!(command.args.contains(&"-Xms1024M".to_string()));
+        assert!(command.args.contains(&"-Xmx8192M".to_string()));
+        assert!(
+            command
+                .args
+                .contains(&"-XX:MaxGCPauseMillis=50".to_string())
+        );
+    }
+
+    #[test]
+    fn java_comes_from_instance_settings_or_path() {
+        let mut instance = test_instance("1.21.4");
+        // No configured path: use whatever `java` is on PATH.
+        assert_eq!(java_executable(&instance), "java");
+        // Blank paths are ignored too.
+        instance.java_path = Some("   ".to_string());
+        assert_eq!(java_executable(&instance), "java");
+        // A configured path wins.
+        instance.java_path = Some("C:\\Java\\bin\\javaw.exe".to_string());
+        assert_eq!(java_executable(&instance), "C:\\Java\\bin\\javaw.exe");
+    }
+
+    /// A unique instance id per test that starts a real process.
+    #[cfg(windows)]
+    fn process_test_id() -> String {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+        format!(
+            "launch-test-{}",
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        )
+    }
+
+    /// Runs a real short-lived process through the spawn bookkeeping and
+    /// checks that both pipes are streamed and the exit code is reported.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn spawn_streams_output_and_reports_the_exit_code() {
+        use std::sync::Arc;
+        use std::time::Duration;
+
+        let instance_id = process_test_id();
+        let logs: Arc<Mutex<Vec<GameLogEvent>>> = Arc::default();
+        let exited: Arc<Mutex<Option<GameExitedEvent>>> = Arc::default();
+        let notify = Arc::new(tokio::sync::Notify::new());
+
+        // `ping` keeps the process alive briefly so the Running state can be
+        // observed, then two lines are printed and the process exits with 3.
+        let command = LaunchCommand {
+            java: "cmd.exe".to_string(),
+            args: vec![
+                "/C".to_string(),
+                "ping -n 2 127.0.0.1 >nul & echo hello-out & echo hello-err 1>&2 & exit 3"
+                    .to_string(),
+            ],
+            working_dir: std::env::temp_dir().to_string_lossy().into_owned(),
+        };
+
+        let logs_task = logs.clone();
+        let exited_task = exited.clone();
+        let notify_task = notify.clone();
+        let pid = spawn_tracked(
+            &command,
+            &instance_id,
+            Arc::new(move |event| logs_task.lock().expect("logs").push(event)),
+            Arc::new(move |event| {
+                *exited_task.lock().expect("exit") = Some(event);
+                notify_task.notify_one();
+            }),
+        )
+        .expect("cmd.exe should start");
+
+        assert!(pid > 0);
+        assert!(
+            running_instances().contains(&instance_id),
+            "a started game is listed as running"
+        );
+
+        tokio::time::timeout(Duration::from_secs(10), notify.notified())
+            .await
+            .expect("the process should exit");
+        let event = exited.lock().expect("exit").clone().expect("exit event");
+        assert_eq!(event.instance_id, instance_id);
+        assert_eq!(event.code, Some(3));
+
+        // The pipe readers may still be draining; give them a moment.
+        for _ in 0..50 {
+            let have_both = {
+                let logs = logs.lock().expect("logs");
+                logs.iter().any(|entry| entry.line.contains("hello-out"))
+                    && logs.iter().any(|entry| entry.line.contains("hello-err"))
+            };
+            if have_both {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let logs = logs.lock().expect("logs");
+        assert!(
+            logs.iter()
+                .any(|entry| entry.stream == "stdout" && entry.line.contains("hello-out"))
+        );
+        assert!(
+            logs.iter()
+                .any(|entry| entry.stream == "stderr" && entry.line.contains("hello-err"))
+        );
+        drop(logs);
+        assert!(!running_instances().contains(&instance_id));
+    }
+
+    /// `kill` stops a long-running process and still reports its exit.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn kill_stops_a_running_process() {
+        use std::sync::Arc;
+        use std::time::Duration;
+
+        let instance_id = process_test_id();
+        let notify = Arc::new(tokio::sync::Notify::new());
+        let exited: Arc<Mutex<Option<GameExitedEvent>>> = Arc::default();
+
+        let command = LaunchCommand {
+            java: "cmd.exe".to_string(),
+            args: vec![
+                "/C".to_string(),
+                // About 30 seconds of waiting, so the kill definitely lands.
+                "ping -n 30 127.0.0.1 >nul".to_string(),
+            ],
+            working_dir: std::env::temp_dir().to_string_lossy().into_owned(),
+        };
+
+        let exited_task = exited.clone();
+        let notify_task = notify.clone();
+        spawn_tracked(
+            &command,
+            &instance_id,
+            Arc::new(|_| {}),
+            Arc::new(move |event| {
+                *exited_task.lock().expect("exit") = Some(event);
+                notify_task.notify_one();
+            }),
+        )
+        .expect("cmd.exe should start");
+
+        assert!(running_instances().contains(&instance_id));
+        kill(&instance_id).expect("killing a running game works");
+
+        tokio::time::timeout(Duration::from_secs(10), notify.notified())
+            .await
+            .expect("the killed process should report its exit");
+        assert_eq!(
+            exited
+                .lock()
+                .expect("exit")
+                .as_ref()
+                .map(|event| event.instance_id.clone()),
+            Some(instance_id.clone())
+        );
+        assert!(!running_instances().contains(&instance_id));
+        // Nothing is left to kill.
+        assert!(kill(&instance_id).is_err());
+    }
+
+    #[test]
+    fn microsoft_accounts_are_rejected_for_now() {
+        let version = fixture_version("1.21.4");
+        let mut account = offline_account("Steve");
+        account.kind = AccountType::Microsoft;
+
+        let result = build_command(
+            &version,
+            &test_instance("1.21.4"),
+            &account,
+            "java",
+            Path::new("C:/data/AtomicMC"),
+            Path::new("C:/data/AtomicMC/instances/x/minecraft"),
+        );
+
+        let error = result.expect_err("Microsoft accounts cannot launch yet");
+        assert!(
+            error.to_string().contains("offline accounts"),
+            "the error should explain what is supported: {error}"
+        );
+    }
+}

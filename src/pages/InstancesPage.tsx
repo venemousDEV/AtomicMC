@@ -1,16 +1,19 @@
 // Instances page: a grid of instance cards backed by the real instance
 // commands. Handles the three states every async view needs (AGENTS.md):
 // loading, error and success, plus dialogs to create / edit / duplicate /
-// delete instances.
+// delete instances. It also runs games: Play / Kill, the "Running" state and
+// the live log console fed by "game-log" / "game-exited" events.
 
 import { useCallback, useEffect, useState } from "react";
 import { LoaderCircle, Plus, RotateCw } from "lucide-react";
+import type { UnlistenFn } from "@tauri-apps/api/event";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { CreateInstanceDialog } from "@/components/instances/CreateInstanceDialog";
 import { DeleteConfirmDialog } from "@/components/instances/DeleteConfirmDialog";
 import { EditInstanceDialog } from "@/components/instances/EditInstanceDialog";
+import { GameLogDialog } from "@/components/instances/GameLogDialog";
 import { InstanceCard } from "@/components/instances/InstanceCard";
 import { InstallProgressDialog } from "@/components/instances/InstallProgressDialog";
 import {
@@ -19,6 +22,17 @@ import {
   type Instance,
 } from "@/lib/instances";
 import { isVersionInstalled } from "@/lib/install";
+import {
+  killInstance,
+  launchInstance,
+  listRunningInstances,
+  onGameExited,
+  onGameLog,
+  type GameLogLine,
+} from "@/lib/launch";
+
+/** Keep at most this many log lines per instance, so memory stays bounded. */
+const MAX_LOG_LINES = 5000;
 
 /** Shows all game instances in a grid, or loading / error / empty states. */
 export default function InstancesPage() {
@@ -27,10 +41,18 @@ export default function InstancesPage() {
   const [installedVersions, setInstalledVersions] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  // The install whose progress dialog is open (null: dialog closed).
-  const [installTarget, setInstallTarget] = useState<{
-    versionId: string;
-    instanceName: string;
+  // Ids of instances whose game is running right now.
+  const [runningIds, setRunningIds] = useState<string[]>([]);
+  // Id of the instance currently being started (install + spawn).
+  const [launchingId, setLaunchingId] = useState<string | null>(null);
+  // Collected game output per instance id.
+  const [logs, setLogs] = useState<Record<string, GameLogLine[]>>({});
+  // Instance whose log console is open, if any.
+  const [logTarget, setLogTarget] = useState<Instance | null>(null);
+  // Install / launch-before-play whose progress dialog is open.
+  const [prepareTarget, setPrepareTarget] = useState<{
+    instance: Instance;
+    mode: "install" | "launch";
   } | null>(null);
 
   // One place to reload the list — used on mount and after every change.
@@ -38,8 +60,9 @@ export default function InstancesPage() {
     setLoading(true);
     setError(null);
     try {
-      const list = await listInstances();
+      const [list, running] = await Promise.all([listInstances(), listRunningInstances()]);
       setInstances(list);
+      setRunningIds(running);
       // Ask once per distinct version whether its files are already there.
       const versions = [...new Set(list.map((instance) => instance.mcVersion))];
       const flags = await Promise.all(
@@ -53,14 +76,48 @@ export default function InstancesPage() {
     }
   }, []);
 
-  // Stable callback so the dialog's install effect does not restart.
-  const handleInstalled = useCallback(() => {
-    void load();
-  }, [load]);
-
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Live game events: append log lines and clear the Running state on exit.
+  // The listeners live here because this page owns the log console.
+  useEffect(() => {
+    let disposed = false;
+    let unlistenLog: UnlistenFn | undefined;
+    let unlistenExit: UnlistenFn | undefined;
+
+    const setup = async () => {
+      unlistenLog = await onGameLog((event) => {
+        if (disposed) return;
+        setLogs((previous) => {
+          const current = previous[event.instanceId] ?? [];
+          const next = [...current, { stream: event.stream, line: event.line }];
+          return {
+            ...previous,
+            [event.instanceId]:
+              next.length > MAX_LOG_LINES ? next.slice(next.length - MAX_LOG_LINES) : next,
+          };
+        });
+      });
+      unlistenExit = await onGameExited((event) => {
+        if (disposed) return;
+        setRunningIds((previous) => previous.filter((id) => id !== event.instanceId));
+        toast.info(
+          event.code === null || event.code === undefined
+            ? "Minecraft was stopped"
+            : `Minecraft exited (code ${event.code})`,
+        );
+      });
+    };
+    void setup();
+
+    return () => {
+      disposed = true;
+      unlistenLog?.();
+      unlistenExit?.();
+    };
+  }, []);
 
   const [createOpen, setCreateOpen] = useState(false);
   // Chosen card actions; the corresponding dialog is open while not null.
@@ -82,6 +139,57 @@ export default function InstancesPage() {
     } finally {
       setBusyId(null);
     }
+  }
+
+  /** Starts the game; if the version is missing, the backend installs first. */
+  async function handlePlay(instance: Instance) {
+    // Fresh console for the new session.
+    setLogs((previous) => ({ ...previous, [instance.id]: [] }));
+
+    if (installedVersions[instance.mcVersion] !== true) {
+      // The progress dialog runs the launch (install + spawn) and shows the
+      // download progress from "install-progress" events.
+      setPrepareTarget({ instance, mode: "launch" });
+      return;
+    }
+
+    setLaunchingId(instance.id);
+    try {
+      await launchInstance(instance.id, null);
+      setRunningIds((previous) =>
+        previous.includes(instance.id) ? previous : [...previous, instance.id],
+      );
+      // Show the live output right away.
+      setLogTarget(instance);
+    } catch (err: unknown) {
+      toast.error("Could not start Minecraft", { description: String(err) });
+    } finally {
+      setLaunchingId(null);
+    }
+  }
+
+  /** Stops a running game; "game-exited" clears the Running state. */
+  async function handleKill(instance: Instance) {
+    try {
+      await killInstance(instance.id);
+      toast.success(`Stopped “${instance.name}”`);
+    } catch (err: unknown) {
+      toast.error("Could not stop the game", { description: String(err) });
+    }
+  }
+
+  /** Called by the progress dialog when install/launch finished. */
+  function handlePrepareFinished() {
+    if (prepareTarget?.mode === "launch") {
+      const started = prepareTarget.instance;
+      setRunningIds((previous) =>
+        previous.includes(started.id) ? previous : [...previous, started.id],
+      );
+      setLogTarget(started);
+      setPrepareTarget(null);
+    }
+    // Refresh "installed" flags either way.
+    void load();
   }
 
   return (
@@ -125,13 +233,17 @@ export default function InstancesPage() {
               key={instance.id}
               instance={instance}
               busy={busyId === instance.id}
+              installed={installedVersions[instance.mcVersion] === true}
+              running={runningIds.includes(instance.id)}
+              launching={launchingId === instance.id}
+              hasLog={(logs[instance.id]?.length ?? 0) > 0}
               onEdit={setEditing}
               onDelete={setDeleting}
               onDuplicate={(target) => void handleDuplicate(target)}
-              onInstall={(target) =>
-                setInstallTarget({ versionId: target.mcVersion, instanceName: target.name })
-              }
-              installed={installedVersions[instance.mcVersion] === true}
+              onInstall={(target) => setPrepareTarget({ instance: target, mode: "install" })}
+              onPlay={(target) => void handlePlay(target)}
+              onKill={(target) => void handleKill(target)}
+              onShowLog={setLogTarget}
             />
           ))}
         </div>
@@ -144,11 +256,29 @@ export default function InstancesPage() {
         onClose={() => setDeleting(null)}
         onDeleted={() => void load()}
       />
+
       <InstallProgressDialog
-        versionId={installTarget?.versionId ?? null}
-        instanceName={installTarget?.instanceName}
-        onClose={() => setInstallTarget(null)}
-        onInstalled={handleInstalled}
+        versionId={prepareTarget?.instance.mcVersion ?? null}
+        instanceName={prepareTarget?.instance.name}
+        mode={prepareTarget?.mode ?? "install"}
+        // For Play the dialog runs the whole launch, so the same progress
+        // bar covers the install that happens before the game starts.
+        start={
+          prepareTarget?.mode === "launch"
+            ? async () => {
+                await launchInstance(prepareTarget.instance.id, null);
+              }
+            : undefined
+        }
+        onClose={() => setPrepareTarget(null)}
+        onInstalled={handlePrepareFinished}
+      />
+
+      <GameLogDialog
+        open={logTarget !== null}
+        instanceName={logTarget?.name ?? ""}
+        lines={logTarget ? (logs[logTarget.id] ?? []) : []}
+        onClose={() => setLogTarget(null)}
       />
     </div>
   );

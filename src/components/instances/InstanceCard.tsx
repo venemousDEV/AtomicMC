@@ -1,10 +1,22 @@
 // One tile in the instances grid: placeholder icon, name, Minecraft version
 // and when it was last played. Right-clicking the card (or using the "..."
-// button) opens Edit / Duplicate / Delete. When the instance's Minecraft
-// version is not installed yet, a button starts the install.
+// button) opens Edit / Duplicate / Delete. The footer plays the game, shows
+// a Running state with Kill / Log while it runs, and offers Install when the
+// version is not downloaded yet.
 
 import { useState } from "react";
-import { Blocks, Copy, Download, LoaderCircle, MoreVertical, Pencil, Trash2 } from "lucide-react";
+import {
+  Blocks,
+  Copy,
+  Download,
+  LoaderCircle,
+  MoreVertical,
+  Pencil,
+  Play,
+  ScrollText,
+  Square,
+  Trash2,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -39,8 +51,20 @@ interface InstanceCardProps {
   onDuplicate: (instance: Instance) => void;
   /** Called when the user presses "Install" for a missing version. */
   onInstall: (instance: Instance) => void;
+  /** Called when the user presses "Play". */
+  onPlay: (instance: Instance) => void;
+  /** Called when the user presses "Kill" while the game runs. */
+  onKill: (instance: Instance) => void;
+  /** Called when the user wants to see this instance's log. */
+  onShowLog: (instance: Instance) => void;
   /** Whether this instance's Minecraft version is already installed. */
   installed: boolean;
+  /** Whether the game of this instance is running right now. */
+  running: boolean;
+  /** True while the game is starting (install + spawn in progress). */
+  launching: boolean;
+  /** Whether any log lines were collected for this instance. */
+  hasLog: boolean;
   /** True while a duplicate/delete on exactly this instance is running. */
   busy: boolean;
 }
@@ -52,7 +76,13 @@ export function InstanceCard({
   onDelete,
   onDuplicate,
   onInstall,
+  onPlay,
+  onKill,
+  onShowLog,
   installed,
+  running,
+  launching,
+  hasLog,
   busy,
 }: InstanceCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -110,15 +140,45 @@ export function InstanceCard({
 
       {instance.group && <Badge label={instance.group} />}
 
-      {/* Playing comes in a later phase; for now the card shows whether the
-          version is ready and lets the user install it when it is not. */}
-      {installed ? (
-        <p className="text-muted-foreground text-xs">Ready to play</p>
+      {running ? (
+        // While the game runs: show it, and offer the log and Kill.
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-500 text-xs">
+            <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
+            Running
+          </span>
+          <Button size="sm" variant="outline" onClick={() => onShowLog(instance)}>
+            <ScrollText />
+            Log
+          </Button>
+          <Button size="sm" variant="destructive" onClick={() => onKill(instance)}>
+            <Square />
+            Kill
+          </Button>
+        </div>
       ) : (
-        <Button size="sm" onClick={() => onInstall(instance)} disabled={busy}>
-          <Download />
-          Install
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={() => onPlay(instance)} disabled={busy || launching}>
+            {launching ? <LoaderCircle className="animate-spin" /> : <Play />}
+            {launching ? "Starting…" : "Play"}
+          </Button>
+          {!installed && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => onInstall(instance)}
+              disabled={busy || launching}
+            >
+              <Download />
+              Install
+            </Button>
+          )}
+          {hasLog && (
+            <Button size="sm" variant="ghost" onClick={() => onShowLog(instance)}>
+              Log
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

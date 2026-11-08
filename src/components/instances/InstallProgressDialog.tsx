@@ -1,4 +1,5 @@
-// Progress dialog for installing a Minecraft version. It listens to the
+// Progress dialog for installing a Minecraft version (and, in "launch" mode,
+// for the install that happens before the game starts). It listens to the
 // backend's "install-progress" events and shows a progress bar, the current
 // file, the download speed and a Cancel button. Errors are shown in place so
 // the user does not have to guess what went wrong.
@@ -31,9 +32,13 @@ interface InstallProgressDialogProps {
   versionId: string | null;
   /** Instance name, used in the description ("for 'My world'"). */
   instanceName?: string;
+  /** "install" (default) downloads the version; "launch" installs then plays. */
+  mode?: "install" | "launch";
+  /** What to run; defaults to installing the version. */
+  start?: () => Promise<void>;
   /** Called when the user dismisses the dialog. */
   onClose: () => void;
-  /** Called once the install finished, so the page can refresh its state. */
+  /** Called once the task finished, so the page can refresh its state. */
   onInstalled: () => void;
 }
 
@@ -44,6 +49,8 @@ const SPEED_SAMPLE_MS = 300;
 export function InstallProgressDialog({
   versionId,
   instanceName,
+  mode = "install",
+  start,
   onClose,
   onInstalled,
 }: InstallProgressDialogProps) {
@@ -64,6 +71,11 @@ export function InstallProgressDialog({
   useEffect(() => {
     onInstalledRef.current = onInstalled;
   }, [onInstalled]);
+  // Same for the task: a new closure per render must not restart the work.
+  const startRef = useRef(start);
+  useEffect(() => {
+    startRef.current = start;
+  }, [start]);
 
   useEffect(() => {
     if (!versionId) return;
@@ -113,7 +125,8 @@ export function InstallProgressDialog({
       try {
         // Subscribe before starting so no early event is missed.
         unlisten = await onInstallProgress(handleProgress);
-        await installVersion(versionId);
+        const startTask = startRef.current ?? (() => installVersion(versionId));
+        await startTask();
         if (disposed) return;
         setDone(true);
         setPercent(100);
@@ -151,7 +164,18 @@ export function InstallProgressDialog({
 
   const stage = progress?.stage ?? "client";
   const running = !done && error === null;
-  const title = done ? "Installed" : error ? "Install failed" : "Installing Minecraft";
+  const launching = mode === "launch";
+  const title = done
+    ? launching
+      ? "Minecraft is starting"
+      : "Installed"
+    : error
+      ? launching
+        ? "Could not start Minecraft"
+        : "Install failed"
+      : launching
+        ? "Preparing to play"
+        : "Installing Minecraft";
 
   return (
     <Dialog
@@ -175,10 +199,16 @@ export function InstallProgressDialog({
           </DialogTitle>
           <DialogDescription>
             {done
-              ? `Minecraft ${versionId} is ready${instanceName ? ` for “${instanceName}”` : ""}.`
+              ? launching
+                ? `Minecraft ${versionId} is starting${instanceName ? ` for “${instanceName}”` : ""}.`
+                : `Minecraft ${versionId} is ready${instanceName ? ` for “${instanceName}”` : ""}.`
               : error
-                ? `Minecraft ${versionId} could not be installed${instanceName ? ` for “${instanceName}”` : ""}.`
-                : `Preparing Minecraft ${versionId}${instanceName ? ` for “${instanceName}”` : ""}. This can take a few minutes.`}
+                ? launching
+                  ? `Minecraft ${versionId} could not be started${instanceName ? ` for “${instanceName}”` : ""}.`
+                  : `Minecraft ${versionId} could not be installed${instanceName ? ` for “${instanceName}”` : ""}.`
+                : launching
+                  ? `Installing Minecraft ${versionId} if needed, then starting it${instanceName ? ` for “${instanceName}”` : ""}.`
+                  : `Preparing Minecraft ${versionId}${instanceName ? ` for “${instanceName}”` : ""}. This can take a few minutes.`}
           </DialogDescription>
         </DialogHeader>
 

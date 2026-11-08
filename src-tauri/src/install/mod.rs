@@ -66,6 +66,17 @@ pub struct InstallProgress {
 /// these as "install-progress" events.
 pub type InstallProgressCallback = Arc<dyn Fn(&InstallProgress) + Send + Sync>;
 
+/// A progress callback that emits every snapshot to the frontend as an
+/// "install-progress" event. Used by the install and launch commands so the
+/// same progress dialog works in both flows.
+pub fn progress_events(app: tauri::AppHandle) -> InstallProgressCallback {
+    use tauri::Emitter;
+    Arc::new(move |progress: &InstallProgress| {
+        // A closed window only makes `emit` fail; never abort an install.
+        let _ = app.emit("install-progress", progress);
+    })
+}
+
 /// Installs a Minecraft version into the launcher root folder
 /// (see the module docs for what lands where).
 pub async fn install_version(
@@ -462,7 +473,7 @@ fn artifact_target(library: &Library, classifier: Option<&str>) -> Option<Artifa
 /// "com.mojang:netty:1.8.8" → "com/mojang/netty/1.8.8/netty-1.8.8.jar";
 /// with a classifier the file gets a "-classifier" suffix
 /// ("com.test:lib:1.0" + "natives-windows" → .../lib-1.0-natives-windows.jar).
-fn maven_path(coordinate: &str, classifier: Option<&str>) -> String {
+pub(crate) fn maven_path(coordinate: &str, classifier: Option<&str>) -> String {
     let parts: Vec<&str> = coordinate.split(':').collect();
     if let [group, artifact, version] = parts.as_slice() {
         let file = match classifier {
@@ -1002,6 +1013,7 @@ mod tests {
 
         let version = version::Version {
             id: version_id,
+            r#type: Some("release".to_string()),
             main_class: "net.minecraft.client.main.Main".to_string(),
             asset_index: AssetIndexInfo {
                 id: "test-index".to_string(),

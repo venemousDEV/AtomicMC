@@ -37,6 +37,10 @@ tracing-appender = "0.2"
 dirs = "6"
 # Generates random UUIDs for instance ids (also a safe, typed folder name)
 uuid = { version = "1", features = ["v4"] }
+# MD5 hashing: vanilla offline UUIDs are a raw MD5 of "OfflinePlayer:<name>".
+# The uuid crate's v3 helper mixes in a namespace, which would give a
+# different UUID, so we hash directly and set the version bits ourselves.
+md5 = "0.7"
 # SHA-1 hashes: every file Mojang offers carries an expected SHA-1 we verify
 sha1 = "0.10"
 # Extracts native libraries from their jars (jars are ZIP archives)

@@ -64,6 +64,11 @@ pub fn instances_dir() -> Result<PathBuf, AppError> {
     sub_dir("instances")
 }
 
+/// Returns the path of `accounts.json` (the file itself; root is created).
+pub fn accounts_file() -> Result<PathBuf, AppError> {
+    Ok(root_dir()?.join("accounts.json"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

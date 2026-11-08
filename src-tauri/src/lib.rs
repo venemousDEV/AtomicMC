@@ -2,14 +2,14 @@
 
 use std::sync::OnceLock;
 
-mod auth;
+pub mod auth;
 mod commands;
 pub mod download;
 pub mod error;
 pub mod install;
 mod instance;
 mod java;
-mod launch;
+pub mod launch;
 mod loaders;
 pub mod meta;
 mod mods;
@@ -79,7 +79,14 @@ pub fn run() {
             commands::duplicate_instance,
             commands::install_version,
             commands::is_version_installed,
-            commands::cancel_install
+            commands::cancel_install,
+            commands::list_accounts,
+            commands::add_offline_account,
+            commands::remove_account,
+            commands::set_default_account,
+            commands::launch_instance,
+            commands::kill_instance,
+            commands::list_running_instances
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

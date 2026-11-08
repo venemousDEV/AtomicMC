@@ -171,6 +171,10 @@ pub struct Arguments {
 pub struct Version {
     /// Same id as in the manifest (e.g. "1.8.9").
     pub id: String,
+    /// Version type as Mojang writes it: "release", "snapshot",
+    /// "old_beta", ... Used for the `${version_type}` launch argument.
+    #[serde(rename = "type", default)]
+    pub r#type: Option<String>,
     /// The class to run, e.g. "net.minecraft.client.main.Main".
     pub main_class: String,
     /// Asset index details (which "assets" folder set to download).

@@ -4,15 +4,14 @@
 use serde::Serialize;
 
 use crate::{
+    auth,
     error::AppError,
     install,
     instance::{self, Instance},
+    launch,
     meta::manifest,
     paths,
 };
-
-// `Emitter` provides `app.emit(...)` on the Tauri app handle.
-use tauri::Emitter;
 
 /// Basic info about the launcher, shown by the frontend.
 #[derive(Serialize)]
@@ -120,13 +119,7 @@ pub async fn install_version(version_id: String, app: tauri::AppHandle) -> Resul
     let root = paths::root_dir()?;
 
     // Forward every install progress snapshot to the frontend as an event.
-    // A stale app handle only errors on emit; that must not abort the install.
-    let progress: install::InstallProgressCallback = {
-        let app = app.clone();
-        std::sync::Arc::new(move |install_progress: &install::InstallProgress| {
-            let _ = app.emit("install-progress", install_progress);
-        })
-    };
+    let progress = install::progress_events(app.clone());
 
     // Register the token so `cancel_install` can reach this exact run.
     let cancel = install::register_cancel_token(&version_id);
@@ -149,4 +142,81 @@ pub fn is_version_installed(version_id: String) -> Result<bool, AppError> {
 #[tauri::command]
 pub fn cancel_install(version_id: String) -> Result<(), AppError> {
     install::cancel_install(&version_id)
+}
+
+// Account commands: thin wrappers around `auth::`. Accounts live in
+// `accounts.json` in the launcher root.
+
+/// Everything the accounts page needs: all accounts plus the default one.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountsView {
+    accounts: Vec<auth::Account>,
+    /// UUID of the default account, if one is set.
+    default_uuid: Option<String>,
+}
+
+/// Returns every account and which one is the default.
+#[tauri::command]
+pub async fn list_accounts() -> Result<AccountsView, AppError> {
+    let file = paths::accounts_file()?;
+    let stored = auth::load(&file).await?;
+    Ok(AccountsView {
+        accounts: stored.accounts,
+        default_uuid: stored.default,
+    })
+}
+
+/// Adds an offline account with the given username and returns it.
+#[tauri::command]
+pub async fn add_offline_account(username: String) -> Result<auth::Account, AppError> {
+    let file = paths::accounts_file()?;
+    auth::add_offline(&file, &username).await
+}
+
+/// Removes an account by its UUID.
+#[tauri::command]
+pub async fn remove_account(uuid: String) -> Result<(), AppError> {
+    let file = paths::accounts_file()?;
+    auth::remove(&file, &uuid).await
+}
+
+/// Makes the account with this UUID the default one.
+#[tauri::command]
+pub async fn set_default_account(uuid: String) -> Result<(), AppError> {
+    let file = paths::accounts_file()?;
+    auth::set_default(&file, &uuid).await
+}
+
+// Launch commands: starting, stopping and listing running games. The actual
+// work lives in `launch::`; these only resolve the inputs.
+
+/// Starts an instance, installing its version first when needed. Returns the
+/// Java process id; output arrives as "game-log", the end as "game-exited".
+#[tauri::command]
+pub async fn launch_instance(
+    instance_id: String,
+    account_id: Option<String>,
+    app: tauri::AppHandle,
+) -> Result<u32, AppError> {
+    let instances_dir = paths::instances_dir()?;
+    let instance = instance::get(&instances_dir, &instance_id).await?;
+
+    // The frontend may name an account; otherwise the default one is used.
+    let stored = auth::load(&paths::accounts_file()?).await?;
+    let account = auth::select(&stored, account_id.as_deref())?;
+
+    launch::launch_instance(&instances_dir, &instance, &account, &app).await
+}
+
+/// Stops a running instance's game process.
+#[tauri::command]
+pub fn kill_instance(instance_id: String) -> Result<(), AppError> {
+    launch::kill(&instance_id)
+}
+
+/// Ids of every instance whose game is currently running.
+#[tauri::command]
+pub fn list_running_instances() -> Vec<String> {
+    launch::running_instances()
 }
