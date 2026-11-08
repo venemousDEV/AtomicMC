@@ -5,10 +5,14 @@ use serde::Serialize;
 
 use crate::{
     error::AppError,
+    install,
     instance::{self, Instance},
     meta::manifest,
     paths,
 };
+
+// `Emitter` provides `app.emit(...)` on the Tauri app handle.
+use tauri::Emitter;
 
 /// Basic info about the launcher, shown by the frontend.
 #[derive(Serialize)]
@@ -101,4 +105,31 @@ pub async fn delete_instance(id: String) -> Result<(), AppError> {
 pub async fn duplicate_instance(id: String, new_name: String) -> Result<Instance, AppError> {
     let dir = paths::instances_dir()?;
     instance::duplicate(&dir, &id, &new_name).await
+}
+
+// Install commands: version installation shares the download engine and
+// reports progress through "install-progress" events.
+
+/// Installs a full Minecraft version: client jar, libraries, native
+/// libraries (extracted) and assets. Progress is emitted to the frontend
+/// as "install-progress" events. Files already present with a valid SHA-1
+/// are skipped, so re-running finishes quickly.
+#[tauri::command]
+pub async fn install_version(version_id: String, app: tauri::AppHandle) -> Result<(), AppError> {
+    let version = crate::meta::version::fetch_version_by_id(&version_id).await?;
+    let root = paths::root_dir()?;
+
+    // Forward every install progress snapshot to the frontend as an event.
+    // A stale app handle only errors on emit; that must not abort the install.
+    let progress: install::InstallProgressCallback = {
+        let app = app.clone();
+        std::sync::Arc::new(move |install_progress: &install::InstallProgress| {
+            let _ = app.emit("install-progress", install_progress);
+        })
+    };
+
+    // A CancelToken was not wired to a command yet, so installs cannot be
+    // cancelled from the UI; this stub keeps the api shape for later.
+    let cancel = install::CancelToken::new();
+    install::install_version(&version, &root, &cancel, Some(progress)).await
 }

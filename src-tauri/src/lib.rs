@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 mod auth;
 mod commands;
-mod download;
+pub mod download;
 pub mod error;
 mod instance;
 mod java;

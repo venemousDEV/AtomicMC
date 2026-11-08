@@ -37,6 +37,10 @@ tracing-appender = "0.2"
 dirs = "6"
 # Generates random UUIDs for instance ids (also a safe, typed folder name)
 uuid = { version = "1", features = ["v4"] }
+# SHA-1 hashes: every file Mojang offers carries an expected SHA-1 we verify
+sha1 = "0.10"
+# Extracts native libraries from their jars (jars are ZIP archives)
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 
 [dev-dependencies]
