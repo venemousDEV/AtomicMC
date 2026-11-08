@@ -128,8 +128,25 @@ pub async fn install_version(version_id: String, app: tauri::AppHandle) -> Resul
         })
     };
 
-    // A CancelToken was not wired to a command yet, so installs cannot be
-    // cancelled from the UI; this stub keeps the api shape for later.
-    let cancel = install::CancelToken::new();
-    install::install_version(&version, &root, &cancel, Some(progress)).await
+    // Register the token so `cancel_install` can reach this exact run.
+    let cancel = install::register_cancel_token(&version_id);
+    let result = install::install_version(&version, &root, &cancel, Some(progress)).await;
+    // Drop the token on every exit path (success, failure or cancel).
+    install::unregister_cancel_token(&version_id);
+    result
+}
+
+/// Whether a version's client jar is already installed. False for version
+/// ids that are not plain folder names.
+#[tauri::command]
+pub fn is_version_installed(version_id: String) -> Result<bool, AppError> {
+    let root = paths::root_dir()?;
+    Ok(install::is_installed(&root, &version_id))
+}
+
+/// Asks a running install of this version to stop. Doing nothing when no
+/// install is running is not an error.
+#[tauri::command]
+pub fn cancel_install(version_id: String) -> Result<(), AppError> {
+    install::cancel_install(&version_id)
 }

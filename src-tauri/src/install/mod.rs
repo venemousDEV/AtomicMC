@@ -24,13 +24,16 @@
 //! "install-progress" events). Installing the same version twice at the
 //! same time is refused.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::Serialize;
 
-use crate::download::{self, CancelToken, DownloadJob, DownloadOptions, DownloadProgress};
+// `CancelToken` is part of this module's public API (callers pass one to
+// `install_version`), so re-export it instead of only importing it privately.
+pub use crate::download::CancelToken;
+use crate::download::{self, DownloadJob, DownloadOptions, DownloadProgress};
 use crate::error::AppError;
 use crate::meta::asset::{self, AssetIndex};
 use crate::meta::rule::current_os_name;
@@ -115,7 +118,10 @@ pub(crate) async fn install_with_asset_base(
         .filter_map(|library| match artifact_target(library, None) {
             Some(target) => Some(target.into_job(&libraries_dir)),
             None => {
-                tracing::warn!("library '{}' has no download address; skipping", library.name);
+                tracing::warn!(
+                    "library '{}' has no download address; skipping",
+                    library.name
+                );
                 None
             }
         })
@@ -156,7 +162,7 @@ pub(crate) async fn install_with_asset_base(
         .into_iter()
         .map(|jar| (jar.job.destination, jar.excludes))
         .collect();
-    extract_natives(&version_dir, native_files, &on_progress).await?;
+    extract_natives(&version_dir, native_files, on_progress.clone()).await?;
 
     // Stage 4: the asset index JSON itself.
     let index_info = &version.asset_index;
@@ -172,12 +178,14 @@ pub(crate) async fn install_with_asset_base(
     run_downloads(&client, &[index_job], "asset-index", cancel, &on_progress).await?;
 
     // Stage 5: every asset object named by the index.
-    let index_text = tokio::fs::read_to_string(&index_file).await.map_err(|error| {
-        AppError::message(format!(
-            "could not read the downloaded asset index {}: {error}",
-            index_file.display()
-        ))
-    })?;
+    let index_text = tokio::fs::read_to_string(&index_file)
+        .await
+        .map_err(|error| {
+            AppError::message(format!(
+                "could not read the downloaded asset index {}: {error}",
+                index_file.display()
+            ))
+        })?;
     let index = asset::parse_asset_index(&index_text)?;
     let object_jobs = asset_jobs(&index, &assets_dir, asset_base_url);
     run_downloads(&client, &object_jobs, "assets", cancel, &on_progress).await?;
@@ -220,7 +228,9 @@ async fn run_downloads(
     // Attach this stage's name to every engine progress snapshot.
     let forward: Option<download::ProgressCallback> = on_progress.clone().map(|callback| {
         let stage = stage.to_string();
-        Arc::new(move |progress: &DownloadProgress| {
+        // The explicit type makes the `Arc<closure>` become the expected
+        // `Arc<dyn Fn(&DownloadProgress)>` (a trait-object coercion).
+        let forward: download::ProgressCallback = Arc::new(move |progress: &DownloadProgress| {
             callback(&InstallProgress {
                 stage: stage.clone(),
                 files_done: progress.files_done,
@@ -229,7 +239,8 @@ async fn run_downloads(
                 bytes_total: progress.bytes_total,
                 current_file: progress.current_file.clone(),
             });
-        })
+        });
+        forward
     });
     download::download(client, unique, DownloadOptions::default(), cancel, forward).await
 }
@@ -264,17 +275,17 @@ fn emit(
 async fn extract_natives(
     version_dir: &Path,
     jars: Vec<(PathBuf, Vec<String>)>,
-    on_progress: &Option<InstallProgressCallback>,
+    // Owned, because `spawn_blocking` needs a `'static` value it can move.
+    on_progress: Option<InstallProgressCallback>,
 ) -> Result<(), AppError> {
-    emit(on_progress, "natives-extract", 0, 0, 0, 0, None);
+    emit(&on_progress, "natives-extract", 0, 0, 0, 0, None);
     if jars.is_empty() {
         return Ok(());
     }
 
     let natives_dir = version_dir.join("natives");
-    let extraction = tokio::task::spawn_blocking(move || {
-        extract_jars_blocking(jars, &natives_dir, on_progress.clone())
-    });
+    let extraction =
+        tokio::task::spawn_blocking(move || extract_jars_blocking(jars, &natives_dir, on_progress));
     let extracted = extraction
         .await
         .map_err(|error| AppError::message(format!("natives extraction crashed: {error}")))??;
@@ -546,6 +557,16 @@ async fn copy_legacy_assets(
         // Path::join understands on every platform.
         let target = virtual_dir.join(name);
         if !target.exists() {
+            // Names can contain sub folders ("music/menu/menu1.ogg"), so the
+            // target's parent has to exist before the copy.
+            if let Some(parent) = target.parent()
+                && let Err(error) = tokio::fs::create_dir_all(parent).await
+            {
+                return Err(AppError::message(format!(
+                    "could not create the legacy asset folder {}: {error}",
+                    parent.display()
+                )));
+            }
             if let Err(error) = tokio::fs::copy(&source, &target).await {
                 return Err(AppError::message(format!(
                     "could not copy legacy asset '{name}' from {}: {error}",
@@ -589,6 +610,72 @@ fn checked_size(size: Option<i64>) -> Option<u64> {
 fn installing() -> &'static Mutex<HashSet<String>> {
     static INSTALLING: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
     INSTALLING.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+/// Cancel tokens of running installs, keyed by version id. The Tauri command
+/// registers one here before starting, so the frontend can cancel an install
+/// knowing only the version id.
+fn cancel_tokens() -> &'static Mutex<HashMap<String, CancelToken>> {
+    static TOKENS: OnceLock<Mutex<HashMap<String, CancelToken>>> = OnceLock::new();
+    TOKENS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Version ids are folder names, never paths: reject anything that could
+/// escape the versions folder. `install_version` also fetches the id from
+/// Mojang first, but `is_installed` is called with raw frontend input.
+fn is_safe_version_id(version_id: &str) -> bool {
+    !version_id.is_empty() && !version_id.contains("..") && !version_id.contains(['/', '\\', ':'])
+}
+
+/// Registers a fresh cancel token for `version_id` and returns it. The
+/// install command passes the token to [`install_version`];
+/// [`cancel_install`] finds the same token here.
+pub fn register_cancel_token(version_id: &str) -> CancelToken {
+    let token = CancelToken::new();
+    cancel_tokens()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(version_id.to_string(), token.clone());
+    token
+}
+
+/// Forgets a version's cancel token once its install has ended.
+pub fn unregister_cancel_token(version_id: &str) {
+    cancel_tokens()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .remove(version_id);
+}
+
+/// Asks a running install of `version_id` to stop. Cancelling when nothing
+/// is running is not an error — the install may just have finished.
+pub fn cancel_install(version_id: &str) -> Result<(), AppError> {
+    let tokens = cancel_tokens()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    match tokens.get(version_id) {
+        Some(token) => {
+            token.cancel();
+            tracing::info!("cancelling install of {version_id}");
+            Ok(())
+        }
+        None => {
+            tracing::debug!("cancel for {version_id} ignored: no install running");
+            Ok(())
+        }
+    }
+}
+
+/// Whether `version_id`'s client jar is already on disk. This is the cheap
+/// check the UI uses to choose between "Install" and "Play"; an install
+/// still verifies every file against its SHA-1.
+pub fn is_installed(root: &Path, version_id: &str) -> bool {
+    is_safe_version_id(version_id)
+        && root
+            .join("versions")
+            .join(version_id)
+            .join(format!("{version_id}.jar"))
+            .is_file()
 }
 
 /// Marks `version_id` as installing (fails when it already is). The
@@ -678,7 +765,10 @@ mod tests {
             target.url,
             "https://libraries.minecraft.net/com/mojang/torch/1.0/torch-1.0-natives-windows.jar"
         );
-        assert_eq!(target.path, "com/mojang/torch/1.0/torch-1.0-natives-windows.jar");
+        assert_eq!(
+            target.path,
+            "com/mojang/torch/1.0/torch-1.0-natives-windows.jar"
+        );
         assert_eq!(target.sha1, None, "old format has no checksum to check");
         assert_eq!(target.size, None);
     }
@@ -723,11 +813,36 @@ mod tests {
     #[test]
     fn hash_and_size_filters() {
         assert_eq!(optional_hash(Some(&String::new())), None);
-        assert_eq!(optional_hash(Some(&"abc".to_string())), Some("abc".to_string()));
+        assert_eq!(
+            optional_hash(Some(&"abc".to_string())),
+            Some("abc".to_string())
+        );
         assert_eq!(checked_size(None), None);
         assert_eq!(checked_size(Some(0)), None);
         assert_eq!(checked_size(Some(-5)), None);
         assert_eq!(checked_size(Some(12)), Some(12));
+    }
+
+    #[test]
+    fn install_check_looks_for_the_client_jar_and_rejects_paths() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+
+        // Nothing installed yet.
+        assert!(!is_installed(root, "1.8.9"));
+
+        // An empty version folder is not enough: the client jar decides.
+        let version_dir = root.join("versions/1.8.9");
+        std::fs::create_dir_all(&version_dir).expect("version dir");
+        assert!(!is_installed(root, "1.8.9"));
+
+        std::fs::write(version_dir.join("1.8.9.jar"), b"jar").expect("client jar");
+        assert!(is_installed(root, "1.8.9"));
+
+        // Path tricks from the frontend must never reach the filesystem.
+        assert!(!is_installed(root, "../escape"));
+        assert!(!is_installed(root, "..\\escape"));
+        assert!(!is_installed(root, ""));
     }
 
     #[test]
@@ -744,7 +859,6 @@ mod tests {
     /// asset objects are all served by it. Tests assert on the fixture's
     /// byte bodies.
     struct Fixture {
-        address: SocketAddr,
         hits: Arc<Mutex<HashMap<String, u32>>>,
         version: version::Version,
         client_body: Vec<u8>,
@@ -771,10 +885,7 @@ mod tests {
                 .expect("zip entry should start");
             writer.write_all(contents).expect("zip entry should write");
         }
-        writer
-            .finish()
-            .expect("zip should finish")
-            .into_inner()
+        writer.finish().expect("zip should finish").into_inner()
     }
 
     /**
@@ -819,7 +930,11 @@ mod tests {
                         .nth(1)
                         .unwrap_or("")
                         .to_string();
-                    *hits.lock().expect("hits lock").entry(path.clone()).or_insert(0) += 1;
+                    *hits
+                        .lock()
+                        .expect("hits lock")
+                        .entry(path.clone())
+                        .or_insert(0) += 1;
 
                     let (code, body) = match bodies.get(&path) {
                         Some(body) => (200u16, body.clone()),
@@ -840,6 +955,13 @@ mod tests {
 
     /// Spawns the mock server and builds the full test version around it.
     async fn start_fixture() -> Fixture {
+        // Every fixture gets its own version id: the "installing" claim is
+        // global, so tests running in parallel must not share one id.
+        static NEXT_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+        let version_id = format!(
+            "1.0-test-{}",
+            NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        );
         let client_body = b"client-jar-bytes".to_vec();
         let lib_body = b"library-jar-bytes".to_vec();
         let native_lib_body = b"native-library-jar-bytes".to_vec();
@@ -879,7 +1001,7 @@ mod tests {
         let base = format!("http://{address}");
 
         let version = version::Version {
-            id: "1.0-test".to_string(),
+            id: version_id,
             main_class: "net.minecraft.client.main.Main".to_string(),
             asset_index: AssetIndexInfo {
                 id: "test-index".to_string(),
@@ -953,7 +1075,6 @@ mod tests {
         };
 
         Fixture {
-            address,
             hits,
             version,
             client_body,
@@ -1016,11 +1137,15 @@ mod tests {
             &fixture.asset_base,
         )
         .await
-        .expect("install should succeed");
-
-        // Client jar where it belongs with the right bytes.
-        let jar = root.join("versions").join("1.0-test").join("1.0-test.jar");
-        assert_eq!(std::fs::read(&jar).expect("jar exists"), fixture.client_body);
+        .expect("install should succeed"); // Client jar where it belongs with the right bytes.
+        let jar = root
+            .join("versions")
+            .join(&fixture.version.id)
+            .join(format!("{}.jar", fixture.version.id));
+        assert_eq!(
+            std::fs::read(&jar).expect("jar exists"),
+            fixture.client_body
+        );
 
         // Libraries landed on their maven paths.
         assert_eq!(
@@ -1043,10 +1168,12 @@ mod tests {
         );
 
         // Natives extracted, exclusions honored, no stray folders.
-        let natives_dir = root.join("versions").join("1.0-test").join("natives");
+        let natives_dir = root
+            .join("versions")
+            .join(&fixture.version.id)
+            .join("natives");
         assert_eq!(
-            std::fs::read(natives_dir.join("net/test/Native.class"))
-                .expect("class file exists"),
+            std::fs::read(natives_dir.join("net/test/Native.class")).expect("class file exists"),
             fixture.native_class
         );
         assert!(
@@ -1058,7 +1185,7 @@ mod tests {
         let index_file = root.join("assets/indexes/test-index.json");
         assert_eq!(
             std::fs::read(&index_file).expect("index exists"),
-            fixture.index_text
+            fixture.index_text.as_bytes()
         );
         let object_file = root
             .join("assets/objects")
@@ -1091,9 +1218,12 @@ mod tests {
                 "done",
             ]
         );
+        // The *last* client event: each stage first emits a zero-count
+        // "starting" snapshot, so the first one would still say 0 files.
         let client_progress = log
             .events()
-            .iter()
+            .into_iter()
+            .rev()
             .find(|event| event.stage == "client")
             .expect("client stage events");
         assert_eq!(client_progress.files_done, 1);
@@ -1137,9 +1267,12 @@ mod tests {
             assert_eq!(*count, 1, "no re-download for {path}");
         }
         // The extracted native file survived the second extraction run.
+        let native_file = root
+            .join("versions")
+            .join(&fixture.version.id)
+            .join("natives/net/test/Native.class");
         assert_eq!(
-            std::fs::read(root.join("versions/1.0-test/natives/net/test/Native.class"))
-                .expect("still extracted"),
+            std::fs::read(native_file).expect("still extracted"),
             fixture.native_class
         );
     }
@@ -1147,11 +1280,12 @@ mod tests {
     /// Installing the same version twice at the same time is refused.
     #[tokio::test]
     async fn concurrent_installs_of_one_version_are_refused() {
+        let fixture = start_fixture().await;
         // Hold the "installing" claim the way a running install would.
-        let guard = claim("1.0-test").expect("first claim should succeed");
+        let guard = claim(&fixture.version.id).expect("first claim should succeed");
 
         let result = install_with_asset_base(
-            &start_fixture().await.version,
+            &fixture.version,
             Path::new("/somewhere"),
             &CancelToken::new(),
             None,
@@ -1167,7 +1301,8 @@ mod tests {
 
         // Once the first install ends, the same version can start again.
         drop(guard);
-        let _guard_again = claim("1.0-test").expect("claim works again after the guard drops");
+        let _guard_again =
+            claim(&fixture.version.id).expect("claim works again after the guard drops");
     }
 
     /// Verifies the real 1.8.9 install end to end against Mojang's servers.
@@ -1201,7 +1336,8 @@ mod tests {
 
         // A known library on its maven path.
         assert!(
-            root.join("libraries/com/mojang/netty/1.8.8/netty-1.8.8.jar").exists(),
+            root.join("libraries/com/mojang/netty/1.8.8/netty-1.8.8.jar")
+                .exists(),
             "netty library should be installed"
         );
 
@@ -1220,7 +1356,8 @@ mod tests {
             root.join("assets/indexes/1.8.json").exists(),
             "asset index should be installed"
         );
-        let objects = std::fs::read_dir(root.join("assets/objects")).expect("objects folder exists");
+        let objects =
+            std::fs::read_dir(root.join("assets/objects")).expect("objects folder exists");
         assert!(
             objects.filter_map(|entry| entry.ok()).count() > 50,
             "1.8 asset objects should be downloaded in buckets"
@@ -1232,8 +1369,18 @@ mod tests {
             .iter()
             .map(|event| event.stage.clone())
             .collect();
-        for stage in ["client", "libraries", "natives", "asset-index", "assets", "done"] {
-            assert!(stages.iter().any(|seen| seen == stage), "stage {stage} missing");
+        for stage in [
+            "client",
+            "libraries",
+            "natives",
+            "asset-index",
+            "assets",
+            "done",
+        ] {
+            assert!(
+                stages.iter().any(|seen| seen == stage),
+                "stage {stage} missing"
+            );
         }
     }
 }

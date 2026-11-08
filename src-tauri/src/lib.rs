@@ -6,6 +6,7 @@ mod auth;
 mod commands;
 pub mod download;
 pub mod error;
+pub mod install;
 mod instance;
 mod java;
 mod launch;
@@ -75,7 +76,10 @@ pub fn run() {
             commands::get_instance,
             commands::update_instance,
             commands::delete_instance,
-            commands::duplicate_instance
+            commands::duplicate_instance,
+            commands::install_version,
+            commands::is_version_installed,
+            commands::cancel_install
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

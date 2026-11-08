@@ -1,9 +1,10 @@
 // One tile in the instances grid: placeholder icon, name, Minecraft version
 // and when it was last played. Right-clicking the card (or using the "..."
-// button) opens Edit / Duplicate / Delete.
+// button) opens Edit / Duplicate / Delete. When the instance's Minecraft
+// version is not installed yet, a button starts the install.
 
 import { useState } from "react";
-import { Blocks, Copy, LoaderCircle, MoreVertical, Pencil, Trash2 } from "lucide-react";
+import { Blocks, Copy, Download, LoaderCircle, MoreVertical, Pencil, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -36,12 +37,24 @@ interface InstanceCardProps {
   onDelete: (instance: Instance) => void;
   /** Called when the user picks "Duplicate" in the menu. */
   onDuplicate: (instance: Instance) => void;
+  /** Called when the user presses "Install" for a missing version. */
+  onInstall: (instance: Instance) => void;
+  /** Whether this instance's Minecraft version is already installed. */
+  installed: boolean;
   /** True while a duplicate/delete on exactly this instance is running. */
   busy: boolean;
 }
 
 /** One instance tile; the menu opens from right-click or the "..." button. */
-export function InstanceCard({ instance, onEdit, onDelete, onDuplicate, busy }: InstanceCardProps) {
+export function InstanceCard({
+  instance,
+  onEdit,
+  onDelete,
+  onDuplicate,
+  onInstall,
+  installed,
+  busy,
+}: InstanceCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
@@ -96,6 +109,17 @@ export function InstanceCard({ instance, onEdit, onDelete, onDuplicate, busy }: 
       </div>
 
       {instance.group && <Badge label={instance.group} />}
+
+      {/* Playing comes in a later phase; for now the card shows whether the
+          version is ready and lets the user install it when it is not. */}
+      {installed ? (
+        <p className="text-muted-foreground text-xs">Ready to play</p>
+      ) : (
+        <Button size="sm" onClick={() => onInstall(instance)} disabled={busy}>
+          <Download />
+          Install
+        </Button>
+      )}
     </div>
   );
 }

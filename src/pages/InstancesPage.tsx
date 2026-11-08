@@ -12,30 +12,51 @@ import { CreateInstanceDialog } from "@/components/instances/CreateInstanceDialo
 import { DeleteConfirmDialog } from "@/components/instances/DeleteConfirmDialog";
 import { EditInstanceDialog } from "@/components/instances/EditInstanceDialog";
 import { InstanceCard } from "@/components/instances/InstanceCard";
+import { InstallProgressDialog } from "@/components/instances/InstallProgressDialog";
 import {
   duplicateInstance,
   listInstances,
   type Instance,
 } from "@/lib/instances";
+import { isVersionInstalled } from "@/lib/install";
 
 /** Shows all game instances in a grid, or loading / error / empty states. */
 export default function InstancesPage() {
   const [instances, setInstances] = useState<Instance[]>([]);
+  // Version id → whether its client jar is already installed.
+  const [installedVersions, setInstalledVersions] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // The install whose progress dialog is open (null: dialog closed).
+  const [installTarget, setInstallTarget] = useState<{
+    versionId: string;
+    instanceName: string;
+  } | null>(null);
 
   // One place to reload the list — used on mount and after every change.
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      setInstances(await listInstances());
+      const list = await listInstances();
+      setInstances(list);
+      // Ask once per distinct version whether its files are already there.
+      const versions = [...new Set(list.map((instance) => instance.mcVersion))];
+      const flags = await Promise.all(
+        versions.map(async (versionId) => [versionId, await isVersionInstalled(versionId)] as const),
+      );
+      setInstalledVersions(Object.fromEntries(flags));
     } catch (err: unknown) {
       setError(String(err));
     } finally {
       setLoading(false);
     }
   }, []);
+
+  // Stable callback so the dialog's install effect does not restart.
+  const handleInstalled = useCallback(() => {
+    void load();
+  }, [load]);
 
   useEffect(() => {
     void load();
@@ -107,6 +128,10 @@ export default function InstancesPage() {
               onEdit={setEditing}
               onDelete={setDeleting}
               onDuplicate={(target) => void handleDuplicate(target)}
+              onInstall={(target) =>
+                setInstallTarget({ versionId: target.mcVersion, instanceName: target.name })
+              }
+              installed={installedVersions[instance.mcVersion] === true}
             />
           ))}
         </div>
@@ -118,6 +143,12 @@ export default function InstancesPage() {
         instance={deleting}
         onClose={() => setDeleting(null)}
         onDeleted={() => void load()}
+      />
+      <InstallProgressDialog
+        versionId={installTarget?.versionId ?? null}
+        instanceName={installTarget?.instanceName}
+        onClose={() => setInstallTarget(null)}
+        onInstalled={handleInstalled}
       />
     </div>
   );
