@@ -4,6 +4,7 @@
 
 import { HashRouter, Route, Routes } from "react-router";
 
+import { Toaster } from "@/components/ui/sonner";
 import AppLayout from "@/components/AppLayout";
 import InstancesPage from "@/pages/InstancesPage";
 import AccountsPage from "@/pages/AccountsPage";
@@ -21,6 +22,8 @@ export default function App() {
           <Route path="about" element={<AboutPage />} />
         </Route>
       </Routes>
+      {/* Toast notifications, shown bottom-right on top of everything. */}
+      <Toaster position="bottom-right" richColors={false} />
     </HashRouter>
   );
 }

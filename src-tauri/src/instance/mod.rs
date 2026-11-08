@@ -1,1 +1,479 @@
-//! Instance model, storage, install, copy/import/export.
+//! Instance model and on-disk storage.
+//!
+//! Each instance is a separate Minecraft installation with its own settings,
+//! like instances in Prism Launcher. On disk every instance is a folder under
+//! `instances/<id>/`:
+//!
+//! - `instance.json` — the instance settings (the [`Instance`] struct).
+//! - `minecraft/`    — the game directory the game runs in (saves, mods, ...).
+//!
+//! Every storage function takes the `instances/` folder as an argument instead
+//! of resolving it itself. That keeps the module testable: unit tests pass a
+//! temporary directory, the Tauri commands pass the real one from `paths`.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use tokio::fs;
+
+use crate::error::AppError;
+
+/// RAM reserved to the game by default: the starting heap size, in megabytes.
+pub const DEFAULT_MEMORY_MIN_MB: u32 = 512;
+/// RAM reserved to the game by default: the maximum heap size, in megabytes.
+pub const DEFAULT_MEMORY_MAX_MB: u32 = 4096;
+
+/// The mod loader an instance uses. Vanilla ("none") for now; Fabric, Forge
+/// and friends will be added in a later phase.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Loader {
+    /// Vanilla Minecraft, no mod loader installed.
+    #[default]
+    None,
+}
+
+/// One game instance: its settings are stored in `instances/<id>/instance.json`.
+/// Times (`created`, `last_played`) are milliseconds since the Unix epoch,
+/// the same format JavaScript's `Date.now()` produces for the frontend.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Instance {
+    /// Unique id (a UUID), also the name of the instance's folder.
+    pub id: String,
+    /// Display name shown in the UI.
+    pub name: String,
+    /// Icon: a key the frontend resolves to a picture (empty = default icon).
+    pub icon: String,
+    /// Optional group name, used to organize the instance list.
+    pub group: Option<String>,
+    /// Minecraft version this instance runs.
+    pub mc_version: String,
+    /// Mod loader in use (only vanilla for now).
+    pub loader: Loader,
+    /// Optional path to a specific Java executable; empty = auto-detect.
+    pub java_path: Option<String>,
+    /// Minimum RAM for the game, in megabytes.
+    pub memory_min: u32,
+    /// Maximum RAM for the game, in megabytes.
+    pub memory_max: u32,
+    /// Extra JVM arguments the user can type, split by spaces at launch time.
+    pub jvm_args: String,
+    /// When the instance was created (ms since the Unix epoch).
+    pub created: i64,
+    /// When the instance was last played, or `None` if it never was.
+    pub last_played: Option<i64>,
+}
+
+/// Returns the current time as milliseconds since the Unix epoch, or 0 if
+/// the system clock is before 1970 (should never happen).
+fn now_millis() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// Folder of one instance: `<instances_dir>/<id>`.
+pub fn instance_dir(instances_dir: &Path, id: &str) -> PathBuf {
+    instances_dir.join(id)
+}
+
+/// The game directory of one instance: `<instances_dir>/<id>/minecraft`.
+pub fn minecraft_dir(instances_dir: &Path, id: &str) -> PathBuf {
+    instance_dir(instances_dir, id).join("minecraft")
+}
+
+/// Path of the `instance.json` file of one instance.
+fn json_file(instances_dir: &Path, id: &str) -> PathBuf {
+    instance_dir(instances_dir, id).join("instance.json")
+}
+
+/// Checks that an id is a real UUID. Ids become folder names, so this also
+/// stops anything path-shaped that a user might send (`..`, `C:\`, ...).
+fn validate_id(id: &str) -> Result<(), AppError> {
+    uuid::Uuid::parse_str(id)
+        .map(|_| ())
+        .map_err(|_| AppError::message(format!("'{id}' is not a valid instance id")))
+}
+
+/// Checks the user-editable fields of an instance.
+fn validate_instance(instance: &Instance) -> Result<(), AppError> {
+    if instance.name.trim().is_empty() {
+        return Err(AppError::message("Instance name cannot be empty"));
+    }
+    if instance.mc_version.trim().is_empty() {
+        return Err(AppError::message(
+            "Instance needs a Minecraft version, but none was given",
+        ));
+    }
+    if instance.memory_min > instance.memory_max {
+        return Err(AppError::message(
+            "Minimum memory cannot be larger than maximum memory",
+        ));
+    }
+    Ok(())
+}
+
+/// Writes an instance's `instance.json` (and makes sure its folders exist).
+/// Call it after every change so the file on disk is always current.
+async fn save(instances_dir: &Path, instance: &Instance) -> Result<(), AppError> {
+    validate_instance(instance)?;
+    fs::create_dir_all(minecraft_dir(instances_dir, &instance.id)).await?;
+    let json = serde_json::to_string_pretty(instance)?;
+    fs::write(json_file(instances_dir, &instance.id), json).await?;
+    Ok(())
+}
+
+/// Creates a new instance: makes its folder (with an empty `minecraft/`
+/// folder inside), writes `instance.json` and returns the new instance.
+pub async fn create(
+    instances_dir: &Path,
+    name: &str,
+    mc_version: &str,
+    group: Option<&str>,
+    icon: Option<&str>,
+) -> Result<Instance, AppError> {
+    let instance = Instance {
+        id: uuid::Uuid::new_v4().to_string(),
+        name: name.trim().to_string(),
+        icon: icon.unwrap_or_default().to_string(),
+        group: group
+            .map(|group| group.trim().to_string())
+            .filter(|group| !group.is_empty()),
+        mc_version: mc_version.trim().to_string(),
+        loader: Loader::None,
+        java_path: None,
+        memory_min: DEFAULT_MEMORY_MIN_MB,
+        memory_max: DEFAULT_MEMORY_MAX_MB,
+        jvm_args: String::new(),
+        created: now_millis(),
+        last_played: None,
+    };
+    save(instances_dir, &instance).await?;
+    tracing::info!("Created instance '{}' ({})", instance.name, instance.id);
+    Ok(instance)
+}
+
+/// Reads one instance's `instance.json`.
+async fn read_one(instances_dir: &Path, id: &str) -> Result<Instance, AppError> {
+    let path = json_file(instances_dir, id);
+    let text = fs::read_to_string(&path).await.map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            AppError::message("This instance does not exist (its folder was not found)")
+        } else {
+            AppError::Io(error)
+        }
+    })?;
+    serde_json::from_str(&text)
+        .map_err(|error| AppError::message(format!("instance.json of '{id}' is broken: {error}")))
+}
+
+/// Returns every instance found in `instances/`, sorted by name.
+///
+/// Folders without a readable `instance.json` are skipped with a warning, so
+/// one broken or half-deleted instance cannot hide all the others.
+pub async fn list(instances_dir: &Path) -> Result<Vec<Instance>, AppError> {
+    fs::create_dir_all(instances_dir).await?;
+    let mut instances = Vec::new();
+    let mut entries = fs::read_dir(instances_dir).await?;
+    while let Some(entry) = entries.next_entry().await? {
+        let id = entry.file_name().to_string_lossy().into_owned();
+        let json_path = json_file(instances_dir, &id);
+        let is_file = fs::metadata(&json_path)
+            .await
+            .map(|metadata| metadata.is_file())
+            .unwrap_or(false);
+        if !is_file {
+            continue; // not an instance folder
+        }
+        match read_one(instances_dir, &id).await {
+            Ok(instance) => instances.push(instance),
+            Err(error) => {
+                tracing::warn!("Skipping instance folder '{id}': {error}");
+            }
+        }
+    }
+    instances.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    Ok(instances)
+}
+
+/// Returns one instance by id. The id must be a UUID, which also makes the
+/// path built from it safe against input like `..`.
+pub async fn get(instances_dir: &Path, id: &str) -> Result<Instance, AppError> {
+    validate_id(id)?;
+    read_one(instances_dir, id).await
+}
+
+/// Saves user edits to an instance. The id in `edit` selects the instance and
+/// the fields the launcher manages itself (`created`, `last_played`) are kept
+/// from the file on disk instead of trusting the caller.
+pub async fn update(instances_dir: &Path, edit: &Instance) -> Result<Instance, AppError> {
+    validate_id(&edit.id)?;
+    let mut stored = edit.clone();
+    let current = read_one(instances_dir, &edit.id).await?;
+    stored.created = current.created;
+    stored.last_played = current.last_played;
+    save(instances_dir, &stored).await?;
+    tracing::info!("Updated instance '{}'", stored.name);
+    Ok(stored)
+}
+
+/// Deletes an instance by removing its whole folder (settings and game files).
+pub async fn delete(instances_dir: &Path, id: &str) -> Result<(), AppError> {
+    validate_id(id)?;
+    let dir = instance_dir(instances_dir, id);
+    if !dir.exists() {
+        return Err(AppError::message("This instance does not exist"));
+    }
+    fs::remove_dir_all(dir).await?;
+    tracing::info!("Deleted instance '{id}'");
+    Ok(())
+}
+
+/// Copies a folder and everything inside it (recursively) to a new location.
+async fn copy_dir(from: &Path, to: &Path) -> Result<(), AppError> {
+    fs::create_dir_all(to).await?;
+    let mut entries = fs::read_dir(from).await?;
+    while let Some(entry) = entries.next_entry().await? {
+        let from_path = entry.path();
+        let to_path = to.join(entry.file_name());
+        if entry.file_type().await?.is_dir() {
+            // `Box::pin` is needed because `copy_dir` calls itself: it puts the
+            // nested future on the heap instead of the stack, which keeps its
+            // size finite so the compiler accepts the recursion.
+            Box::pin(copy_dir(&from_path, &to_path)).await?;
+        } else {
+            fs::copy(&from_path, &to_path).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Duplicates an instance: copies the whole folder to a new id and writes a
+/// fresh `instance.json` with the new name. The copy starts out as "never
+/// played", because it is a different instance.
+pub async fn duplicate(
+    instances_dir: &Path,
+    id: &str,
+    new_name: &str,
+) -> Result<Instance, AppError> {
+    validate_id(id)?;
+    let source = get(instances_dir, id).await?;
+    if new_name.trim().is_empty() {
+        return Err(AppError::message("Instance name cannot be empty"));
+    }
+    let new_id = uuid::Uuid::new_v4().to_string();
+    copy_dir(
+        &instance_dir(instances_dir, id),
+        &instance_dir(instances_dir, &new_id),
+    )
+    .await?;
+
+    let mut copy = source;
+    copy.id = new_id;
+    copy.name = new_name.trim().to_string();
+    copy.created = now_millis();
+    copy.last_played = None;
+    save(instances_dir, &copy).await?;
+    tracing::info!("Duplicated instance '{}' as '{}'", copy.name, copy.id);
+    Ok(copy)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Creates an empty temporary `instances/` folder for one test.
+    /// The `TempDir` value must stay alive: dropping it deletes the folder.
+    async fn temp_instances_dir() -> (tempfile::TempDir, PathBuf) {
+        let temp = tempfile::tempdir().expect("temp dir should be created");
+        let dir = temp.path().join("instances");
+        fs::create_dir_all(&dir)
+            .await
+            .expect("instances dir should be created");
+        (temp, dir)
+    }
+
+    #[tokio::test]
+    async fn create_writes_json_and_folders() {
+        let (_temp, dir) = temp_instances_dir().await;
+
+        let instance = create(&dir, "  My World  ", "1.21.4", Some("Survival"), None)
+            .await
+            .expect("create should succeed");
+
+        // Name and group are trimmed and stored clean.
+        assert_eq!(instance.name, "My World");
+        assert_eq!(instance.group.as_deref(), Some("Survival"));
+        // An empty icon stays an empty string, id is a real UUID.
+        assert_eq!(instance.icon, "");
+        uuid::Uuid::parse_str(&instance.id).expect("id should be a UUID");
+        // Defaults and timestamps are filled in.
+        assert_eq!(instance.loader, Loader::None);
+        assert_eq!(instance.memory_min, DEFAULT_MEMORY_MIN_MB);
+        assert_eq!(instance.memory_max, DEFAULT_MEMORY_MAX_MB);
+        assert_eq!(instance.last_played, None);
+
+        // The folder structure exists on disk, next to each other.
+        assert!(minecraft_dir(&dir, &instance.id).is_dir());
+        assert!(json_file(&dir, &instance.id).is_file());
+
+        // The saved JSON round-trips to the same values.
+        let saved = read_one(&dir, &instance.id)
+            .await
+            .expect("json should parse");
+        assert_eq!(saved.name, "My World");
+        assert_eq!(saved.mc_version, "1.21.4");
+    }
+
+    #[tokio::test]
+    async fn list_returns_created_instances_sorted_by_name() {
+        let (_temp, dir) = temp_instances_dir().await;
+
+        let _b = create(&dir, "Beta", "1.8.9", None, None).await.unwrap();
+        let _a = create(&dir, "alpha world", "b1.7.3", None, None)
+            .await
+            .unwrap();
+
+        let listed = list(&dir).await.expect("list should succeed");
+        let names: Vec<&str> = listed.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, ["alpha world", "Beta"]);
+    }
+
+    #[tokio::test]
+    async fn list_skips_folders_without_instance_json() {
+        let (_temp, dir) = temp_instances_dir().await;
+
+        create(&dir, "Good", "1.21.4", None, None).await.unwrap();
+        // A random folder that did not come from the launcher.
+        fs::create_dir_all(dir.join("not-an-instance"))
+            .await
+            .unwrap();
+
+        let listed = list(&dir).await.expect("list should succeed");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].name, "Good");
+    }
+
+    #[tokio::test]
+    async fn get_unknown_or_bad_id_is_an_error() {
+        let (_temp, dir) = temp_instances_dir().await;
+
+        // A UUID that was never created.
+        let missing = get(&dir, &uuid::Uuid::new_v4().to_string()).await;
+        assert!(missing.is_err(), "getting a missing instance should fail");
+
+        // Something that is not a UUID (would be unsafe as a folder name).
+        let bad = get(&dir, "..\\evil").await;
+        assert!(bad.is_err(), "getting a non-UUID id should fail");
+    }
+
+    #[tokio::test]
+    async fn update_keeps_created_and_last_played() {
+        let (_temp, dir) = temp_instances_dir().await;
+        let original = create(&dir, "Mine", "1.21.4", None, None).await.unwrap();
+
+        // The frontend sends the whole instance with changes applied.
+        let mut edit = original.clone();
+        edit.name = "Renamed".to_string();
+        edit.java_path = Some("C:\\Java\\bin\\javaw.exe".to_string());
+        edit.memory_max = 8192;
+        edit.created = 0;
+        edit.last_played = Some(123_456);
+
+        let updated = update(&dir, &edit).await.expect("update should succeed");
+
+        assert_eq!(updated.name, "Renamed");
+        assert_eq!(
+            updated.java_path.as_deref(),
+            Some("C:\\Java\\bin\\javaw.exe")
+        );
+        assert_eq!(updated.memory_max, 8192);
+        // Launcher-managed fields survive unchanged.
+        assert_eq!(updated.created, original.created);
+        assert_eq!(updated.last_played, None);
+
+        let on_disk = get(&dir, &original.id).await.unwrap();
+        assert_eq!(on_disk, updated, "the file should match the result");
+    }
+
+    #[tokio::test]
+    async fn update_rejects_min_memory_over_max() {
+        let (_temp, dir) = temp_instances_dir().await;
+        let original = create(&dir, "Bad memory", "1.21.4", None, None)
+            .await
+            .unwrap();
+
+        let mut edit = original.clone();
+        edit.memory_min = 4096;
+        edit.memory_max = 2048;
+
+        let result = update(&dir, &edit).await;
+        assert!(result.is_err(), "min > max should be rejected");
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "Minimum memory cannot be larger than maximum memory"
+        );
+    }
+
+    #[tokio::test]
+    async fn delete_removes_the_instance_folder() {
+        let (_temp, dir) = temp_instances_dir().await;
+        let instance = create(&dir, "Doomed", "1.21.4", None, None).await.unwrap();
+
+        delete(&dir, &instance.id)
+            .await
+            .expect("delete should succeed");
+
+        assert!(
+            !instance_dir(&dir, &instance.id).exists(),
+            "folder should be gone"
+        );
+        // A second delete fails because the instance no longer exists.
+        assert!(delete(&dir, &instance.id).await.is_err());
+        // Other instances are untouched.
+        let _other = create(&dir, "Safe", "1.21.4", None, None).await.unwrap();
+        assert_eq!(list(&dir).await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn duplicate_copies_minecraft_folder_and_resets_played_time() {
+        let (_temp, dir) = temp_instances_dir().await;
+        let original = create(&dir, "Worlds", "1.21.4", None, None).await.unwrap();
+
+        // Put a "save" in the minecraft folder, as if the user had played.
+        let saves = minecraft_dir(&dir, &original.id).join("saves");
+        fs::create_dir_all(&saves).await.unwrap();
+        fs::write(saves.join("world.txt"), "hello").await.unwrap();
+
+        let copy = duplicate(&dir, &original.id, "Worlds Copy")
+            .await
+            .expect("duplicate should succeed");
+
+        // New identity, new name, reset timestamps.
+        assert_ne!(copy.id, original.id);
+        assert_eq!(copy.name, "Worlds Copy");
+        assert_eq!(copy.mc_version, "1.21.4");
+        assert!(copy.last_played.is_none());
+
+        // The copied folder contains the game directory contents...
+        let copied_save = minecraft_dir(&dir, &copy.id)
+            .join("saves")
+            .join("world.txt");
+        assert_eq!(fs::read_to_string(copied_save).await.unwrap(), "hello");
+        // ...and both instances are listed.
+        assert_eq!(list(&dir).await.unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn duplicate_rejects_empty_name() {
+        let (_temp, dir) = temp_instances_dir().await;
+        let instance = create(&dir, "Source", "1.21.4", None, None).await.unwrap();
+
+        let result = duplicate(&dir, &instance.id, "   ").await;
+        assert!(result.is_err(), "an empty name should be rejected");
+        // Only the original exists, nothing was partially copied.
+        assert_eq!(list(&dir).await.unwrap().len(), 1);
+    }
+}

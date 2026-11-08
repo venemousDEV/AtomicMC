@@ -3,7 +3,12 @@
 
 use serde::Serialize;
 
-use crate::{error::AppError, meta::manifest, paths};
+use crate::{
+    error::AppError,
+    instance::{self, Instance},
+    meta::manifest,
+    paths,
+};
 
 /// Basic info about the launcher, shown by the frontend.
 #[derive(Serialize)]
@@ -46,4 +51,54 @@ pub async fn list_versions() -> Result<Vec<VersionSummary>, AppError> {
             release_time: version.release_time,
         })
         .collect())
+}
+
+// Instance commands: thin wrappers around `instance::`. Each one resolves the
+// real `instances/` folder and passes it to the module function.
+
+/// Creates a new instance for the given version and returns it.
+#[tauri::command]
+pub async fn create_instance(
+    name: String,
+    mc_version: String,
+    group: Option<String>,
+    icon: Option<String>,
+) -> Result<Instance, AppError> {
+    let dir = paths::instances_dir()?;
+    instance::create(&dir, &name, &mc_version, group.as_deref(), icon.as_deref()).await
+}
+
+/// Returns every instance (sorted by name).
+#[tauri::command]
+pub async fn list_instances() -> Result<Vec<Instance>, AppError> {
+    let dir = paths::instances_dir()?;
+    instance::list(&dir).await
+}
+
+/// Returns one instance by its id.
+#[tauri::command]
+pub async fn get_instance(id: String) -> Result<Instance, AppError> {
+    let dir = paths::instances_dir()?;
+    instance::get(&dir, &id).await
+}
+
+/// Saves edits to an instance and returns the stored result.
+#[tauri::command]
+pub async fn update_instance(instance: Instance) -> Result<Instance, AppError> {
+    let dir = paths::instances_dir()?;
+    instance::update(&dir, &instance).await
+}
+
+/// Deletes an instance and its whole folder.
+#[tauri::command]
+pub async fn delete_instance(id: String) -> Result<(), AppError> {
+    let dir = paths::instances_dir()?;
+    instance::delete(&dir, &id).await
+}
+
+/// Duplicates an instance (folder and all) under a new name.
+#[tauri::command]
+pub async fn duplicate_instance(id: String, new_name: String) -> Result<Instance, AppError> {
+    let dir = paths::instances_dir()?;
+    instance::duplicate(&dir, &id, &new_name).await
 }

@@ -69,7 +69,13 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             greet,
             commands::get_app_info,
-            commands::list_versions
+            commands::list_versions,
+            commands::create_instance,
+            commands::list_instances,
+            commands::get_instance,
+            commands::update_instance,
+            commands::delete_instance,
+            commands::duplicate_instance
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

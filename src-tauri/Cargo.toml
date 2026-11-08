@@ -35,7 +35,13 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tracing-appender = "0.2"
 # Finds standard OS folders (like %APPDATA%) without Windows-specific code
 dirs = "6"
+# Generates random UUIDs for instance ids (also a safe, typed folder name)
+uuid = { version = "1", features = ["v4"] }
 
+
+[dev-dependencies]
+# Creates temporary directories for unit tests, removed automatically on drop
+tempfile = "3"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
