@@ -8,7 +8,7 @@ pub mod download;
 pub mod error;
 pub mod install;
 mod instance;
-mod java;
+pub mod java;
 pub mod launch;
 mod loaders;
 pub mod meta;
@@ -86,7 +86,8 @@ pub fn run() {
             commands::set_default_account,
             commands::launch_instance,
             commands::kill_instance,
-            commands::list_running_instances
+            commands::list_running_instances,
+            commands::list_java
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

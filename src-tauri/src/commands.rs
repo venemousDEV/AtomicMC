@@ -8,7 +8,7 @@ use crate::{
     error::AppError,
     install,
     instance::{self, Instance},
-    launch,
+    java, launch,
     meta::manifest,
     paths,
 };
@@ -186,6 +186,18 @@ pub async fn remove_account(uuid: String) -> Result<(), AppError> {
 pub async fn set_default_account(uuid: String) -> Result<(), AppError> {
     let file = paths::accounts_file()?;
     auth::set_default(&file, &uuid).await
+}
+
+// Java commands: detecting installed runtimes. The search itself lives in
+// `java::`.
+
+/// Every Java runtime found on the computer, newest major version first.
+/// Detection can take a few seconds (each candidate is asked `java -version`),
+/// so the frontend should show a loading state.
+#[tauri::command]
+pub async fn list_java() -> Result<Vec<java::JavaRuntime>, AppError> {
+    let runtimes_dir = paths::runtimes_dir()?;
+    Ok(java::detect(&runtimes_dir).await)
 }
 
 // Launch commands: starting, stopping and listing running games. The actual

@@ -46,6 +46,12 @@ sha1 = "0.10"
 # Extracts native libraries from their jars (jars are ZIP archives)
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
+# Windows registry access: installed Java runtimes advertise their folder under
+# HKLM\SOFTWARE\JavaSoft, \Eclipse Adoptium, ... Without this we would have to
+# parse `reg.exe` output. Only compiled on Windows (the launcher targets it).
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+
 
 [dev-dependencies]
 # Creates temporary directories for unit tests, removed automatically on drop
