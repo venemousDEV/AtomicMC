@@ -21,6 +21,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+pub mod download;
+
 /// The Java executable name: `java.exe` on Windows, `java` elsewhere.
 const JAVA_EXE: &str = if cfg!(windows) { "java.exe" } else { "java" };
 
@@ -113,6 +115,33 @@ pub fn best_for(runtimes: &[JavaRuntime], required_major: i32) -> Option<&JavaRu
         .iter()
         .filter(|runtime| runtime.major_version > required_major)
         .min_by_key(|runtime| runtime.major_version)
+}
+
+/// Runs `java -version` and reports whether the binary answers with exactly
+/// `expected_major`. Used to sanity-check a runtime (a freshly downloaded
+/// one especially) before trusting it for a launch.
+async fn runs_with_major(java: &Path, expected_major: i32) -> bool {
+    let Some(output) = java_version_output(java).await else {
+        tracing::debug!("{} did not run", java.display());
+        return false;
+    };
+    let Some(info) = parse_java_version(&output) else {
+        tracing::debug!(
+            "could not understand java -version output from {}",
+            java.display()
+        );
+        return false;
+    };
+    if info.major != expected_major {
+        tracing::warn!(
+            "{} is Java {} but Java {} is needed",
+            java.display(),
+            info.major,
+            expected_major
+        );
+        return false;
+    }
+    true
 }
 
 /// Parses the output of `java -version`.

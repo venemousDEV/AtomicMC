@@ -116,7 +116,7 @@ export function InstanceCard({
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={() => onEdit(instance)}>
               <Pencil />
-              Edit
+              Settings…
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => onDuplicate(instance)} disabled={busy}>
               <Copy />

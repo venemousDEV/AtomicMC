@@ -15,7 +15,14 @@ export interface Instance {
   javaPath: string | null;
   memoryMin: number;
   memoryMax: number;
+  /** Extra JVM arguments, split by spaces at launch time. */
   jvmArgs: string;
+  /** Extra environment variables for the game, one KEY=VALUE per line. */
+  envVars: string;
+  /** Command run before the game starts; failing it aborts the launch. */
+  preLaunchCommand: string;
+  /** Command run after the game exits; failures are only logged. */
+  postExitCommand: string;
   /** When the instance was created, ms since the Unix epoch. */
   created: number;
   /** When it was last played, ms since epoch — or null if it never was. */

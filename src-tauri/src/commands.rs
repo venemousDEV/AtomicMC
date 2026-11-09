@@ -4,7 +4,7 @@
 use serde::Serialize;
 
 use crate::{
-    auth,
+    auth, config,
     error::AppError,
     install,
     instance::{self, Instance},
@@ -56,10 +56,23 @@ pub async fn list_versions() -> Result<Vec<VersionSummary>, AppError> {
         .collect())
 }
 
+/// Returns the global default settings from `config.json`.
+#[tauri::command]
+pub async fn get_config() -> Result<config::LauncherConfig, AppError> {
+    config::load(&paths::config_file()?).await
+}
+
+/// Saves the global default settings to `config.json`.
+#[tauri::command]
+pub async fn save_config(config: config::LauncherConfig) -> Result<(), AppError> {
+    config::save(&paths::config_file()?, &config).await
+}
+
 // Instance commands: thin wrappers around `instance::`. Each one resolves the
 // real `instances/` folder and passes it to the module function.
 
-/// Creates a new instance for the given version and returns it.
+/// Creates a new instance for the given version and returns it. The global
+/// defaults from `config.json` (memory, JVM arguments) are applied.
 #[tauri::command]
 pub async fn create_instance(
     name: String,
@@ -68,7 +81,14 @@ pub async fn create_instance(
     icon: Option<String>,
 ) -> Result<Instance, AppError> {
     let dir = paths::instances_dir()?;
-    instance::create(&dir, &name, &mc_version, group.as_deref(), icon.as_deref()).await
+    let mut instance =
+        instance::create(&dir, &name, &mc_version, group.as_deref(), icon.as_deref()).await?;
+    // Apply the global defaults (instance::create uses the built-in ones).
+    let config = config::load(&paths::config_file()?).await?;
+    instance.memory_min = config.memory_min;
+    instance.memory_max = config.memory_max;
+    instance.jvm_args = config.jvm_args;
+    instance::update(&dir, &instance).await
 }
 
 /// Returns every instance (sorted by name).

@@ -52,6 +52,7 @@ pub struct Instance {
     /// Mod loader in use (only vanilla for now).
     pub loader: Loader,
     /// Optional path to a specific Java executable; empty = auto-detect.
+    #[serde(default)]
     pub java_path: Option<String>,
     /// Minimum RAM for the game, in megabytes.
     pub memory_min: u32,
@@ -59,6 +60,17 @@ pub struct Instance {
     pub memory_max: u32,
     /// Extra JVM arguments the user can type, split by spaces at launch time.
     pub jvm_args: String,
+    /// Extra environment variables for the game, one `KEY=VALUE` per line.
+    #[serde(default)]
+    pub env_vars: String,
+    /// Command run before the game starts (in the game directory); a
+    /// non-zero exit aborts the launch.
+    #[serde(default)]
+    pub pre_launch_command: String,
+    /// Command run after the game exits (in the game directory); failures
+    /// are logged but never stop the launcher.
+    #[serde(default)]
+    pub post_exit_command: String,
     /// When the instance was created (ms since the Unix epoch).
     pub created: i64,
     /// When the instance was last played, or `None` if it never was.
@@ -147,6 +159,9 @@ pub async fn create(
         memory_min: DEFAULT_MEMORY_MIN_MB,
         memory_max: DEFAULT_MEMORY_MAX_MB,
         jvm_args: String::new(),
+        env_vars: String::new(),
+        pre_launch_command: String::new(),
+        post_exit_command: String::new(),
         created: now_millis(),
         last_played: None,
     };

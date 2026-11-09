@@ -12,9 +12,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CreateInstanceDialog } from "@/components/instances/CreateInstanceDialog";
 import { DeleteConfirmDialog } from "@/components/instances/DeleteConfirmDialog";
-import { EditInstanceDialog } from "@/components/instances/EditInstanceDialog";
 import { GameLogDialog } from "@/components/instances/GameLogDialog";
 import { InstanceCard } from "@/components/instances/InstanceCard";
+import { InstanceSettingsDialog } from "@/components/instances/InstanceSettingsDialog";
 import { InstallProgressDialog } from "@/components/instances/InstallProgressDialog";
 import {
   duplicateInstance,
@@ -250,7 +250,7 @@ export default function InstancesPage() {
       )}
 
       <CreateInstanceDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={() => void load()} />
-      <EditInstanceDialog instance={editing} onClose={() => setEditing(null)} onEdited={() => void load()} />
+      <InstanceSettingsDialog instance={editing} onClose={() => setEditing(null)} onSaved={() => void load()} />
       <DeleteConfirmDialog
         instance={deleting}
         onClose={() => setDeleting(null)}

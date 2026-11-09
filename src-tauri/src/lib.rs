@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 
 pub mod auth;
 mod commands;
+pub mod config;
 pub mod download;
 pub mod error;
 pub mod install;
@@ -70,6 +71,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             greet,
             commands::get_app_info,
+            commands::get_config,
+            commands::save_config,
             commands::list_versions,
             commands::create_instance,
             commands::list_instances,

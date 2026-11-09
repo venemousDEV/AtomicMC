@@ -7,8 +7,8 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 /** One "install-progress" event, mirroring Rust's `InstallProgress`. */
 export interface InstallProgress {
-  /** "client", "libraries", "natives", "natives-extract", "asset-index",
-   *  "assets", "legacy-assets" or "done". */
+  /** "java-download", "java-extract", "client", "libraries", "natives",
+   *  "natives-extract", "asset-index", "assets", "legacy-assets" or "done". */
   stage: string;
   filesDone: number;
   filesTotal: number;
@@ -18,8 +18,11 @@ export interface InstallProgress {
   currentFile: string | null;
 }
 
-/** The stages the installer normally runs, in order (see `install/mod.rs`). */
+/** The stages the installer normally runs, in order (see `install/mod.rs`
+ *  and `java/download.rs`; a launch runs the Java stages first). */
 const STAGE_ORDER = [
+  "java-download",
+  "java-extract",
   "client",
   "libraries",
   "natives",
@@ -31,6 +34,8 @@ const STAGE_ORDER = [
 
 /** Short human wording for each stage id shown in the dialog. */
 export const STAGE_LABELS: Record<string, string> = {
+  "java-download": "Downloading Java",
+  "java-extract": "Unpacking Java",
   client: "Downloading the game jar",
   libraries: "Downloading libraries",
   natives: "Downloading native libraries",

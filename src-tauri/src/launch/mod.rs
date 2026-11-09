@@ -64,6 +64,11 @@ pub struct LaunchCommand {
     pub args: Vec<String>,
     /// The game directory the process runs in (the instance's `minecraft/`).
     pub working_dir: String,
+    /// Extra environment variables for the game (from the instance).
+    pub env_vars: Vec<(String, String)>,
+    /// Command run after the game exits, in the game directory (from the
+    /// instance). `None` when the instance has none.
+    pub post_exit_command: Option<String>,
 }
 
 impl LaunchCommand {
@@ -188,6 +193,8 @@ pub fn build_command(
         java: java.to_string(),
         args,
         working_dir: game_dir.to_string_lossy().into_owned(),
+        env_vars: parse_env_vars(&instance.env_vars),
+        post_exit_command: finished_command(&instance.post_exit_command),
     };
     tracing::debug!("built launch command: {}", command.as_command_line());
     Ok(command)
@@ -320,6 +327,74 @@ fn substitute(text: &str, placeholders: &HashMap<&'static str, String>) -> Strin
     result
 }
 
+/// Parses the instance's environment variables: one `KEY=VALUE` per line.
+/// Blank lines and lines without `=` are skipped; everything after the
+/// *first* `=` belongs to the value (values may contain `=`).
+fn parse_env_vars(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .filter_map(|line| {
+            let (key, value) = line.split_once('=')?;
+            let key = key.trim();
+            if key.is_empty() {
+                return None;
+            }
+            Some((key.to_string(), value.trim().to_string()))
+        })
+        .collect()
+}
+
+/// `Some(command)` when the user typed one (trimmed), `None` otherwise.
+fn finished_command(text: &str) -> Option<String> {
+    let trimmed = text.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
+/// Runs one user command (pre-launch or post-exit) in `working_dir` with the
+/// instance's environment variables. Through the platform shell, so things
+/// like `echo`, `xcopy` or `python script.py` work as typed.
+async fn run_side_command(
+    command: &str,
+    working_dir: &str,
+    env_vars: &[(String, String)],
+) -> Result<(), AppError> {
+    #[cfg(windows)]
+    let mut side = {
+        let mut side = tokio::process::Command::new("cmd");
+        side.args(["/C", command]);
+        side
+    };
+    #[cfg(not(windows))]
+    let mut side = {
+        let mut side = tokio::process::Command::new("sh");
+        side.args(["-c", command]);
+        side
+    };
+    side.current_dir(working_dir)
+        .envs(env_vars.iter().map(|(key, value)| (key, value)));
+    #[cfg(windows)]
+    {
+        // Never flash a console window for the side command.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        side.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let status = side.status().await.map_err(|error| {
+        AppError::message(format!("could not run the command '{command}': {error}"))
+    })?;
+    if !status.success() {
+        return Err(AppError::message(format!(
+            "the command '{command}' failed (exit code {})",
+            status
+                .code()
+                .map(|code| code.to_string())
+                .unwrap_or_else(|| "unknown".into())
+        )));
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // Running the game
 // ---------------------------------------------------------------------------
@@ -353,42 +428,30 @@ fn running_games() -> &'static Mutex<HashMap<String, oneshot::Sender<()>>> {
     RUNNING.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// The Java executable for an instance: its configured `java_path`, else
-/// plain `java` from PATH (real Java detection arrives in Phase 4).
-pub fn java_executable(instance: &Instance) -> String {
+/// The Java executable configured for an instance, if any: its `java_path`.
+/// `None` means "find one installed, or download it" (see
+/// `java::download::ensure_runtime`) — the user never has to install Java.
+pub fn java_executable(instance: &Instance) -> Option<String> {
     instance
         .java_path
         .as_deref()
         .map(str::trim)
         .filter(|path| !path.is_empty())
         .map(str::to_string)
-        .unwrap_or_else(|| "java".to_string())
 }
 
-/// Installs the instance's version when its client jar is missing, emitting
-/// the usual "install-progress" events so the UI can show the download.
-async fn ensure_installed(
-    instance: &Instance,
-    root: &Path,
-    app: &tauri::AppHandle,
-) -> Result<(), AppError> {
-    if crate::install::is_installed(root, &instance.mc_version) {
-        return Ok(());
-    }
-    tracing::info!(
-        "version {} is not installed yet; installing before launch",
-        instance.mc_version
-    );
-    let version = version::fetch_version_by_id(&instance.mc_version).await?;
-    let cancel = crate::install::register_cancel_token(&instance.mc_version);
-    let progress = crate::install::progress_events(app.clone());
-    let result = crate::install::install_version(&version, root, &cancel, Some(progress)).await;
-    crate::install::unregister_cancel_token(&instance.mc_version);
-    result
+/// The Java major version a version JSON needs: its `javaVersion` block,
+/// defaulting to 8 for the very old versions that predate the block.
+pub fn required_java_major(version: &Version) -> i32 {
+    version
+        .java_version
+        .as_ref()
+        .map(|java| java.major_version)
+        .unwrap_or(8)
 }
 
-/// Installs the version if needed, builds the command and starts the game.
-/// Returns the Java process id.
+/// Installs the version if needed, resolves Java (downloading a runtime when
+/// none is installed) and starts the game. Returns the Java process id.
 pub async fn launch_instance(
     instances_dir: &Path,
     instance: &Instance,
@@ -396,10 +459,72 @@ pub async fn launch_instance(
     app: &tauri::AppHandle,
 ) -> Result<u32, AppError> {
     let root = crate::paths::root_dir()?;
-    ensure_installed(instance, &root, app).await?;
 
-    let java = java_executable(instance);
+    // One cancel token and one progress stream cover everything this launch
+    // downloads — a Java runtime and/or the version itself — so the install
+    // dialog's Cancel button works during both.
+    let cancel = crate::install::register_cancel_token(&instance.mc_version);
+    let progress = crate::install::progress_events(app.clone());
+    let result = start_game(
+        instances_dir,
+        instance,
+        account,
+        &root,
+        &cancel,
+        Some(progress),
+        app,
+    )
+    .await;
+    crate::install::unregister_cancel_token(&instance.mc_version);
+    result
+}
+
+/// The part of [`launch_instance`] before the process spawns. Split out so
+/// the cancel token is unregistered on every exit path, errors included.
+async fn start_game(
+    instances_dir: &Path,
+    instance: &Instance,
+    account: &Account,
+    root: &Path,
+    cancel: &crate::install::CancelToken,
+    progress: Option<crate::install::InstallProgressCallback>,
+    app: &tauri::AppHandle,
+) -> Result<u32, AppError> {
+    let version = version::fetch_version_by_id(&instance.mc_version).await?;
+
+    // Java first: nothing else matters without it. A configured java_path
+    // wins; otherwise find an installed runtime or download one for the
+    // version's required major version (stages "java-download" and
+    // "java-extract" in the install-progress events).
+    let java = match java_executable(instance) {
+        Some(java) => java,
+        None => {
+            let major = required_java_major(&version);
+            let runtime =
+                crate::java::download::ensure_runtime(major, root, cancel, progress.clone())
+                    .await?;
+            runtime.to_string_lossy().into_owned()
+        }
+    };
+
+    // The game files, then the process itself.
+    if !crate::install::is_installed(root, &instance.mc_version) {
+        tracing::info!(
+            "version {} is not installed yet; installing before launch",
+            instance.mc_version
+        );
+        crate::install::install_version(&version, root, cancel, progress).await?;
+    }
+
     let command = prepare(instances_dir, instance, account, &java).await?;
+
+    // The pre-launch command runs before the game; if it fails, the launch
+    // is aborted so the user sees why.
+    if let Some(pre) = finished_command(&instance.pre_launch_command) {
+        tracing::info!("running pre-launch command: {pre}");
+        run_side_command(&pre, &command.working_dir, &command.env_vars).await?;
+    }
+
     spawn(&command, &instance.id, app)
 }
 
@@ -480,6 +605,8 @@ fn spawn_tracked(
     process
         .args(&command.args)
         .current_dir(&command.working_dir)
+        // The instance's custom environment variables.
+        .envs(command.env_vars.iter().map(|(key, value)| (key, value)))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -511,8 +638,12 @@ fn spawn_tracked(
     games.insert(instance_id.to_string(), kill_tx);
     drop(games);
 
-    // Wait for the process (or a kill request), then report its exit code.
+    // Wait for the process (or a kill request), run the instance's post-exit
+    // command, then report the exit code.
     let instance = instance_id.to_string();
+    let post_exit = command.post_exit_command.clone();
+    let working_dir = command.working_dir.clone();
+    let env_vars = command.env_vars.clone();
     tokio::spawn(async move {
         let status = tokio::select! {
             result = child.wait() => result.ok(),
@@ -527,6 +658,14 @@ fn spawn_tracked(
             .remove(&instance);
         let code = status.and_then(|status| status.code());
         tracing::info!("instance {instance} exited with code {code:?}");
+        // The post-exit command runs before the "game-exited" event so the
+        // log stays in order; its failures must never upset the launcher.
+        if let Some(post) = &post_exit {
+            tracing::info!("running post-exit command: {post}");
+            if let Err(error) = run_side_command(post, &working_dir, &env_vars).await {
+                tracing::warn!("post-exit command failed: {error}");
+            }
+        }
         on_exit(GameExitedEvent {
             instance_id: instance,
             code,
@@ -594,6 +733,9 @@ mod tests {
             memory_min: 512,
             memory_max: 4096,
             jvm_args: "-XX:+UseG1GC -Dcustom.setting=1".to_string(),
+            env_vars: String::new(),
+            pre_launch_command: String::new(),
+            post_exit_command: String::new(),
             created: 0,
             last_played: None,
         }
@@ -839,16 +981,30 @@ mod tests {
     }
 
     #[test]
-    fn java_comes_from_instance_settings_or_path() {
+    fn java_comes_from_instance_settings_or_is_auto_resolved() {
         let mut instance = test_instance("1.21.4");
-        // No configured path: use whatever `java` is on PATH.
-        assert_eq!(java_executable(&instance), "java");
+        // No configured path: the launcher finds or downloads a runtime.
+        assert_eq!(java_executable(&instance), None);
         // Blank paths are ignored too.
         instance.java_path = Some("   ".to_string());
-        assert_eq!(java_executable(&instance), "java");
-        // A configured path wins.
+        assert_eq!(java_executable(&instance), None);
+        // A configured path wins over the automatic search.
         instance.java_path = Some("C:\\Java\\bin\\javaw.exe".to_string());
-        assert_eq!(java_executable(&instance), "C:\\Java\\bin\\javaw.exe");
+        assert_eq!(
+            java_executable(&instance),
+            Some("C:\\Java\\bin\\javaw.exe".to_string())
+        );
+    }
+
+    #[test]
+    fn required_java_major_comes_from_the_version_json() {
+        // Real fixtures: 1.8.9 needs Java 8, 1.21.4 needs Java 21.
+        assert_eq!(required_java_major(&fixture_version("1.8.9")), 8);
+        assert_eq!(required_java_major(&fixture_version("1.21.4")), 21);
+        // Versions without a `javaVersion` block default to Java 8.
+        let mut ancient = fixture_version("1.8.9");
+        ancient.java_version = None;
+        assert_eq!(required_java_major(&ancient), 8);
     }
 
     /// A unique instance id per test that starts a real process.
@@ -884,6 +1040,8 @@ mod tests {
                     .to_string(),
             ],
             working_dir: std::env::temp_dir().to_string_lossy().into_owned(),
+            env_vars: Vec::new(),
+            post_exit_command: None,
         };
 
         let logs_task = logs.clone();
@@ -957,6 +1115,8 @@ mod tests {
                 "ping -n 30 127.0.0.1 >nul".to_string(),
             ],
             working_dir: std::env::temp_dir().to_string_lossy().into_owned(),
+            env_vars: Vec::new(),
+            post_exit_command: None,
         };
 
         let exited_task = exited.clone();
@@ -1011,5 +1171,107 @@ mod tests {
             error.to_string().contains("offline accounts"),
             "the error should explain what is supported: {error}"
         );
+    }
+
+    #[test]
+    fn env_vars_parse_line_by_line() {
+        let envs = parse_env_vars(
+            "KEY=value\n  SPACED = trimmed value  \n\nNOEQUALS\n=emptykey\nOK=a=b\n",
+        );
+        assert_eq!(
+            envs,
+            vec![
+                ("KEY".to_string(), "value".to_string()),
+                ("SPACED".to_string(), "trimmed value".to_string()),
+                // Everything after the first '=' is the value.
+                ("OK".to_string(), "a=b".to_string()),
+            ]
+        );
+        // Empty text means no custom variables at all.
+        assert!(parse_env_vars("  \n \n").is_empty());
+    }
+
+    #[test]
+    fn finished_commands_are_trimmed_and_optional() {
+        assert_eq!(
+            finished_command("  cmd /c echo hi  "),
+            Some("cmd /c echo hi".to_string())
+        );
+        assert_eq!(finished_command("   "), None);
+        assert_eq!(finished_command(""), None);
+    }
+
+    #[test]
+    fn instance_env_vars_reach_the_launch_command() {
+        let version = fixture_version("1.21.4");
+        let mut instance = test_instance("1.21.4");
+        instance.env_vars = "GAME_MODE=fast\nSECOND=1".to_string();
+        instance.post_exit_command = "echo done".to_string();
+
+        let command = build_command(
+            &version,
+            &instance,
+            &offline_account("Steve"),
+            "java",
+            Path::new("C:/data/AtomicMC"),
+            Path::new("C:/data/AtomicMC/instances/x/minecraft"),
+        )
+        .expect("should build");
+
+        assert_eq!(command.env_vars.len(), 2);
+        assert!(
+            command
+                .env_vars
+                .contains(&("GAME_MODE".to_string(), "fast".to_string()))
+        );
+        assert_eq!(command.post_exit_command, Some("echo done".to_string()));
+        // An empty text yields neither.
+        instance.env_vars = String::new();
+        instance.post_exit_command = "  ".to_string();
+        let command = build_command(
+            &version,
+            &instance,
+            &offline_account("Steve"),
+            "java",
+            Path::new("C:/data/AtomicMC"),
+            Path::new("C:/data/AtomicMC/instances/x/minecraft"),
+        )
+        .expect("should build");
+        assert!(command.env_vars.is_empty());
+        assert_eq!(command.post_exit_command, None);
+    }
+
+    /// Runs a real side command: success is silent, a non-zero exit is an
+    /// error the launch flow can show, and the environment is inherited.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn side_commands_run_and_report_failures() {
+        // A succeeding command is fine.
+        run_side_command(
+            "exit /b 0",
+            std::env::temp_dir().to_string_lossy().as_ref(),
+            &[],
+        )
+        .await
+        .expect("a succeeding command should not error");
+
+        // A failing command becomes a readable error.
+        let error = run_side_command(
+            "exit /b 5",
+            std::env::temp_dir().to_string_lossy().as_ref(),
+            &[],
+        )
+        .await
+        .expect_err("a failing command must error");
+        assert!(error.to_string().contains("exit code 5"), "{error}");
+
+        // The instance's environment variables are passed through.
+        run_side_command(
+            "if not \"%MY_TEST_VAR%\"==\"hello\" exit /b 9",
+            std::env::temp_dir().to_string_lossy().as_ref(),
+            &[("MY_TEST_VAR".to_string(), "hello".to_string())],
+        )
+        .await
+        .expect("the environment variable should be set");
     }
 }
