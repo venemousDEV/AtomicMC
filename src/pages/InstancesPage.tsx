@@ -5,7 +5,7 @@
 // the live log console fed by "game-log" / "game-exited" events.
 
 import { useCallback, useEffect, useState } from "react";
-import { LoaderCircle, Plus, RotateCw } from "lucide-react";
+import { Import, LoaderCircle, Plus, RotateCw } from "lucide-react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { toast } from "sonner";
 
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { CreateInstanceDialog } from "@/components/instances/CreateInstanceDialog";
 import { DeleteConfirmDialog } from "@/components/instances/DeleteConfirmDialog";
 import { GameLogDialog } from "@/components/instances/GameLogDialog";
+import { ImportPackDialog } from "@/components/instances/ImportPackDialog";
 import { InstanceCard } from "@/components/instances/InstanceCard";
 import { InstanceSettingsDialog } from "@/components/instances/InstanceSettingsDialog";
 import { InstallProgressDialog } from "@/components/instances/InstallProgressDialog";
@@ -22,6 +23,7 @@ import {
   type Instance,
 } from "@/lib/instances";
 import { isVersionInstalled } from "@/lib/install";
+import { exportInstanceMrpack, exportInstanceZip } from "@/lib/packs";
 import {
   killInstance,
   launchInstance,
@@ -120,6 +122,7 @@ export default function InstancesPage() {
   }, []);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   // Chosen card actions; the corresponding dialog is open while not null.
   const [editing, setEditing] = useState<Instance | null>(null);
   const [deleting, setDeleting] = useState<Instance | null>(null);
@@ -136,6 +139,23 @@ export default function InstancesPage() {
       setEditing(copy);
     } catch (err: unknown) {
       toast.error("Failed to duplicate the instance", { description: String(err) });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  /** Writes an export archive; the save dialog lives in lib/packs. */
+  async function handleExport(instance: Instance, kind: "mrpack" | "zip") {
+    setBusyId(instance.id);
+    try {
+      const saved =
+        kind === "mrpack"
+          ? await exportInstanceMrpack(instance)
+          : await exportInstanceZip(instance);
+      // saved === false means the user closed the save dialog.
+      if (saved) toast.success(`Exported “${instance.name}”`);
+    } catch (err: unknown) {
+      toast.error("Could not export the instance", { description: String(err) });
     } finally {
       setBusyId(null);
     }
@@ -196,10 +216,16 @@ export default function InstancesPage() {
     <div>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-xl font-semibold">Instances</h1>
-        <Button onClick={() => setCreateOpen(true)}>
-          <Plus />
-          Create instance
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => setImportOpen(true)}>
+            <Import />
+            Import
+          </Button>
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus />
+            Create instance
+          </Button>
+        </div>
       </div>
 
       {error && (
@@ -220,10 +246,16 @@ export default function InstancesPage() {
       ) : instances.length === 0 && !error ? (
         <div className="flex flex-col items-center justify-center gap-4 rounded-lg border border-dashed py-24">
           <p className="text-muted-foreground text-sm">No instances yet</p>
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus />
-            Create instance
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <Import />
+              Import
+            </Button>
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus />
+              Create instance
+            </Button>
+          </div>
         </div>
       ) : (
         // Auto-fill grid: tiles stay 220–260px wide, however many there are.
@@ -240,6 +272,8 @@ export default function InstancesPage() {
               onEdit={setEditing}
               onDelete={setDeleting}
               onDuplicate={(target) => void handleDuplicate(target)}
+              onExportMrpack={(target) => void handleExport(target, "mrpack")}
+              onExportZip={(target) => void handleExport(target, "zip")}
               onInstall={(target) => setPrepareTarget({ instance: target, mode: "install" })}
               onPlay={(target) => void handlePlay(target)}
               onKill={(target) => void handleKill(target)}
@@ -250,6 +284,11 @@ export default function InstancesPage() {
       )}
 
       <CreateInstanceDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={() => void load()} />
+      <ImportPackDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onImported={() => void load()}
+      />
       <InstanceSettingsDialog instance={editing} onClose={() => setEditing(null)} onSaved={() => void load()} />
       <DeleteConfirmDialog
         instance={deleting}

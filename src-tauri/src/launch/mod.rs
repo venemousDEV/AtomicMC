@@ -42,7 +42,7 @@ use tokio::sync::oneshot;
 
 use crate::auth::{Account, AccountType};
 use crate::error::AppError;
-use crate::instance::Instance;
+use crate::instance::{Instance, Loader};
 use crate::meta::version::{self, Library, Version};
 
 /// Launcher name reported to the game (telemetry / crash reports).
@@ -95,13 +95,15 @@ fn quote_if_needed(piece: &str) -> String {
 
 /// Loads an instance's version JSON (cached copy as offline fallback) and
 /// builds its launch command. This is what a "launch instance" command calls.
+/// `version` is the (already loader-merged, see [`resolved_version`]) version
+/// JSON to launch with.
 pub async fn prepare(
     instances_dir: &Path,
     instance: &Instance,
     account: &Account,
     java: &str,
+    version: &Version,
 ) -> Result<LaunchCommand, AppError> {
-    let version = version::fetch_version_by_id(&instance.mc_version).await?;
     let root = crate::paths::root_dir()?;
     let game_dir = crate::instance::minecraft_dir(instances_dir, &instance.id);
     tokio::fs::create_dir_all(&game_dir).await?;
@@ -450,6 +452,47 @@ pub fn required_java_major(version: &Version) -> i32 {
         .unwrap_or(8)
 }
 
+/// Fetches the version JSON an instance launches: the vanilla one, or the
+/// mod loader's profile merged over it when the instance uses Fabric or
+/// Quilt. Also returns the loader's own libraries (empty for vanilla) so the
+/// caller can make sure they are downloaded.
+async fn resolved_version(instance: &Instance) -> Result<(Version, Vec<Library>), AppError> {
+    let vanilla = version::fetch_version_by_id(&instance.mc_version).await?;
+    match instance.loader {
+        Loader::None => Ok((vanilla, Vec::new())),
+        Loader::Fabric | Loader::Quilt => {
+            let loader_version = instance
+                .loader_version
+                .as_deref()
+                .map(str::trim)
+                .filter(|version| !version.is_empty())
+                .ok_or_else(|| {
+                    AppError::message(
+                        "This instance has no loader version chosen — pick one in its settings",
+                    )
+                })?;
+            let profile = crate::loaders::fetch_profile(
+                instance.loader,
+                &instance.mc_version,
+                loader_version,
+            )
+            .await?;
+            tracing::info!(
+                "merged {} {} profile '{}' over {}",
+                instance.loader.as_str(),
+                loader_version,
+                profile.main_class,
+                instance.mc_version
+            );
+            let loader_libraries = profile.libraries.clone();
+            Ok((
+                crate::loaders::merge_versions(&vanilla, &profile),
+                loader_libraries,
+            ))
+        }
+    }
+}
+
 /// Installs the version if needed, resolves Java (downloading a runtime when
 /// none is installed) and starts the game. Returns the Java process id.
 pub async fn launch_instance(
@@ -490,7 +533,7 @@ async fn start_game(
     progress: Option<crate::install::InstallProgressCallback>,
     app: &tauri::AppHandle,
 ) -> Result<u32, AppError> {
-    let version = version::fetch_version_by_id(&instance.mc_version).await?;
+    let (version, loader_libraries) = resolved_version(instance).await?;
 
     // Java first: nothing else matters without it. A configured java_path
     // wins; otherwise find an installed runtime or download one for the
@@ -513,10 +556,13 @@ async fn start_game(
             "version {} is not installed yet; installing before launch",
             instance.mc_version
         );
-        crate::install::install_version(&version, root, cancel, progress).await?;
+        crate::install::install_version(&version, root, cancel, progress.clone()).await?;
     }
+    // Loader libraries are not part of the version install, so a fresh
+    // install does not cover them when the instance got its loader later.
+    crate::install::install_libraries(&loader_libraries, root, cancel, progress).await?;
 
-    let command = prepare(instances_dir, instance, account, &java).await?;
+    let command = prepare(instances_dir, instance, account, &java, &version).await?;
 
     // The pre-launch command runs before the game; if it fails, the launch
     // is aborted so the user sees why.
@@ -729,6 +775,7 @@ mod tests {
             group: None,
             mc_version: mc_version.to_string(),
             loader: Loader::None,
+            loader_version: None,
             java_path: None,
             memory_min: 512,
             memory_max: 4096,

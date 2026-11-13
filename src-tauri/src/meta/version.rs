@@ -99,6 +99,10 @@ pub struct Library {
     /// Maven repo base URL, if provided by Forge-style servers.
     #[serde(default)]
     pub url: Option<String>,
+    /// SHA-1 of the plain jar when the metadata lists it at the top level
+    /// (Fabric's meta profiles do; Mojang puts it inside `downloads`).
+    #[serde(default)]
+    pub sha1: Option<String>,
     /// Conditional rules; empty means "always applies".
     #[serde(default)]
     pub rules: Vec<rule::Rule>,
@@ -154,7 +158,7 @@ pub struct ConditionalArgument {
 }
 
 /// The modern `arguments` block: `{ game: [...], jvm: [...] }`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Arguments {
     /// Client program arguments.

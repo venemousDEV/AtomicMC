@@ -43,8 +43,14 @@ uuid = { version = "1", features = ["v4"] }
 md5 = "0.7"
 # SHA-1 hashes: every file Mojang offers carries an expected SHA-1 we verify
 sha1 = "0.10"
+# SHA-512 hashes: Modrinth (mods API) reports SHA-512 alongside SHA-1, and the
+# download engine verifies whichever hash a file's metadata carries
+sha2 = "0.10"
 # Extracts native libraries from their jars (jars are ZIP archives)
 zip = { version = "2", default-features = false, features = ["deflate"] }
+# Native file dialogs: choosing a modpack to import and choosing where to
+# save an exported instance zip / .mrpack (drag-and-drop needs no plugin)
+tauri-plugin-dialog = "2"
 
 # Windows registry access: installed Java runtimes advertise their folder under
 # HKLM\SOFTWARE\JavaSoft, \Eclipse Adoptium, ... Without this we would have to

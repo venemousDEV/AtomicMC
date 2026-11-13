@@ -118,25 +118,14 @@ pub(crate) async fn install_with_asset_base(
         url: client_download.url.clone(),
         destination: version_dir.join(format!("{}.jar", version.id)),
         sha1: optional_hash(Some(&client_download.sha1)),
+        sha512: None,
         size: checked_size(client_download.size),
     };
     run_downloads(&client, &[client_job], "client", cancel, &on_progress).await?;
 
     // Stage 2: every library whose rules apply on this OS.
-    let library_jobs: Vec<DownloadJob> = version
-        .active_libraries()
-        .into_iter()
-        .filter_map(|library| match artifact_target(library, None) {
-            Some(target) => Some(target.into_job(&libraries_dir)),
-            None => {
-                tracing::warn!(
-                    "library '{}' has no download address; skipping",
-                    library.name
-                );
-                None
-            }
-        })
-        .collect();
+    let library_jobs: Vec<DownloadJob> =
+        library_jobs(version.active_libraries().iter().copied(), &libraries_dir);
     run_downloads(&client, &library_jobs, "libraries", cancel, &on_progress).await?;
 
     // Stage 3: native libraries. These are the extra jars a library lists in
@@ -184,6 +173,7 @@ pub(crate) async fn install_with_asset_base(
         url: index_info.url.clone(),
         destination: index_file.clone(),
         sha1: optional_hash(index_info.sha1.as_ref()),
+        sha512: None,
         size: checked_size(index_info.size),
     };
     run_downloads(&client, &[index_job], "asset-index", cancel, &on_progress).await?;
@@ -210,6 +200,61 @@ pub(crate) async fn install_with_asset_base(
     emit(&on_progress, "done", 0, 0, 0, 0, None);
     tracing::info!("installed version {}", version.id);
     Ok(())
+}
+
+/// Download jobs for the plain jars of `libraries`, on their maven paths
+/// under the shared libraries folder. Libraries without a download address
+/// are skipped with a warning (the same policy as a version install).
+fn library_jobs<'a, I>(libraries: I, libraries_dir: &Path) -> Vec<DownloadJob>
+where
+    I: IntoIterator<Item = &'a Library>,
+{
+    libraries
+        .into_iter()
+        .filter_map(|library| match artifact_target(library, None) {
+            Some(target) => Some(target.into_job(libraries_dir)),
+            None => {
+                tracing::warn!(
+                    "library '{}' has no download address; skipping",
+                    library.name
+                );
+                None
+            }
+        })
+        .collect()
+}
+
+/// Downloads the plain jars of extra libraries into the shared libraries
+/// folder — the same "libraries" stage a version install runs, used for
+/// mod-loader libraries that are not part of any version JSON.
+pub async fn install_libraries(
+    libraries: &[Library],
+    root: &Path,
+    cancel: &CancelToken,
+    on_progress: Option<InstallProgressCallback>,
+) -> Result<(), AppError> {
+    if libraries.is_empty() {
+        return Ok(());
+    }
+    let client = reqwest::Client::builder()
+        .user_agent(concat!("AtomicMC/", env!("CARGO_PKG_VERSION")))
+        .build()?;
+    let mut jobs = library_jobs(libraries.iter(), &root.join("libraries"));
+    // Libraries without any checksum can never be validated by the engine,
+    // which would re-download them on every launch; for exactly those,
+    // "file exists" counts as already installed.
+    jobs.retain(|job| {
+        if job.sha1.is_none() && job.size.is_none() && job.destination.is_file() {
+            tracing::debug!(
+                "library {} already present (no checksum to verify)",
+                job.destination.display()
+            );
+            false
+        } else {
+            true
+        }
+    });
+    run_downloads(&client, &jobs, "libraries", cancel, &on_progress).await
 }
 
 /// Runs one install stage's downloads: emits a stage-start snapshot first,
@@ -430,6 +475,7 @@ impl ArtifactTarget {
             url: self.url,
             destination: libraries_dir.join(&self.path),
             sha1: self.sha1,
+            sha512: None,
             size: self.size,
         }
     }
@@ -459,12 +505,13 @@ fn artifact_target(library: &Library, classifier: Option<&str>) -> Option<Artifa
         });
     }
     // Old metadata: only a repo base URL; build "base/grp/art/version/file".
+    // A top-level sha1 (Fabric/Quilt meta profiles) is verified too.
     let base = library.url.as_deref()?.trim_end_matches('/');
     let path = maven_path(&library.name, classifier);
     Some(ArtifactTarget {
         url: format!("{base}/{path}"),
         path,
-        sha1: None,
+        sha1: optional_hash(library.sha1.as_ref()),
         size: None,
     })
 }
@@ -514,6 +561,7 @@ fn asset_jobs(index: &AssetIndex, assets_dir: &Path, asset_base_url: &str) -> Ve
                 url: object_url(asset_base_url, &object.hash),
                 destination: object_destination(&objects_dir, &object.hash),
                 sha1: Some(object.hash.clone()),
+                sha512: None,
                 size: Some(object.size),
             })
         })
@@ -763,6 +811,7 @@ mod tests {
             name: "com.mojang:torch:1.0".to_string(),
             downloads: None,
             url: Some("https://libraries.minecraft.net/".to_string()),
+            sha1: None,
             rules: vec![],
             natives: Some(BTreeMap::from([(
                 "windows".to_string(),
@@ -1046,6 +1095,7 @@ mod tests {
                         classifiers: BTreeMap::new(),
                     }),
                     url: None,
+                    sha1: None,
                     rules: vec![],
                     natives: None,
                     extract: None,
@@ -1072,6 +1122,7 @@ mod tests {
                         )]),
                     }),
                     url: None,
+                    sha1: None,
                     rules: vec![],
                     natives: Some(BTreeMap::from([(
                         "windows".to_string(),

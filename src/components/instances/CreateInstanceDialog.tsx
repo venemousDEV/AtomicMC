@@ -18,6 +18,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createInstance, type Instance } from "@/lib/instances";
 import { VersionPicker } from "@/components/instances/VersionPicker";
+import { LoaderPicker } from "@/components/instances/LoaderPicker";
+import type { Loader } from "@/lib/loaders";
 
 interface CreateInstanceDialogProps {
   /** Controlled open state (opened by the "Create instance" button). */
@@ -31,22 +33,36 @@ interface CreateInstanceDialogProps {
 export function CreateInstanceDialog({ open, onOpenChange, onCreated }: CreateInstanceDialogProps) {
   const [name, setName] = useState("");
   const [selectedVersion, setSelectedVersion] = useState<string | null>(null);
+  const [loader, setLoader] = useState<Loader>("none");
+  const [loaderVersion, setLoaderVersion] = useState("");
   const [creating, setCreating] = useState(false);
 
-  const canCreate = name.trim() !== "" && selectedVersion !== null && !creating;
+  const canCreate =
+    name.trim() !== "" &&
+    selectedVersion !== null &&
+    !creating &&
+    // A non-vanilla loader needs one of its versions picked.
+    (loader === "none" || loaderVersion !== "");
 
   /** Validates, calls the backend, and closes on success or keeps the form. */
   async function handleSubmit() {
     if (!canCreate) return;
     setCreating(true);
     try {
-      const created = await createInstance({ name, mcVersion: selectedVersion! });
+      const created = await createInstance({
+        name,
+        mcVersion: selectedVersion!,
+        loader,
+        loaderVersion: loader === "none" ? null : loaderVersion,
+      });
       toast.success(`Created instance “${created.name}”`);
       onCreated(created);
       onOpenChange(false);
       // Reset for the next time the dialog opens.
       setName("");
       setSelectedVersion(null);
+      setLoader("none");
+      setLoaderVersion("");
     } catch (err: unknown) {
       toast.error("Failed to create the instance", { description: String(err) });
     } finally {
@@ -90,6 +106,14 @@ export function CreateInstanceDialog({ open, onOpenChange, onCreated }: CreateIn
             <Label>Minecraft version</Label>
             <VersionPicker selected={selectedVersion} onSelect={setSelectedVersion} />
           </div>
+
+          <LoaderPicker
+            loader={loader}
+            loaderVersion={loaderVersion}
+            mcVersion={selectedVersion ?? ""}
+            onLoaderChange={setLoader}
+            onVersionChange={setLoaderVersion}
+          />
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

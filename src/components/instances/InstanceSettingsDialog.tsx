@@ -1,7 +1,8 @@
-// Instance settings dialog with three tabs: General (name, icon, group),
-// Java (auto/manual path, Detect, memory sliders, JVM args) and Launch
-// (environment variables, pre-launch and post-exit commands). Saving goes
-// through the update_instance command, so everything persists immediately.
+// Instance settings dialog with four tabs: General (name, icon, group,
+// loader), Java (auto/manual path, Detect, memory sliders, JVM args), Launch
+// (environment variables, pre-launch and post-exit commands) and Mods
+// (installed mods + Modrinth browsing). Saving goes through the
+// update_instance command, so everything persists immediately.
 
 import { useEffect, useState } from "react";
 import { LoaderCircle, Search } from "lucide-react";
@@ -23,6 +24,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { updateInstance, type Instance } from "@/lib/instances";
 import { listJava, type JavaRuntime } from "@/lib/java";
+import { LOADERS, type Loader } from "@/lib/loaders";
+import { LoaderPicker } from "@/components/instances/LoaderPicker";
+import { ModsPanel } from "@/components/instances/ModsPanel";
 
 interface InstanceSettingsDialogProps {
   /** The instance being edited; null while the dialog is closed. */
@@ -43,6 +47,8 @@ interface Draft {
   name: string;
   icon: string;
   group: string;
+  loader: Loader;
+  loaderVersion: string;
   autoJava: boolean;
   javaPath: string;
   memoryMin: number;
@@ -59,6 +65,10 @@ function toDraft(instance: Instance): Draft {
     name: instance.name,
     icon: instance.icon,
     group: instance.group ?? "",
+    loader: (LOADERS as readonly string[]).includes(instance.loader)
+      ? (instance.loader as Loader)
+      : "none",
+    loaderVersion: instance.loaderVersion ?? "",
     autoJava: (instance.javaPath ?? "").trim() === "",
     javaPath: instance.javaPath ?? "",
     memoryMin: instance.memoryMin,
@@ -77,6 +87,8 @@ function toInstance(instance: Instance, draft: Draft): Instance {
     name: draft.name.trim(),
     icon: draft.icon.trim(),
     group: draft.group.trim() === "" ? null : draft.group.trim(),
+    loader: draft.loader,
+    loaderVersion: draft.loader === "none" ? null : draft.loaderVersion || null,
     javaPath: draft.autoJava ? null : draft.javaPath.trim() || null,
     memoryMin: draft.memoryMin,
     memoryMax: draft.memoryMax,
@@ -147,6 +159,10 @@ export function InstanceSettingsDialog({
       toast.error("Minimum memory cannot be larger than maximum memory");
       return;
     }
+    if (draft.loader !== "none" && draft.loaderVersion === "") {
+      toast.error("Choose a loader version, or switch the loader back to none");
+      return;
+    }
     if (!draft.autoJava && draft.javaPath.trim() === "") {
       toast.error("Enter a Java path, or switch back to automatic");
       return;
@@ -172,7 +188,9 @@ export function InstanceSettingsDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      {/* `grid-cols-1` keeps the children inside the dialog box (see the
+          comment in ModrinthBrowseDialog for why this is needed). */}
+      <DialogContent className="grid-cols-1 sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Instance settings</DialogTitle>
           <DialogDescription>Settings for “{instance.name}”.</DialogDescription>
@@ -181,9 +199,14 @@ export function InstanceSettingsDialog({
         <Tabs defaultValue="general">
           <TabsList className="w-full">
             <TabsTrigger value="general">General</TabsTrigger>
+            <TabsTrigger value="mods">Mods</TabsTrigger>
             <TabsTrigger value="java">Java</TabsTrigger>
             <TabsTrigger value="launch">Launch</TabsTrigger>
           </TabsList>
+
+          <TabsContent value="mods" className="pt-2">
+            <ModsPanel instance={instance} />
+          </TabsContent>
 
           <TabsContent value="general" className="flex flex-col gap-4 pt-2">
             <div className="flex flex-col gap-2">
@@ -215,6 +238,13 @@ export function InstanceSettingsDialog({
                 placeholder="Survival"
               />
             </div>
+            <LoaderPicker
+              loader={draft.loader}
+              loaderVersion={draft.loaderVersion}
+              mcVersion={instance.mcVersion}
+              onLoaderChange={(loader) => update("loader", loader)}
+              onVersionChange={(version) => update("loaderVersion", version)}
+            />
           </TabsContent>
 
           <TabsContent value="java" className="flex flex-col gap-4 pt-2">

@@ -4,6 +4,8 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
+import type { Loader } from "@/lib/loaders";
+
 /** One game instance, as stored in `instances/<id>/instance.json` by Rust. */
 export interface Instance {
   id: string;
@@ -11,7 +13,10 @@ export interface Instance {
   icon: string;
   group: string | null;
   mcVersion: string;
+  /** Mod loader: "none", "fabric" or "quilt". */
   loader: string;
+  /** The loader's version, or null for vanilla. */
+  loaderVersion: string | null;
   javaPath: string | null;
   memoryMin: number;
   memoryMax: number;
@@ -35,12 +40,18 @@ export function createInstance(input: {
   mcVersion: string;
   group?: string | null;
   icon?: string | null;
+  /** Mod loader ("none"/"fabric"/"quilt"); defaults to vanilla. */
+  loader?: Loader;
+  /** Required when the loader is not "none". */
+  loaderVersion?: string | null;
 }): Promise<Instance> {
   return invoke<Instance>("create_instance", {
     name: input.name,
     mcVersion: input.mcVersion,
     group: input.group ?? null,
     icon: input.icon ?? null,
+    loader: input.loader ?? "none",
+    loaderVersion: input.loaderVersion ?? null,
   });
 }
 

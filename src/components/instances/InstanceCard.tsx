@@ -9,8 +9,10 @@ import {
   Blocks,
   Copy,
   Download,
+  FileArchive,
   LoaderCircle,
   MoreVertical,
+  PackageOpen,
   Pencil,
   Play,
   ScrollText,
@@ -23,6 +25,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { Instance } from "@/lib/instances";
@@ -49,6 +52,10 @@ interface InstanceCardProps {
   onDelete: (instance: Instance) => void;
   /** Called when the user picks "Duplicate" in the menu. */
   onDuplicate: (instance: Instance) => void;
+  /** Called when the user picks "Export as .mrpack" in the menu. */
+  onExportMrpack: (instance: Instance) => void;
+  /** Called when the user picks "Export as .zip" in the menu. */
+  onExportZip: (instance: Instance) => void;
   /** Called when the user presses "Install" for a missing version. */
   onInstall: (instance: Instance) => void;
   /** Called when the user presses "Play". */
@@ -75,6 +82,8 @@ export function InstanceCard({
   onEdit,
   onDelete,
   onDuplicate,
+  onExportMrpack,
+  onExportZip,
   onInstall,
   onPlay,
   onKill,
@@ -122,6 +131,15 @@ export function InstanceCard({
               <Copy />
               Duplicate
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onExportMrpack(instance)} disabled={busy}>
+              <PackageOpen />
+              Export as .mrpack
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onExportZip(instance)} disabled={busy}>
+              <FileArchive />
+              Export as .zip
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={() => onDelete(instance)} disabled={busy}>
               <Trash2 />
               Delete

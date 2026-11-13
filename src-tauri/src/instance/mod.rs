@@ -23,14 +23,43 @@ pub const DEFAULT_MEMORY_MIN_MB: u32 = 512;
 /// RAM reserved to the game by default: the maximum heap size, in megabytes.
 pub const DEFAULT_MEMORY_MAX_MB: u32 = 4096;
 
-/// The mod loader an instance uses. Vanilla ("none") for now; Fabric, Forge
-/// and friends will be added in a later phase.
+/// The mod loader an instance uses. Fabric and Quilt install loader
+/// libraries and launch through the loader's own main class; Forge and
+/// NeoForge will be added in a later phase.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Loader {
     /// Vanilla Minecraft, no mod loader installed.
     #[default]
     None,
+    /// Fabric (meta.fabricmc.net).
+    Fabric,
+    /// Quilt (meta.quiltmc.org).
+    Quilt,
+}
+
+impl Loader {
+    /// Parses a loader name as the frontend sends it ("none", "fabric",
+    /// "quilt"). Empty text means vanilla, so old callers keep working.
+    pub fn parse(text: &str) -> Result<Loader, AppError> {
+        match text.trim().to_lowercase().as_str() {
+            "" | "none" => Ok(Loader::None),
+            "fabric" => Ok(Loader::Fabric),
+            "quilt" => Ok(Loader::Quilt),
+            other => Err(AppError::message(format!(
+                "'{other}' is not a supported mod loader (use none, fabric or quilt)"
+            ))),
+        }
+    }
+
+    /// The lowercase name, the same form serde stores in `instance.json`.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Loader::None => "none",
+            Loader::Fabric => "fabric",
+            Loader::Quilt => "quilt",
+        }
+    }
 }
 
 /// One game instance: its settings are stored in `instances/<id>/instance.json`.
@@ -49,8 +78,12 @@ pub struct Instance {
     pub group: Option<String>,
     /// Minecraft version this instance runs.
     pub mc_version: String,
-    /// Mod loader in use (only vanilla for now).
+    /// Mod loader in use.
     pub loader: Loader,
+    /// The loader's version (e.g. "0.16.14"); `None` for vanilla or when
+    /// not chosen yet.
+    #[serde(default)]
+    pub loader_version: Option<String>,
     /// Optional path to a specific Java executable; empty = auto-detect.
     #[serde(default)]
     pub java_path: Option<String>,
@@ -155,6 +188,7 @@ pub async fn create(
             .filter(|group| !group.is_empty()),
         mc_version: mc_version.trim().to_string(),
         loader: Loader::None,
+        loader_version: None,
         java_path: None,
         memory_min: DEFAULT_MEMORY_MIN_MB,
         memory_max: DEFAULT_MEMORY_MAX_MB,
@@ -326,6 +360,7 @@ mod tests {
         uuid::Uuid::parse_str(&instance.id).expect("id should be a UUID");
         // Defaults and timestamps are filled in.
         assert_eq!(instance.loader, Loader::None);
+        assert_eq!(instance.loader_version, None);
         assert_eq!(instance.memory_min, DEFAULT_MEMORY_MIN_MB);
         assert_eq!(instance.memory_max, DEFAULT_MEMORY_MAX_MB);
         assert_eq!(instance.last_played, None);
@@ -340,6 +375,36 @@ mod tests {
             .expect("json should parse");
         assert_eq!(saved.name, "My World");
         assert_eq!(saved.mc_version, "1.21.4");
+    }
+
+    #[test]
+    fn loader_names_round_trip() {
+        for name in ["none", "fabric", "quilt"] {
+            let loader = Loader::parse(name).expect("a known loader name parses");
+            assert_eq!(loader.as_str(), name);
+        }
+        // Case and whitespace do not matter, empty means vanilla.
+        assert_eq!(Loader::parse("  Fabric ").expect("trimmed"), Loader::Fabric);
+        assert_eq!(Loader::parse("").expect("empty is vanilla"), Loader::None);
+        // Unknown loaders are refused with a readable error.
+        let error = Loader::parse("forge").expect_err("forge is not supported yet");
+        assert!(error.to_string().contains("not a supported mod loader"));
+    }
+
+    #[test]
+    fn old_instance_json_without_loader_version_loads() {
+        // `loaderVersion` did not exist before the loader phase; serde's
+        // default must keep such files loading.
+        let old = r#"{
+            "id": "abc", "name": "Old", "icon": "", "group": null,
+            "mcVersion": "1.21.4", "loader": "fabric",
+            "javaPath": null, "memoryMin": 512, "memoryMax": 4096,
+            "jvmArgs": "", "envVars": "", "preLaunchCommand": "",
+            "postExitCommand": "", "created": 0, "lastPlayed": null
+        }"#;
+        let instance: Instance = serde_json::from_str(old).expect("old json should parse");
+        assert_eq!(instance.loader, Loader::Fabric);
+        assert_eq!(instance.loader_version, None);
     }
 
     #[tokio::test]

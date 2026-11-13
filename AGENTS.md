@@ -5,7 +5,7 @@
 A Minecraft: Java Edition launcher for Windows, modeled on Prism Launcher.
 Working name: **AtomicMC** (keep the name in one config constant).
 
-The developer is a **beginner**. Explain what you changed and why in plain language,
+The developer is a **beginner**. Explain what you changed and why in plain language, and keep the explanation short
 keep code simple and well commented, and never make big unexplained changes.
 
 ## Tech stack
@@ -72,7 +72,7 @@ instances/<id>/minecraft/   # the game directory (saves, mods, config, ...)
 8. **Don't delete or rewrite working code** unless the prompt says so.
 9. At the end of each task, give a short summary: files changed, how to test it
    manually, and anything left undone.
-10. Don't run `git commit` or `git push`; the developer commits manually.
+10. Don't run `git commit` or `git push`unless specifically told to do so.
 
 ## Code style
 

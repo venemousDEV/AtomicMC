@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local secrets (API keys, client IDs) - never commit
+.env

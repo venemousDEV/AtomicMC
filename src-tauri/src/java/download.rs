@@ -187,6 +187,7 @@ async fn download_runtime(
             // No checksum check: the zip is validated by opening and running
             // it (see the module docs).
             sha1: None,
+            sha512: None,
             size: Some(release.size),
         }],
         DownloadOptions::default(),

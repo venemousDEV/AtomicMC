@@ -19,7 +19,8 @@ export interface InstallProgress {
 }
 
 /** The stages the installer normally runs, in order (see `install/mod.rs`
- *  and `java/download.rs`; a launch runs the Java stages first). */
+ *  and `java/download.rs`; a launch runs the Java stages first). Pack
+ *  imports run the install stages, then the pack's own files. */
 const STAGE_ORDER = [
   "java-download",
   "java-extract",
@@ -30,6 +31,7 @@ const STAGE_ORDER = [
   "asset-index",
   "assets",
   "legacy-assets",
+  "pack-files",
 ] as const;
 
 /** Short human wording for each stage id shown in the dialog. */
@@ -43,6 +45,8 @@ export const STAGE_LABELS: Record<string, string> = {
   "asset-index": "Downloading the asset index",
   assets: "Downloading assets",
   "legacy-assets": "Copying legacy assets",
+  "pack-files": "Downloading modpack files",
+  export: "Building the export",
   done: "Finished",
 };
 

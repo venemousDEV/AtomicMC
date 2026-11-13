@@ -14,6 +14,7 @@ pub mod launch;
 mod loaders;
 pub mod meta;
 mod mods;
+pub mod packs;
 pub mod paths;
 
 // The file logger runs on its own background thread. Rust shuts that thread
@@ -68,12 +69,14 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             greet,
             commands::get_app_info,
             commands::get_config,
             commands::save_config,
             commands::list_versions,
+            commands::list_loader_versions,
             commands::create_instance,
             commands::list_instances,
             commands::get_instance,
@@ -90,7 +93,18 @@ pub fn run() {
             commands::launch_instance,
             commands::kill_instance,
             commands::list_running_instances,
-            commands::list_java
+            commands::list_java,
+            commands::search_mods,
+            commands::get_project,
+            commands::list_project_versions,
+            commands::install_mod,
+            commands::list_installed_mods,
+            commands::set_mod_enabled,
+            commands::remove_mod,
+            commands::import_pack,
+            commands::cancel_import,
+            commands::export_instance_zip,
+            commands::export_instance_mrpack
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

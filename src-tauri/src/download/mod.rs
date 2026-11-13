@@ -23,6 +23,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sha1::{Digest, Sha1};
+use sha2::Sha512;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Semaphore;
 
@@ -44,8 +45,11 @@ pub struct DownloadJob {
     pub url: String,
     /// Absolute path the finished file should end up at.
     pub destination: PathBuf,
-    /// Expected SHA-1, lowercase hex; `None` disables checksum checking.
+    /// Expected SHA-1, lowercase hex; `None` disables SHA-1 checking.
     pub sha1: Option<String>,
+    /// Expected SHA-512, lowercase hex; used when no SHA-1 is given
+    /// (Modrinth reports both hashes for its files, sha1 first).
+    pub sha512: Option<String>,
     /// Expected size in bytes; `None` disables the size check.
     pub size: Option<u64>,
 }
@@ -338,8 +342,10 @@ async fn download_once(
         return Err(AppError::message(format!("server returned HTTP {status}")));
     }
 
-    // Stream the body into `<name>.part`, hashing while we go.
+    // Stream the body into `<name>.part`, hashing while we go. A SHA-512
+    // hasher is only built when the job actually expects one.
     let mut hasher = Sha1::new();
+    let mut sha512_hasher = job.sha512.as_ref().map(|_| Sha512::new());
     let mut file = tokio::fs::File::create(&partial).await?;
     let mut received: u64 = 0;
     loop {
@@ -359,6 +365,9 @@ async fn download_once(
             return Err(AppError::message("Download was cancelled"));
         }
         hasher.update(&chunk);
+        if let Some(hasher) = &mut sha512_hasher {
+            hasher.update(&chunk);
+        }
         received += chunk.len() as u64;
         if let Err(error) = file.write_all(&chunk).await {
             let _ = remove_partial(&partial).await;
@@ -372,7 +381,7 @@ async fn download_once(
     }
     drop(file); // close the file before moving it
 
-    // Verify the checksum BEFORE the rename so a wrong hash can never leave
+    // Verify the checksums BEFORE the rename so a wrong hash can never leave
     // the "good" file name on disk.
     if let Some(expected) = &job.sha1 {
         let actual = to_hex(&hasher.finalize());
@@ -380,6 +389,16 @@ async fn download_once(
             let _ = remove_partial(&partial).await;
             return Err(AppError::message(format!(
                 "SHA-1 mismatch for {}: expected {expected}, got {actual}",
+                destination.display()
+            )));
+        }
+    }
+    if let (Some(expected), Some(hasher)) = (&job.sha512, &sha512_hasher) {
+        let actual = to_hex(&hasher.clone().finalize());
+        if !actual.eq_ignore_ascii_case(expected) {
+            let _ = remove_partial(&partial).await;
+            return Err(AppError::message(format!(
+                "SHA-512 mismatch for {}: expected {expected}, got {actual}",
                 destination.display()
             )));
         }
@@ -423,6 +442,13 @@ async fn valid_existing(job: &DownloadJob) -> bool {
             Err(_) => false,
         };
     }
+    // No SHA-1 but a SHA-512: compare that instead (same rules).
+    if let Some(expected) = &job.sha512 {
+        return match file_sha512(&job.destination).await {
+            Ok(actual) => actual.eq_ignore_ascii_case(expected),
+            Err(_) => false,
+        };
+    }
     match job.size {
         Some(expected_size) => {
             let length = tokio::fs::metadata(&job.destination)
@@ -443,6 +469,23 @@ pub async fn file_sha1(path: &Path) -> Result<String, AppError> {
     use tokio::io::AsyncReadExt;
     let mut file = tokio::fs::File::open(path).await?;
     let mut hasher = Sha1::new();
+    let mut buffer = vec![0u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer).await?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(to_hex(&hasher.finalize()))
+}
+
+/// Computes the SHA-512 of a file on disk (streamed like [`file_sha1`]).
+/// Used to re-check files whose jobs only carry a SHA-512 hash.
+pub async fn file_sha512(path: &Path) -> Result<String, AppError> {
+    use tokio::io::AsyncReadExt;
+    let mut file = tokio::fs::File::open(path).await?;
+    let mut hasher = Sha512::new();
     let mut buffer = vec![0u8; 64 * 1024];
     loop {
         let read = file.read(&mut buffer).await?;
@@ -632,6 +675,7 @@ mod tests {
             url: format!("http://{address}/file/{filename}"),
             destination: temp.path().join("out").join(filename),
             sha1,
+            sha512: None,
             size,
         }
     }
@@ -703,6 +747,64 @@ mod tests {
         let counts = hits.lock().expect("hits lock");
         assert_eq!(counts["/file/a.bin"], 1);
         assert_eq!(counts["/file/b.bin"], 1);
+    }
+
+    #[tokio::test]
+    async fn sha512_only_jobs_are_verified() {
+        let (address, _hits) = spawn_server(honest_responder()).await;
+        let temp = tempfile::tempdir().expect("temp dir");
+        let good = DownloadJob {
+            url: format!("http://{address}/file/good512.bin"),
+            destination: temp.path().join("out").join("good512.bin"),
+            sha1: None,
+            sha512: Some(to_hex(&Sha512::digest(FILE_BODY))),
+            size: None,
+        };
+        let bad = DownloadJob {
+            url: format!("http://{address}/file/bad512.bin"),
+            destination: temp.path().join("out").join("bad512.bin"),
+            sha1: None,
+            // SHA-512 of a different body → mismatch.
+            sha512: Some(to_hex(&Sha512::digest(OTHER_BODY))),
+            size: None,
+        };
+
+        // The correct hash downloads and lands on disk untouched.
+        download(
+            &reqwest::Client::new(),
+            vec![good.clone()],
+            DownloadOptions {
+                parallel: 8,
+                max_retries: 0,
+            },
+            &CancelToken::new(),
+            None,
+        )
+        .await
+        .expect("a matching SHA-512 should succeed");
+        let written = tokio::fs::read(&good.destination)
+            .await
+            .expect("file exists");
+        assert_eq!(written, FILE_BODY);
+
+        // The wrong hash fails and cleans up after itself.
+        let error = download(
+            &reqwest::Client::new(),
+            vec![bad.clone()],
+            DownloadOptions {
+                parallel: 8,
+                max_retries: 0,
+            },
+            &CancelToken::new(),
+            None,
+        )
+        .await
+        .expect_err("a wrong SHA-512 must fail the download");
+        assert!(
+            error.to_string().contains("SHA-512 mismatch"),
+            "error should name the problem: {error}"
+        );
+        assert!(!bad.destination.exists());
     }
 
     #[tokio::test]
@@ -902,6 +1004,7 @@ mod tests {
             url: format!("http://{address}/drip.bin"),
             destination: temp.path().join("out").join("drip.bin"),
             sha1: None,
+            sha512: None,
             size: None,
         };
 
