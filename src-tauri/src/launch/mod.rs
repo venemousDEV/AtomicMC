@@ -421,6 +421,20 @@ pub struct GameExitedEvent {
     pub instance_id: String,
     /// Exit code, or `None` when killed or the OS could not report one.
     pub code: Option<i32>,
+    /// When the game started (ms since the Unix epoch), for play-time tracking.
+    pub started_at: i64,
+    /// How long the game ran, in ms (the launcher adds this to the
+    /// instance's total play time).
+    pub duration_ms: i64,
+}
+
+/// The current time as ms since the Unix epoch (0 before 1970, which should
+/// never happen). Same format the frontend's `Date.now()` produces.
+fn now_millis() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 /// Kill handles of running games, keyed by instance id. Sending on the
@@ -595,7 +609,10 @@ pub fn kill(instance_id: &str) -> Result<(), AppError> {
     match sender {
         Some(sender) => {
             // The exit task is waiting on this channel and kills the child.
-            let _ = sender.send(());
+            // A closed channel means the game already ended on its own.
+            if sender.send(()).is_err() {
+                tracing::debug!("instance {instance_id} already stopped; no kill needed");
+            }
             tracing::info!("killing the game of instance {instance_id}");
             Ok(())
         }
@@ -609,7 +626,9 @@ type LogCallback = std::sync::Arc<dyn Fn(GameLogEvent) + Send + Sync>;
 type ExitCallback = std::sync::Arc<dyn Fn(GameExitedEvent) + Send + Sync>;
 
 /// Starts the game, streams its output as "game-log" events and emits
-/// "game-exited" when it ends. Returns the process id.
+/// "game-exited" when it ends. Returns the process id. Also tracks play
+/// time: "last played" is written when the game starts, the session length
+/// is added to the instance's total when it exits.
 pub fn spawn(
     command: &LaunchCommand,
     instance_id: &str,
@@ -617,16 +636,60 @@ pub fn spawn(
 ) -> Result<u32, AppError> {
     let log_app = app.clone();
     let exit_app = app.clone();
-    spawn_tracked(
+    let started_at = now_millis();
+    let pid = spawn_tracked(
         command,
         instance_id,
         std::sync::Arc::new(move |event| {
-            let _ = log_app.emit("game-log", event);
+            if let Err(error) = log_app.emit("game-log", event) {
+                tracing::warn!("could not send the game log to the frontend: {error}");
+            }
         }),
         std::sync::Arc::new(move |event| {
-            let _ = exit_app.emit("game-exited", event);
+            if let Err(error) = exit_app.emit("game-exited", event.clone()) {
+                tracing::warn!("could not send the game exit to the frontend: {error}");
+            }
+            // Add the session length to the instance's total play time
+            // (done on a background task; the event must not wait for it).
+            tokio::spawn(async move {
+                match crate::paths::instances_dir() {
+                    Ok(dir) => {
+                        if let Err(error) = crate::instance::record_play(
+                            &dir,
+                            &event.instance_id,
+                            event.started_at,
+                            event.duration_ms,
+                        )
+                        .await
+                        {
+                            tracing::warn!("could not record the play time: {error}");
+                        }
+                    }
+                    Err(error) => {
+                        tracing::warn!("could not resolve the instances folder: {error}")
+                    }
+                }
+            });
         }),
-    )
+    )?;
+
+    // Mark "last played" right away (duration 0 = no time added yet), so a
+    // launcher crash still leaves a sensible "last played" behind.
+    let record_id = instance_id.to_string();
+    tokio::spawn(async move {
+        match crate::paths::instances_dir() {
+            Ok(dir) => {
+                if let Err(error) =
+                    crate::instance::record_play(&dir, &record_id, started_at, 0).await
+                {
+                    tracing::warn!("could not record the play start: {error}");
+                }
+            }
+            Err(error) => tracing::warn!("could not resolve the instances folder: {error}"),
+        }
+    });
+
+    Ok(pid)
 }
 
 /// The part of [`spawn`] that does not know about Tauri: it calls `on_log`
@@ -684,6 +747,10 @@ fn spawn_tracked(
     games.insert(instance_id.to_string(), kill_tx);
     drop(games);
 
+    // The session clock starts when the process is actually up; the exit
+    // task uses it for the "started at"/duration play-time fields.
+    let started_at = now_millis();
+
     // Wait for the process (or a kill request), run the instance's post-exit
     // command, then report the exit code.
     let instance = instance_id.to_string();
@@ -692,10 +759,25 @@ fn spawn_tracked(
     let env_vars = command.env_vars.clone();
     tokio::spawn(async move {
         let status = tokio::select! {
-            result = child.wait() => result.ok(),
+            result = child.wait() => match result {
+                Ok(status) => Some(status),
+                Err(error) => {
+                    // The process is gone, but we do not know its exit code.
+                    tracing::warn!("could not wait for instance {instance}: {error}");
+                    None
+                }
+            },
             _ = kill_rx => {
-                let _ = child.kill().await;
-                child.wait().await.ok()
+                if let Err(error) = child.kill().await {
+                    tracing::warn!("could not kill instance {instance}: {error}");
+                }
+                match child.wait().await {
+                    Ok(status) => Some(status),
+                    Err(error) => {
+                        tracing::warn!("could not wait for the killed instance {instance}: {error}");
+                        None
+                    }
+                }
             }
         };
         running_games()
@@ -715,6 +797,8 @@ fn spawn_tracked(
         on_exit(GameExitedEvent {
             instance_id: instance,
             code,
+            started_at,
+            duration_ms: now_millis().saturating_sub(started_at),
         });
     });
 
@@ -777,6 +861,7 @@ mod tests {
             loader: Loader::None,
             loader_version: None,
             java_path: None,
+            notes: String::new(),
             memory_min: 512,
             memory_max: 4096,
             jvm_args: "-XX:+UseG1GC -Dcustom.setting=1".to_string(),
@@ -785,6 +870,7 @@ mod tests {
             post_exit_command: String::new(),
             created: 0,
             last_played: None,
+            play_time: 0,
         }
     }
 

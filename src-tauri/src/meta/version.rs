@@ -225,6 +225,13 @@ pub async fn fetch_version_by_id(version_id: &str) -> Result<Version, crate::err
 
     if let Some(text) = manifest::http_get_text(&entry.url).await {
         // Newest data always wins; refresh the cache and return it.
+        // The folder for this version may not exist yet (it is normally
+        // created by the install), so it is created here.
+        if let Some(folder) = cache_file.parent()
+            && let Err(err) = tokio::fs::create_dir_all(folder).await
+        {
+            tracing::warn!("could not create the version cache folder: {err}");
+        }
         if let Err(err) = tokio::fs::write(&cache_file, &text).await {
             tracing::warn!("could not cache version JSON: {err}");
         }

@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createInstance, type Instance } from "@/lib/instances";
 import { VersionPicker } from "@/components/instances/VersionPicker";
+import { IconPicker } from "@/components/instances/IconPicker";
 import { LoaderPicker } from "@/components/instances/LoaderPicker";
 import type { Loader } from "@/lib/loaders";
 
@@ -35,6 +36,9 @@ export function CreateInstanceDialog({ open, onOpenChange, onCreated }: CreateIn
   const [selectedVersion, setSelectedVersion] = useState<string | null>(null);
   const [loader, setLoader] = useState<Loader>("none");
   const [loaderVersion, setLoaderVersion] = useState("");
+  // A built-in icon key ("" = default); images can be uploaded afterwards
+  // in the instance settings, once the instance exists.
+  const [icon, setIcon] = useState("");
   const [creating, setCreating] = useState(false);
 
   const canCreate =
@@ -52,6 +56,7 @@ export function CreateInstanceDialog({ open, onOpenChange, onCreated }: CreateIn
       const created = await createInstance({
         name,
         mcVersion: selectedVersion!,
+        icon,
         loader,
         loaderVersion: loader === "none" ? null : loaderVersion,
       });
@@ -63,6 +68,7 @@ export function CreateInstanceDialog({ open, onOpenChange, onCreated }: CreateIn
       setSelectedVersion(null);
       setLoader("none");
       setLoaderVersion("");
+      setIcon("");
     } catch (err: unknown) {
       toast.error("Failed to create the instance", { description: String(err) });
     } finally {
@@ -100,6 +106,11 @@ export function CreateInstanceDialog({ open, onOpenChange, onCreated }: CreateIn
               maxLength={100}
               required
             />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label>Icon (optional)</Label>
+            <IconPicker value={icon} onChange={setIcon} />
           </div>
 
           <div className="flex flex-col gap-2">

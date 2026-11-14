@@ -89,7 +89,12 @@ pub async fn fetch_version_manifest() -> Result<VersionManifest, AppError> {
 
 /// Writes the given manifest text to the cache file in the meta folder.
 async fn cache_manifest_text(text: &str) -> Result<(), AppError> {
-    Ok(tokio::fs::write(cache_file()?, text).await?)
+    let file = cache_file()?;
+    // The meta folder may have been removed since startup.
+    if let Some(folder) = file.parent() {
+        tokio::fs::create_dir_all(folder).await?;
+    }
+    Ok(tokio::fs::write(file, text).await?)
 }
 
 /// Returns the cache file's path inside the meta folder.
@@ -106,17 +111,36 @@ async fn download_manifest_text() -> Option<String> {
 /// Plain HTTP GET helper shared by the meta modules: returns the response
 /// body, or `None` when the request fails or the server says no.
 pub(crate) async fn http_get_text(url: &str) -> Option<String> {
-    let client = reqwest::Client::builder()
+    let client = match reqwest::Client::builder()
         .user_agent(concat!("AtomicMC/", env!("CARGO_PKG_VERSION")))
         .build()
-        .ok()?;
+    {
+        Ok(client) => client,
+        Err(error) => {
+            tracing::warn!("could not create the HTTP client: {error}");
+            return None;
+        }
+    };
 
-    let response = client.get(url).send().await.ok()?;
+    let response = match client.get(url).send().await {
+        Ok(response) => response,
+        Err(error) => {
+            // Callers fall back to the cached copy, so this is not fatal.
+            tracing::debug!("GET {url} failed: {error}");
+            return None;
+        }
+    };
     if !response.status().is_success() {
         tracing::warn!("GET {url} failed with HTTP {}", response.status());
         return None;
     }
-    response.text().await.ok()
+    match response.text().await {
+        Ok(text) => Some(text),
+        Err(error) => {
+            tracing::warn!("could not read the answer of GET {url}: {error}");
+            None
+        }
+    }
 }
 
 #[cfg(test)]

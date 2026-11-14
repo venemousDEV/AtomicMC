@@ -131,7 +131,9 @@ pub async fn ensure_runtime(
     }
     // A leftover folder that does not run (cancelled extraction, power loss)
     // would never heal by itself; remove it so the fresh download is trusted.
-    if dir.exists() {
+    // The async file system is used here so the check cannot block the UI.
+    let leftover = tokio::fs::metadata(&dir).await.is_ok();
+    if leftover {
         tokio::fs::remove_dir_all(&dir).await?;
     }
 

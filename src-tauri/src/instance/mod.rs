@@ -18,6 +18,9 @@ use tokio::fs;
 
 use crate::error::AppError;
 
+pub mod groups;
+pub mod icons;
+
 /// RAM reserved to the game by default: the starting heap size, in megabytes.
 pub const DEFAULT_MEMORY_MIN_MB: u32 = 512;
 /// RAM reserved to the game by default: the maximum heap size, in megabytes.
@@ -87,6 +90,9 @@ pub struct Instance {
     /// Optional path to a specific Java executable; empty = auto-detect.
     #[serde(default)]
     pub java_path: Option<String>,
+    /// Free-form user notes shown in the settings dialog.
+    #[serde(default)]
+    pub notes: String,
     /// Minimum RAM for the game, in megabytes.
     pub memory_min: u32,
     /// Maximum RAM for the game, in megabytes.
@@ -108,6 +114,10 @@ pub struct Instance {
     pub created: i64,
     /// When the instance was last played, or `None` if it never was.
     pub last_played: Option<i64>,
+    /// Total time played, in seconds (the launcher adds it up after every
+    /// game session ends; `0` = never played).
+    #[serde(default)]
+    pub play_time: i64,
 }
 
 /// Returns the current time as milliseconds since the Unix epoch, or 0 if
@@ -136,7 +146,8 @@ fn json_file(instances_dir: &Path, id: &str) -> PathBuf {
 
 /// Checks that an id is a real UUID. Ids become folder names, so this also
 /// stops anything path-shaped that a user might send (`..`, `C:\`, ...).
-fn validate_id(id: &str) -> Result<(), AppError> {
+/// `pub(crate)` so the `extras` module can validate ids too.
+pub(crate) fn validate_id(id: &str) -> Result<(), AppError> {
     uuid::Uuid::parse_str(id)
         .map(|_| ())
         .map_err(|_| AppError::message(format!("'{id}' is not a valid instance id")))
@@ -190,6 +201,7 @@ pub async fn create(
         loader: Loader::None,
         loader_version: None,
         java_path: None,
+        notes: String::new(),
         memory_min: DEFAULT_MEMORY_MIN_MB,
         memory_max: DEFAULT_MEMORY_MAX_MB,
         jvm_args: String::new(),
@@ -198,6 +210,7 @@ pub async fn create(
         post_exit_command: String::new(),
         created: now_millis(),
         last_played: None,
+        play_time: 0,
     };
     save(instances_dir, &instance).await?;
     tracing::info!("Created instance '{}' ({})", instance.name, instance.id);
@@ -255,24 +268,47 @@ pub async fn get(instances_dir: &Path, id: &str) -> Result<Instance, AppError> {
 }
 
 /// Saves user edits to an instance. The id in `edit` selects the instance and
-/// the fields the launcher manages itself (`created`, `last_played`) are kept
-/// from the file on disk instead of trusting the caller.
+/// the fields the launcher manages itself (`created`, `last_played`,
+/// `play_time`) are kept from the file on disk instead of trusting the caller.
 pub async fn update(instances_dir: &Path, edit: &Instance) -> Result<Instance, AppError> {
     validate_id(&edit.id)?;
     let mut stored = edit.clone();
     let current = read_one(instances_dir, &edit.id).await?;
     stored.created = current.created;
     stored.last_played = current.last_played;
+    stored.play_time = current.play_time;
     save(instances_dir, &stored).await?;
     tracing::info!("Updated instance '{}'", stored.name);
     Ok(stored)
+}
+
+/// Records a play session: sets `last_played` to `started_at` (ms since the
+/// Unix epoch) and adds the session length to the total `play_time`. The
+/// launcher calls this when a game starts (duration 0, so "last played" is
+/// up to date immediately) and again when it exits with the real duration.
+pub async fn record_play(
+    instances_dir: &Path,
+    id: &str,
+    started_at: i64,
+    duration_ms: i64,
+) -> Result<Instance, AppError> {
+    validate_id(id)?;
+    let mut instance = read_one(instances_dir, id).await?;
+    instance.last_played = Some(started_at);
+    // Round the session up to whole seconds; durations under a second add 0.
+    // (`div_ceil` on signed ints is still unstable, so this is done by hand.)
+    instance.play_time += (duration_ms + 999) / 1000;
+    save(instances_dir, &instance).await?;
+    Ok(instance)
 }
 
 /// Deletes an instance by removing its whole folder (settings and game files).
 pub async fn delete(instances_dir: &Path, id: &str) -> Result<(), AppError> {
     validate_id(id)?;
     let dir = instance_dir(instances_dir, id);
-    if !dir.exists() {
+    // The async file system is used here so the check cannot block the UI.
+    let exists = fs::metadata(&dir).await.is_ok();
+    if !exists {
         return Err(AppError::message("This instance does not exist"));
     }
     fs::remove_dir_all(dir).await?;
@@ -324,6 +360,7 @@ pub async fn duplicate(
     copy.name = new_name.trim().to_string();
     copy.created = now_millis();
     copy.last_played = None;
+    copy.play_time = 0;
     save(instances_dir, &copy).await?;
     tracing::info!("Duplicated instance '{}' as '{}'", copy.name, copy.id);
     Ok(copy)
@@ -405,6 +442,9 @@ mod tests {
         let instance: Instance = serde_json::from_str(old).expect("old json should parse");
         assert_eq!(instance.loader, Loader::Fabric);
         assert_eq!(instance.loader_version, None);
+        // The play-time fields are newer still; they default for old files.
+        assert_eq!(instance.play_time, 0);
+        assert_eq!(instance.notes, "");
     }
 
     #[tokio::test]
@@ -473,9 +513,38 @@ mod tests {
         // Launcher-managed fields survive unchanged.
         assert_eq!(updated.created, original.created);
         assert_eq!(updated.last_played, None);
+        assert_eq!(updated.play_time, 0);
 
         let on_disk = get(&dir, &original.id).await.unwrap();
         assert_eq!(on_disk, updated, "the file should match the result");
+    }
+
+    #[tokio::test]
+    async fn record_play_tracks_last_played_and_total_time() {
+        let (_temp, dir) = temp_instances_dir().await;
+        let instance = create(&dir, "Played", "1.21.4", None, None).await.unwrap();
+
+        // When the game starts: "last played" moves, total time does not.
+        let started = record_play(&dir, &instance.id, 1_000, 0)
+            .await
+            .expect("start record should succeed");
+        assert_eq!(started.last_played, Some(1_000));
+        assert_eq!(started.play_time, 0);
+
+        // When the game exits: the session length is added (rounded up to
+        // whole seconds; 1500 ms counts as 2).
+        let exited = record_play(&dir, &instance.id, 1_000, 1_500)
+            .await
+            .expect("exit record should succeed");
+        assert_eq!(exited.last_played, Some(1_000));
+        assert_eq!(exited.play_time, 2);
+
+        // A second session keeps adding up.
+        let again = record_play(&dir, &instance.id, 5_000, 60_000)
+            .await
+            .expect("second session should be recorded");
+        assert_eq!(again.last_played, Some(5_000));
+        assert_eq!(again.play_time, 62);
     }
 
     #[tokio::test]

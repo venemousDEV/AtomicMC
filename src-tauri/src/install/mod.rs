@@ -72,8 +72,11 @@ pub type InstallProgressCallback = Arc<dyn Fn(&InstallProgress) + Send + Sync>;
 pub fn progress_events(app: tauri::AppHandle) -> InstallProgressCallback {
     use tauri::Emitter;
     Arc::new(move |progress: &InstallProgress| {
-        // A closed window only makes `emit` fail; never abort an install.
-        let _ = app.emit("install-progress", progress);
+        // A closed window only makes `emit` fail; never abort an install,
+        // but do write the reason into the log file.
+        if let Err(error) = app.emit("install-progress", progress) {
+            tracing::warn!("could not send the install progress to the frontend: {error}");
+        }
     })
 }
 
@@ -239,22 +242,29 @@ pub async fn install_libraries(
     let client = reqwest::Client::builder()
         .user_agent(concat!("AtomicMC/", env!("CARGO_PKG_VERSION")))
         .build()?;
-    let mut jobs = library_jobs(libraries.iter(), &root.join("libraries"));
+    let jobs = library_jobs(libraries.iter(), &root.join("libraries"));
     // Libraries without any checksum can never be validated by the engine,
     // which would re-download them on every launch; for exactly those,
-    // "file exists" counts as already installed.
-    jobs.retain(|job| {
-        if job.sha1.is_none() && job.size.is_none() && job.destination.is_file() {
-            tracing::debug!(
-                "library {} already present (no checksum to verify)",
-                job.destination.display()
-            );
-            false
-        } else {
-            true
+    // "file exists" counts as already installed. The check uses the async
+    // file system so it does not block the runtime.
+    let mut to_download = Vec::with_capacity(jobs.len());
+    for job in jobs {
+        if job.sha1.is_none() && job.size.is_none() {
+            let exists = tokio::fs::metadata(&job.destination)
+                .await
+                .map(|metadata| metadata.is_file())
+                .unwrap_or(false);
+            if exists {
+                tracing::debug!(
+                    "library {} already present (no checksum to verify)",
+                    job.destination.display()
+                );
+                continue;
+            }
         }
-    });
-    run_downloads(&client, &jobs, "libraries", cancel, &on_progress).await
+        to_download.push(job);
+    }
+    run_downloads(&client, &to_download, "libraries", cancel, &on_progress).await
 }
 
 /// Runs one install stage's downloads: emits a stage-start snapshot first,
@@ -615,7 +625,11 @@ async fn copy_legacy_assets(
         // Names use forward slashes ("music/menu/menu1.ogg"), which
         // Path::join understands on every platform.
         let target = virtual_dir.join(name);
-        if !target.exists() {
+        let already_copied = tokio::fs::metadata(&target)
+            .await
+            .map(|metadata| metadata.is_file())
+            .unwrap_or(false);
+        if !already_copied {
             // Names can contain sub folders ("music/menu/menu1.ogg"), so the
             // target's parent has to exist before the copy.
             if let Some(parent) = target.parent()

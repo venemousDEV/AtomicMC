@@ -14,21 +14,22 @@ import {
   type Account,
 } from "@/lib/accounts";
 import { APP_NAME } from "@/lib/constants";
-import { applyTheme, getStoredTheme, type Theme } from "@/lib/theme";
+import { applyAppearance, getStoredAppearance, type Theme } from "@/lib/theme";
+import { useI18n, type MessageKey } from "@/i18n";
 
 // One entry per page shown in the sidebar; add new pages here.
-const NAV_ITEMS = [
-  { to: "/", label: "Instances", Icon: Boxes },
-  { to: "/accounts", label: "Accounts", Icon: Users },
-  { to: "/settings", label: "Settings", Icon: Settings },
-  { to: "/about", label: "About", Icon: Info },
-] as const;
+const NAV_ITEMS: ReadonlyArray<{ to: string; labelKey: MessageKey; Icon: typeof Boxes }> = [
+  { to: "/", labelKey: "nav.instances", Icon: Boxes },
+  { to: "/accounts", labelKey: "nav.accounts", Icon: Users },
+  { to: "/settings", labelKey: "nav.settings", Icon: Settings },
+  { to: "/about", labelKey: "nav.about", Icon: Info },
+];
 
 /** Shell layout every page renders inside. */
 export default function AppLayout() {
   // Theme lives here because the sidebar holds the switch; the choice is
-  // stored by `applyTheme` so it survives restarts.
-  const [theme, setTheme] = useState<Theme>(() => getStoredTheme());
+  // stored by `applyAppearance` so it survives restarts.
+  const [theme, setTheme] = useState<Theme>(() => getStoredAppearance().theme);
   const [defaultAccount, setDefaultAccount] = useState<Account | null>(null);
 
   // Load the default account, and reload it whenever the accounts page
@@ -55,7 +56,8 @@ export default function AppLayout() {
 
   function toggleTheme() {
     const next: Theme = theme === "dark" ? "light" : "dark";
-    applyTheme(next);
+    // `applyAppearance` persists the theme and keeps the stored accent color.
+    applyAppearance({ theme: next, accent: getStoredAppearance().accent });
     setTheme(next);
   }
 
@@ -78,6 +80,7 @@ interface SidebarProps {
 
 /** Fixed left column: app name at the top, navigation below, account at the bottom. */
 function Sidebar({ defaultAccount, theme, onToggleTheme }: SidebarProps) {
+  const { t } = useI18n();
   return (
     <aside className="flex w-56 flex-col gap-1 border-r p-3">
       <div className="flex items-center gap-2 px-3 pt-2 pb-5 text-sm font-semibold tracking-wide">
@@ -85,7 +88,7 @@ function Sidebar({ defaultAccount, theme, onToggleTheme }: SidebarProps) {
         {APP_NAME}
       </div>
 
-      {NAV_ITEMS.map(({ to, label, Icon }) => (
+      {NAV_ITEMS.map(({ to, labelKey, Icon }) => (
         <NavLink
           key={to}
           to={to}
@@ -101,7 +104,7 @@ function Sidebar({ defaultAccount, theme, onToggleTheme }: SidebarProps) {
           }
         >
           <Icon className="size-4" />
-          {label}
+          {t(labelKey)}
         </NavLink>
       ))}
 
@@ -119,10 +122,10 @@ function Sidebar({ defaultAccount, theme, onToggleTheme }: SidebarProps) {
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium text-sm">
-              {defaultAccount?.username ?? "No account"}
+              {defaultAccount?.username ?? t("sidebar.noAccount")}
             </p>
             <p className="truncate text-muted-foreground text-xs">
-              {defaultAccount ? "Default account" : "Add one in Accounts"}
+              {defaultAccount ? t("sidebar.defaultAccount") : t("sidebar.addOneInAccounts")}
             </p>
           </div>
         </div>
@@ -132,10 +135,10 @@ function Sidebar({ defaultAccount, theme, onToggleTheme }: SidebarProps) {
           size="sm"
           className="justify-start text-muted-foreground"
           onClick={onToggleTheme}
-          aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+          aria-label={theme === "dark" ? t("sidebar.switchToLight") : t("sidebar.switchToDark")}
         >
           {theme === "dark" ? <Sun /> : <Moon />}
-          {theme === "dark" ? "Light theme" : "Dark theme"}
+          {theme === "dark" ? t("sidebar.switchToLight") : t("sidebar.switchToDark")}
         </Button>
       </div>
     </aside>

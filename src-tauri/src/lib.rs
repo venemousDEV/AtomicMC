@@ -7,6 +7,7 @@ mod commands;
 pub mod config;
 pub mod download;
 pub mod error;
+mod extras;
 pub mod install;
 mod instance;
 pub mod java;
@@ -36,17 +37,29 @@ fn setup_logging() {
     let file_layer = match paths::root_dir() {
         Ok(root) => {
             let log_dir = root.join("logs");
-            let _ = std::fs::create_dir_all(&log_dir);
+            // The logger is set up before `tracing` itself, so failures are
+            // printed to stderr instead of being logged.
+            if let Err(error) = std::fs::create_dir_all(&log_dir) {
+                eprintln!(
+                    "could not create the log folder {}: {error}",
+                    log_dir.display()
+                );
+            }
             let appender = tracing_appender::rolling::daily(&log_dir, "atomicmc.log");
             let (writer, guard) = tracing_appender::non_blocking(appender);
-            let _ = LOG_GUARD.set(guard);
+            if LOG_GUARD.set(guard).is_err() {
+                eprintln!("the log file guard was already set; the log file may stop early");
+            }
             Some(
                 tracing_subscriber::fmt::layer()
                     .with_ansi(false)
                     .with_writer(writer),
             )
         }
-        Err(_) => None,
+        Err(error) => {
+            eprintln!("could not resolve the launcher folder: {error}");
+            None
+        }
     };
 
     tracing_subscriber::registry()
@@ -64,12 +77,20 @@ fn greet(name: &str) -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Create the launcher folders before anything else needs them. This runs
+    // before the window opens, so the (blocking) disk work is harmless here.
+    if let Err(error) = paths::create_folders() {
+        eprintln!("could not create the launcher folders: {error}");
+    }
     setup_logging();
     tracing::info!("{} starting up", paths::APP_NAME);
 
-    tauri::Builder::default()
+    // The app is over when `run` returns an error (for example when the
+    // webview cannot start). Report it instead of panicking.
+    if let Err(error) = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             greet,
             commands::get_app_info,
@@ -83,6 +104,14 @@ pub fn run() {
             commands::update_instance,
             commands::delete_instance,
             commands::duplicate_instance,
+            commands::set_instance_icon,
+            commands::read_instance_icon,
+            commands::clear_instance_icon,
+            commands::list_groups,
+            commands::create_group,
+            commands::rename_group,
+            commands::delete_group,
+            commands::set_instance_group,
             commands::install_version,
             commands::is_version_installed,
             commands::cancel_install,
@@ -104,8 +133,27 @@ pub fn run() {
             commands::import_pack,
             commands::cancel_import,
             commands::export_instance_zip,
-            commands::export_instance_mrpack
+            commands::export_instance_mrpack,
+            commands::list_worlds,
+            commands::backup_world,
+            commands::delete_world,
+            commands::list_screenshots,
+            commands::read_screenshot,
+            commands::delete_screenshot,
+            commands::list_servers,
+            commands::save_servers,
+            commands::list_resource_packs,
+            commands::set_resource_pack_enabled,
+            commands::list_shader_packs,
+            commands::set_shader_pack_enabled,
+            commands::open_instance_path,
+            commands::check_for_update,
+            commands::download_and_install_update
         ])
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+    {
+        // `tracing` may already be running, so log the failure as well.
+        tracing::error!("the launcher stopped with an error: {error}");
+        eprintln!("the launcher stopped with an error: {error}");
+    }
 }

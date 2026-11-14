@@ -495,6 +495,7 @@ mod tests {
             loader: Loader::Fabric,
             loader_version: Some("0.16.14".to_string()),
             java_path: None,
+            notes: String::new(),
             memory_min: 512,
             memory_max: 4096,
             jvm_args: String::new(),
@@ -503,6 +504,7 @@ mod tests {
             post_exit_command: String::new(),
             created: 0,
             last_played: None,
+            play_time: 0,
         };
         let index = build_pack_index(&instance, Vec::new());
         assert_eq!(index.format_version, 1);

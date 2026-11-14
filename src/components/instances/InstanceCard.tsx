@@ -6,7 +6,6 @@
 
 import { useState } from "react";
 import {
-  Blocks,
   Copy,
   Download,
   FileArchive,
@@ -28,6 +27,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { InstanceIcon } from "@/components/instances/InstanceIcon";
 import type { Instance } from "@/lib/instances";
 
 /** Human-friendly "last played" text from an epoch-milliseconds timestamp. */
@@ -42,6 +42,19 @@ export function formatLastPlayed(timestamp: number | null): string {
   const startOfYesterday = startOfToday.getTime() - 24 * 60 * 60 * 1000;
   if (timestamp >= startOfYesterday) return "Yesterday";
   return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
+/**
+ * Human-friendly total play time from seconds ("3h 25m", "45m").
+ * Empty for 0 so never-played cards stay clean.
+ */
+export function formatPlayTime(seconds: number): string {
+  if (seconds <= 0) return "";
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours > 0) return `${hours}h ${minutes}m played`;
+  if (minutes > 0) return `${minutes}m played`;
+  return "Under a minute played";
 }
 
 interface InstanceCardProps {
@@ -64,6 +77,10 @@ interface InstanceCardProps {
   onKill: (instance: Instance) => void;
   /** Called when the user wants to see this instance's log. */
   onShowLog: (instance: Instance) => void;
+  /** Called when the user starts dragging this card between groups. */
+  onDragStart: (instance: Instance) => void;
+  /** Called when a drag of this card ended (dropped or cancelled). */
+  onDragEnd: () => void;
   /** Whether this instance's Minecraft version is already installed. */
   installed: boolean;
   /** Whether the game of this instance is running right now. */
@@ -74,6 +91,8 @@ interface InstanceCardProps {
   hasLog: boolean;
   /** True while a duplicate/delete on exactly this instance is running. */
   busy: boolean;
+  /** True while this card is the one being dragged (dims it). */
+  dragging: boolean;
 }
 
 /** One instance tile; the menu opens from right-click or the "..." button. */
@@ -88,11 +107,14 @@ export function InstanceCard({
   onPlay,
   onKill,
   onShowLog,
+  onDragStart,
+  onDragEnd,
   installed,
   running,
   launching,
   hasLog,
   busy,
+  dragging,
 }: InstanceCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -103,13 +125,25 @@ export function InstanceCard({
         event.preventDefault();
         setMenuOpen(true);
       }}
-      className="group relative flex flex-col gap-3 rounded-lg border bg-card p-4 transition-colors hover:border-accent"
+      // Cards can be dragged onto a group section to move the instance.
+      draggable
+      onDragStart={(event) => {
+        // The id travels in the payload for browsers that want it; the page
+        // also tracks it in state (dragover cannot read the payload).
+        event.dataTransfer.setData("text/plain", instance.id);
+        event.dataTransfer.effectAllowed = "move";
+        onDragStart(instance);
+      }}
+      onDragEnd={onDragEnd}
+      className={
+        dragging
+          ? "group relative flex flex-col gap-3 rounded-lg border bg-card p-4 opacity-40"
+          : "group relative flex flex-col gap-3 rounded-lg border bg-card p-4 transition-colors hover:border-accent"
+      }
     >
       <div className="flex items-start justify-between">
-        {/* Placeholder icon; instance.icon stays empty until icons exist. */}
-        <div className="flex size-14 items-center justify-center rounded-md bg-muted text-muted-foreground">
-          <Blocks className="size-7" />
-        </div>
+        {/* Built-in icon or the uploaded image; "" shows the placeholder. */}
+        <InstanceIcon icon={instance.icon} instanceId={instance.id} />
 
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger asChild>
@@ -149,14 +183,22 @@ export function InstanceCard({
       </div>
 
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium" title={instance.name}>
+        <p className="truncate font-medium" title={instance.notes || instance.name}>
           {instance.name}
         </p>
         <p className="text-muted-foreground text-sm">Minecraft {instance.mcVersion}</p>
         <p className="text-muted-foreground text-xs">{formatLastPlayed(instance.lastPlayed)}</p>
+        {instance.playTime > 0 && (
+          <p className="text-muted-foreground text-xs">{formatPlayTime(instance.playTime)}</p>
+        )}
+        {instance.notes.trim() !== "" && (
+          // Two lines max; the full text is in the settings dialog (and as
+          // this line's tooltip).
+          <p className="mt-1 line-clamp-2 text-muted-foreground text-xs" title={instance.notes}>
+            {instance.notes}
+          </p>
+        )}
       </div>
-
-      {instance.group && <Badge label={instance.group} />}
 
       {running ? (
         // While the game runs: show it, and offer the log and Kill.
@@ -202,11 +244,3 @@ export function InstanceCard({
   );
 }
 
-/** Small group label, shown under the card text when a group was set. */
-function Badge({ label }: { label: string }) {
-  return (
-    <span className="w-fit rounded-full bg-secondary px-2 py-0.5 text-secondary-foreground text-xs">
-      {label}
-    </span>
-  );
-}

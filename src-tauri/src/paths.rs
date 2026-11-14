@@ -2,8 +2,12 @@
 //!
 //! The root folder is `<OS app data dir>/AtomicMC` (on Windows that is
 //! `%APPDATA%\AtomicMC`). Every other path (config file, caches,
-//! instances) is derived from it. Accessors create their folders on first
-//! use, so the launcher works on a fresh computer without a setup step.
+//! instances) is derived from it.
+//!
+//! The path helpers are *pure*: they only work out where a file lives and
+//! never touch the disk. That way calling them from async code cannot block
+//! the UI. The folders themselves are created by [`create_folders`] once at
+//! startup, and by the modules that write into them (with `tokio::fs`).
 
 use std::path::PathBuf;
 
@@ -12,21 +16,44 @@ use crate::error::AppError;
 /// Launcher display name and data folder name, defined in one place.
 pub const APP_NAME: &str = "AtomicMC";
 
-/// Returns the launcher root folder, creating it on first call.
+/// The folders inside the root that the launcher uses.
+const FOLDER_NAMES: &[&str] = &[
+    "meta",
+    "libraries",
+    "assets",
+    "versions",
+    "runtimes",
+    "instances",
+];
+
+/// Returns the launcher root folder (`%APPDATA%/AtomicMC` on Windows).
+///
+/// This only calculates the path; it does not create anything.
 pub fn root_dir() -> Result<PathBuf, AppError> {
     // `%APPDATA%` on Windows; dirs also supports macOS/Linux for later.
     let base = dirs::data_dir()
         .ok_or_else(|| AppError::message("Could not find the OS app data folder (%APPDATA%)"))?;
-    let root = base.join(APP_NAME);
-    std::fs::create_dir_all(&root)?;
-    Ok(root)
+    Ok(base.join(APP_NAME))
 }
 
-/// Returns a sub folder of the root, creating it on first call.
+/// Creates the launcher root folder and the standard sub folders.
+///
+/// This is the only function in this module that touches the disk. It runs
+/// once at startup, before the window opens, where blocking is fine. Later
+/// writes create the folders they need with the async file system, so no
+/// async code ever waits for the disk here.
+pub fn create_folders() -> Result<(), AppError> {
+    let root = root_dir()?;
+    std::fs::create_dir_all(&root)?;
+    for name in FOLDER_NAMES {
+        std::fs::create_dir_all(root.join(name))?;
+    }
+    Ok(())
+}
+
+/// Returns a sub folder of the root (the folder itself is not created here).
 fn sub_dir(name: &str) -> Result<PathBuf, AppError> {
-    let dir = root_dir()?.join(name);
-    std::fs::create_dir_all(&dir)?;
-    Ok(dir)
+    Ok(root_dir()?.join(name))
 }
 
 /// Returns the path of `config.json` (the file itself; parent is created).
@@ -69,6 +96,11 @@ pub fn accounts_file() -> Result<PathBuf, AppError> {
     Ok(root_dir()?.join("accounts.json"))
 }
 
+/// Returns the path of `groups.json` (the ordered list of instance groups).
+pub fn groups_file() -> Result<PathBuf, AppError> {
+    Ok(root_dir()?.join("groups.json"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -77,5 +109,18 @@ mod tests {
     fn root_is_the_app_data_folder_plus_app_name() {
         let root = root_dir().expect("root dir should resolve in tests");
         assert!(root.ends_with(APP_NAME));
+    }
+
+    #[test]
+    fn sub_folders_live_inside_the_root() {
+        let root = root_dir().expect("root dir should resolve in tests");
+        for name in FOLDER_NAMES {
+            let folder = sub_dir(name).expect("sub folder should resolve in tests");
+            assert_eq!(folder.parent(), Some(root.as_path()));
+            assert_eq!(
+                folder.file_name().and_then(|name| name.to_str()),
+                Some(*name)
+            );
+        }
     }
 }

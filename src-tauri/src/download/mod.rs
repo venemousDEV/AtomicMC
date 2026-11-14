@@ -342,10 +342,8 @@ async fn download_once(
         return Err(AppError::message(format!("server returned HTTP {status}")));
     }
 
-    // Stream the body into `<name>.part`, hashing while we go. A SHA-512
-    // hasher is only built when the job actually expects one.
-    let mut hasher = Sha1::new();
-    let mut sha512_hasher = job.sha512.as_ref().map(|_| Sha512::new());
+    // Stream the body into `<name>.part`. The file is hashed afterwards (on
+    // the blocking thread pool), so no CPU-heavy work happens in this task.
     let mut file = tokio::fs::File::create(&partial).await?;
     let mut received: u64 = 0;
     loop {
@@ -353,7 +351,7 @@ async fn download_once(
             Ok(Some(chunk)) => chunk,
             Ok(None) => break, // end of the response body
             Err(error) => {
-                let _ = remove_partial(&partial).await;
+                cleanup_partial(&partial).await;
                 return Err(AppError::message(format!(
                     "reading {} failed: {error}",
                     job.url
@@ -361,22 +359,18 @@ async fn download_once(
             }
         };
         if cancel.is_cancelled() {
-            let _ = remove_partial(&partial).await;
+            cleanup_partial(&partial).await;
             return Err(AppError::message("Download was cancelled"));
-        }
-        hasher.update(&chunk);
-        if let Some(hasher) = &mut sha512_hasher {
-            hasher.update(&chunk);
         }
         received += chunk.len() as u64;
         if let Err(error) = file.write_all(&chunk).await {
-            let _ = remove_partial(&partial).await;
+            cleanup_partial(&partial).await;
             return Err(AppError::Io(error));
         }
         shared.report_bytes(chunk.len() as u64);
     }
     if let Err(error) = file.flush().await {
-        let _ = remove_partial(&partial).await;
+        cleanup_partial(&partial).await;
         return Err(AppError::Io(error));
     }
     drop(file); // close the file before moving it
@@ -384,19 +378,19 @@ async fn download_once(
     // Verify the checksums BEFORE the rename so a wrong hash can never leave
     // the "good" file name on disk.
     if let Some(expected) = &job.sha1 {
-        let actual = to_hex(&hasher.finalize());
+        let actual = file_sha1(&partial).await?;
         if !actual.eq_ignore_ascii_case(expected) {
-            let _ = remove_partial(&partial).await;
+            cleanup_partial(&partial).await;
             return Err(AppError::message(format!(
                 "SHA-1 mismatch for {}: expected {expected}, got {actual}",
                 destination.display()
             )));
         }
     }
-    if let (Some(expected), Some(hasher)) = (&job.sha512, &sha512_hasher) {
-        let actual = to_hex(&hasher.clone().finalize());
+    if let Some(expected) = &job.sha512 {
+        let actual = file_sha512(&partial).await?;
         if !actual.eq_ignore_ascii_case(expected) {
-            let _ = remove_partial(&partial).await;
+            cleanup_partial(&partial).await;
             return Err(AppError::message(format!(
                 "SHA-512 mismatch for {}: expected {expected}, got {actual}",
                 destination.display()
@@ -406,7 +400,7 @@ async fn download_once(
     if let Some(expected_size) = job.size
         && received != expected_size
     {
-        let _ = remove_partial(&partial).await;
+        cleanup_partial(&partial).await;
         return Err(AppError::message(format!(
             "size mismatch for {}: expected {expected_size} bytes, got {received}",
             destination.display()
@@ -465,36 +459,63 @@ async fn valid_existing(job: &DownloadJob) -> bool {
 /// Computes the SHA-1 of a file on disk (streamed in chunks, so even the
 /// ~25 MB client jar never sits fully in memory). Public because the install
 /// phase verifies files the same way the downloader does.
+///
+/// Reading and hashing a file is slow disk and CPU work, so it runs on the
+/// blocking thread pool and never stalls the async runtime.
 pub async fn file_sha1(path: &Path) -> Result<String, AppError> {
-    use tokio::io::AsyncReadExt;
-    let mut file = tokio::fs::File::open(path).await?;
-    let mut hasher = Sha1::new();
-    let mut buffer = vec![0u8; 64 * 1024];
-    loop {
-        let read = file.read(&mut buffer).await?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..read]);
-    }
-    Ok(to_hex(&hasher.finalize()))
+    hash_file(path.to_path_buf(), FileHash::Sha1).await
 }
 
 /// Computes the SHA-512 of a file on disk (streamed like [`file_sha1`]).
 /// Used to re-check files whose jobs only carry a SHA-512 hash.
 pub async fn file_sha512(path: &Path) -> Result<String, AppError> {
-    use tokio::io::AsyncReadExt;
-    let mut file = tokio::fs::File::open(path).await?;
-    let mut hasher = Sha512::new();
+    hash_file(path.to_path_buf(), FileHash::Sha512).await
+}
+
+/// Which hash function a file check uses.
+#[derive(Debug, Clone, Copy)]
+enum FileHash {
+    Sha1,
+    Sha512,
+}
+
+/// Hashes a file on the blocking thread pool and returns the hex digest.
+async fn hash_file(path: PathBuf, kind: FileHash) -> Result<String, AppError> {
+    tokio::task::spawn_blocking(move || hash_file_blocking(path, kind))
+        .await
+        .map_err(|error| AppError::message(format!("the hashing task failed: {error}")))?
+}
+
+/// Reads a file in chunks and hashes it. Runs on the blocking thread pool.
+fn hash_file_blocking(path: PathBuf, kind: FileHash) -> Result<String, AppError> {
+    use std::io::Read;
+
+    let mut file = std::fs::File::open(&path)?;
     let mut buffer = vec![0u8; 64 * 1024];
-    loop {
-        let read = file.read(&mut buffer).await?;
-        if read == 0 {
-            break;
+    match kind {
+        FileHash::Sha1 => {
+            let mut hasher = Sha1::new();
+            loop {
+                let read = file.read(&mut buffer)?;
+                if read == 0 {
+                    break;
+                }
+                hasher.update(&buffer[..read]);
+            }
+            Ok(to_hex(&hasher.finalize()))
         }
-        hasher.update(&buffer[..read]);
+        FileHash::Sha512 => {
+            let mut hasher = Sha512::new();
+            loop {
+                let read = file.read(&mut buffer)?;
+                if read == 0 {
+                    break;
+                }
+                hasher.update(&buffer[..read]);
+            }
+            Ok(to_hex(&hasher.finalize()))
+        }
     }
-    Ok(to_hex(&hasher.finalize()))
 }
 
 /// The `.part` path for a destination: `file.jar` → `file.jar.part`.
@@ -513,6 +534,18 @@ async fn remove_partial(partial: &Path) -> Result<(), AppError> {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(AppError::Io(error)),
+    }
+}
+
+/// Removes the `.part` file of a failed download. This runs on the error
+/// paths, where the original error is the interesting one — so a failure
+/// here is logged instead of replacing it.
+async fn cleanup_partial(partial: &Path) {
+    if let Err(error) = remove_partial(partial).await {
+        tracing::warn!(
+            "could not remove the partial download {}: {error}",
+            partial.display()
+        );
     }
 }
 

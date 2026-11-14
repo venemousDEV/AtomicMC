@@ -48,9 +48,19 @@ sha1 = "0.10"
 sha2 = "0.10"
 # Extracts native libraries from their jars (jars are ZIP archives)
 zip = { version = "2", default-features = false, features = ["deflate"] }
+# Minecraft's NBT binary format (servers.dat, level.dat): parsing and writing
+# this by hand would be error-prone, fastnbt is the established crate for it
+fastnbt = "2"
+# GZip decompression: `level.dat` files are gzipped NBT
+flate2 = "1"
+# Base64 encoding: screenshots are sent to the frontend as data: URLs
+base64 = "0.22"
 # Native file dialogs: choosing a modpack to import and choosing where to
 # save an exported instance zip / .mrpack (drag-and-drop needs no plugin)
 tauri-plugin-dialog = "2"
+# Auto-update: checks a JSON feed (GitHub releases) and downloads/verifies/
+# installs signed update packages, then restarts the launcher
+tauri-plugin-updater = "2"
 
 # Windows registry access: installed Java runtimes advertise their folder under
 # HKLM\SOFTWARE\JavaSoft, \Eclipse Adoptium, ... Without this we would have to

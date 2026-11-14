@@ -1,8 +1,10 @@
-// Instance settings dialog with four tabs: General (name, icon, group,
-// loader), Java (auto/manual path, Detect, memory sliders, JVM args), Launch
-// (environment variables, pre-launch and post-exit commands) and Mods
-// (installed mods + Modrinth browsing). Saving goes through the
-// update_instance command, so everything persists immediately.
+// Instance settings dialog with tabs: General (name, icon, group, loader),
+// Java (auto/manual path, Detect, memory sliders, JVM args), Launch
+// (environment variables, pre-launch and post-exit commands), Mods
+// (installed mods + Modrinth browsing), Worlds, Screenshots, Servers and
+// Resource/Shader packs. Saving the General/Java/Launch tabs goes through
+// the update_instance command; the content tabs write the game folder
+// directly through their own commands.
 
 import { useEffect, useState } from "react";
 import { LoaderCircle, Search } from "lucide-react";
@@ -25,8 +27,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { updateInstance, type Instance } from "@/lib/instances";
 import { listJava, type JavaRuntime } from "@/lib/java";
 import { LOADERS, type Loader } from "@/lib/loaders";
+import { formatPlayTime } from "@/components/instances/InstanceCard";
+import { IconPicker } from "@/components/instances/IconPicker";
 import { LoaderPicker } from "@/components/instances/LoaderPicker";
 import { ModsPanel } from "@/components/instances/ModsPanel";
+import { PacksPanel } from "@/components/instances/PacksPanel";
+import { ScreenshotsPanel } from "@/components/instances/ScreenshotsPanel";
+import { ServersPanel } from "@/components/instances/ServersPanel";
+import { WorldsPanel } from "@/components/instances/WorldsPanel";
 
 interface InstanceSettingsDialogProps {
   /** The instance being edited; null while the dialog is closed. */
@@ -47,6 +55,7 @@ interface Draft {
   name: string;
   icon: string;
   group: string;
+  notes: string;
   loader: Loader;
   loaderVersion: string;
   autoJava: boolean;
@@ -65,6 +74,7 @@ function toDraft(instance: Instance): Draft {
     name: instance.name,
     icon: instance.icon,
     group: instance.group ?? "",
+    notes: instance.notes,
     loader: (LOADERS as readonly string[]).includes(instance.loader)
       ? (instance.loader as Loader)
       : "none",
@@ -87,6 +97,7 @@ function toInstance(instance: Instance, draft: Draft): Instance {
     name: draft.name.trim(),
     icon: draft.icon.trim(),
     group: draft.group.trim() === "" ? null : draft.group.trim(),
+    notes: draft.notes,
     loader: draft.loader,
     loaderVersion: draft.loader === "none" ? null : draft.loaderVersion || null,
     javaPath: draft.autoJava ? null : draft.javaPath.trim() || null,
@@ -197,15 +208,41 @@ export function InstanceSettingsDialog({
         </DialogHeader>
 
         <Tabs defaultValue="general">
-          <TabsList className="w-full">
+          {/* `h-auto flex-wrap` lets the nine tabs wrap to two rows. */}
+          <TabsList className="h-auto flex-wrap w-full">
             <TabsTrigger value="general">General</TabsTrigger>
+            <TabsTrigger value="worlds">Worlds</TabsTrigger>
+            <TabsTrigger value="screenshots">Screenshots</TabsTrigger>
+            <TabsTrigger value="servers">Servers</TabsTrigger>
             <TabsTrigger value="mods">Mods</TabsTrigger>
+            <TabsTrigger value="resourcepacks">Resource packs</TabsTrigger>
+            <TabsTrigger value="shaderpacks">Shader packs</TabsTrigger>
             <TabsTrigger value="java">Java</TabsTrigger>
             <TabsTrigger value="launch">Launch</TabsTrigger>
           </TabsList>
 
+          <TabsContent value="worlds" className="pt-2">
+            <WorldsPanel instance={instance} />
+          </TabsContent>
+
+          <TabsContent value="screenshots" className="pt-2">
+            <ScreenshotsPanel instance={instance} />
+          </TabsContent>
+
+          <TabsContent value="servers" className="pt-2">
+            <ServersPanel instance={instance} />
+          </TabsContent>
+
           <TabsContent value="mods" className="pt-2">
             <ModsPanel instance={instance} />
+          </TabsContent>
+
+          <TabsContent value="resourcepacks" className="pt-2">
+            <PacksPanel instance={instance} kind="resource" />
+          </TabsContent>
+
+          <TabsContent value="shaderpacks" className="pt-2">
+            <PacksPanel instance={instance} kind="shader" />
           </TabsContent>
 
           <TabsContent value="general" className="flex flex-col gap-4 pt-2">
@@ -219,13 +256,11 @@ export function InstanceSettingsDialog({
               />
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="settings-icon">Icon (name or path, empty = default)</Label>
-              <Input
-                id="settings-icon"
+              <Label>Icon</Label>
+              <IconPicker
                 value={draft.icon}
-                onChange={(event) => update("icon", event.target.value)}
-                maxLength={200}
-                placeholder="grass_block"
+                instanceId={instance.id}
+                onChange={(icon) => update("icon", icon)}
               />
             </div>
             <div className="flex flex-col gap-2">
@@ -238,6 +273,22 @@ export function InstanceSettingsDialog({
                 placeholder="Survival"
               />
             </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="settings-notes">Notes (shown on the card)</Label>
+              <Textarea
+                id="settings-notes"
+                value={draft.notes}
+                onChange={(event) => update("notes", event.target.value)}
+                placeholder="What this instance is for, seed, to-do…"
+                maxLength={2000}
+              />
+            </div>
+            {/* Read-only play stats; only the launcher writes them. */}
+            {instance.playTime > 0 && (
+              <p className="text-muted-foreground text-xs">
+                Total play time: {formatPlayTime(instance.playTime)}
+              </p>
+            )}
             <LoaderPicker
               loader={draft.loader}
               loaderVersion={draft.loaderVersion}

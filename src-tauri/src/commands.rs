@@ -7,7 +7,7 @@ use std::path::Path;
 use crate::{
     auth, config,
     error::AppError,
-    install,
+    extras, install,
     instance::{self, Instance, Loader},
     java, launch, loaders,
     meta::manifest,
@@ -22,7 +22,6 @@ pub struct AppInfo {
     app_version: String,
     root_dir: String,
 }
-
 /// Returns the app name, app version and the launcher root folder path.
 #[tauri::command]
 pub fn get_app_info() -> Result<AppInfo, AppError> {
@@ -150,6 +149,74 @@ pub async fn delete_instance(id: String) -> Result<(), AppError> {
 pub async fn duplicate_instance(id: String, new_name: String) -> Result<Instance, AppError> {
     let dir = paths::instances_dir()?;
     instance::duplicate(&dir, &id, &new_name).await
+}
+
+// Instance icon commands: thin wrappers around `instance::icons::`.
+
+/// Copies a picked image file into the instance folder and uses it as the
+/// instance's icon. The frontend gets the path from the file dialog plugin.
+#[tauri::command]
+pub async fn set_instance_icon(id: String, icon_path: String) -> Result<Instance, AppError> {
+    let dir = paths::instances_dir()?;
+    instance::icons::set_custom(&dir, &id, Path::new(&icon_path)).await
+}
+
+/// Returns the instance's custom icon as a `data:` URL for an `<img>`, or
+/// `None` when it uses a built-in key or the default.
+#[tauri::command]
+pub async fn read_instance_icon(id: String) -> Result<Option<String>, AppError> {
+    let dir = paths::instances_dir()?;
+    instance::icons::read(&dir, &id).await
+}
+
+/// Removes a custom icon (if any) and resets the instance to the default.
+#[tauri::command]
+pub async fn clear_instance_icon(id: String) -> Result<Instance, AppError> {
+    let dir = paths::instances_dir()?;
+    instance::icons::clear(&dir, &id).await
+}
+
+// Group commands: thin wrappers around `instance::groups::`. The registry
+// lives in `groups.json` in the launcher root.
+
+/// Returns every group to show on the Instances page: registered ones first
+/// (saved order), then groups that instances use but the registry does not
+/// know yet.
+#[tauri::command]
+pub async fn list_groups() -> Result<Vec<String>, AppError> {
+    let dir = paths::instances_dir()?;
+    Ok(instance::groups::list(&dir, &paths::groups_file()?).await?)
+}
+
+/// Adds a new empty group to the registry.
+#[tauri::command]
+pub async fn create_group(name: String) -> Result<(), AppError> {
+    instance::groups::create(&paths::groups_file()?, &name).await
+}
+
+/// Renames a group, updating every instance that carries the old name.
+#[tauri::command]
+pub async fn rename_group(old_name: String, new_name: String) -> Result<(), AppError> {
+    let dir = paths::instances_dir()?;
+    instance::groups::rename(&dir, &paths::groups_file()?, &old_name, &new_name).await
+}
+
+/// Deletes a group and moves its instances to "ungrouped" (files untouched).
+#[tauri::command]
+pub async fn delete_group(name: String) -> Result<(), AppError> {
+    let dir = paths::instances_dir()?;
+    instance::groups::delete(&dir, &paths::groups_file()?, &name).await
+}
+
+/// Moves one instance into a group (`null` = ungrouped); used by drag & drop.
+#[tauri::command]
+pub async fn set_instance_group(
+    instance_id: String,
+    group: Option<String>,
+) -> Result<Instance, AppError> {
+    let dir = paths::instances_dir()?;
+    instance::groups::set_group(&dir, &instance_id, group.as_deref()).await?;
+    instance::get(&dir, &instance_id).await
 }
 
 // Install commands: version installation shares the download engine and
@@ -459,4 +526,220 @@ pub fn kill_instance(instance_id: String) -> Result<(), AppError> {
 #[tauri::command]
 pub fn list_running_instances() -> Vec<String> {
     launch::running_instances()
+}
+
+// Instance content commands ("extras" tabs): worlds, screenshots, the server
+// list and resource/shader packs. The logic lives in `extras::`; these only
+// resolve the inputs.
+
+/// The worlds of one instance (folders with a `level.dat` in `saves/`).
+#[tauri::command]
+pub async fn list_worlds(instance_id: String) -> Result<Vec<extras::worlds::World>, AppError> {
+    let instances_dir = paths::instances_dir()?;
+    extras::worlds::list(&instances_dir, &instance_id).await
+}
+
+/// Backs up a world into the instance's `backups/` folder (zip) and returns
+/// the backup's file name.
+#[tauri::command]
+pub async fn backup_world(instance_id: String, world_folder: String) -> Result<String, AppError> {
+    let instances_dir = paths::instances_dir()?;
+    extras::worlds::backup(&instances_dir, &instance_id, &world_folder).await
+}
+
+/// Deletes a world folder for good.
+#[tauri::command]
+pub async fn delete_world(instance_id: String, world_folder: String) -> Result<(), AppError> {
+    let instances_dir = paths::instances_dir()?;
+    extras::worlds::delete(&instances_dir, &instance_id, &world_folder).await
+}
+
+/// The screenshots of one instance (`minecraft/screenshots`), newest first.
+#[tauri::command]
+pub async fn list_screenshots(
+    instance_id: String,
+) -> Result<Vec<extras::screenshots::Screenshot>, AppError> {
+    let instances_dir = paths::instances_dir()?;
+    extras::screenshots::list(&instances_dir, &instance_id).await
+}
+
+/// Returns one screenshot as a `data:` URL for the gallery.
+#[tauri::command]
+pub async fn read_screenshot(instance_id: String, name: String) -> Result<String, AppError> {
+    let instances_dir = paths::instances_dir()?;
+    extras::screenshots::read(&instances_dir, &instance_id, &name).await
+}
+
+/// Deletes one screenshot for good.
+#[tauri::command]
+pub async fn delete_screenshot(instance_id: String, name: String) -> Result<(), AppError> {
+    let instances_dir = paths::instances_dir()?;
+    extras::screenshots::delete(&instances_dir, &instance_id, &name).await
+}
+
+/// The multiplayer servers of one instance (from `servers.dat`).
+#[tauri::command]
+pub async fn list_servers(
+    instance_id: String,
+) -> Result<Vec<extras::servers::GameServer>, AppError> {
+    let instances_dir = paths::instances_dir()?;
+    extras::servers::list(&instances_dir, &instance_id).await
+}
+
+/// Saves the edited server list back to `servers.dat`.
+#[tauri::command]
+pub async fn save_servers(
+    instance_id: String,
+    servers: Vec<extras::servers::GameServer>,
+) -> Result<(), AppError> {
+    let instances_dir = paths::instances_dir()?;
+    extras::servers::save(&instances_dir, &instance_id, &servers).await
+}
+
+/// The resource packs of one instance with their options.txt enabled state.
+#[tauri::command]
+pub async fn list_resource_packs(
+    instance_id: String,
+) -> Result<Vec<extras::packs::GamePack>, AppError> {
+    let instances_dir = paths::instances_dir()?;
+    extras::packs::resource_packs(&instances_dir, &instance_id).await
+}
+
+/// Enables or disables a resource pack (via the options.txt list).
+#[tauri::command]
+pub async fn set_resource_pack_enabled(
+    instance_id: String,
+    filename: String,
+    enabled: bool,
+) -> Result<(), AppError> {
+    let instances_dir = paths::instances_dir()?;
+    extras::packs::set_resource_pack_enabled(&instances_dir, &instance_id, &filename, enabled).await
+}
+
+/// The shader packs of one instance (the `shaderPack` option selects one).
+#[tauri::command]
+pub async fn list_shader_packs(
+    instance_id: String,
+) -> Result<Vec<extras::packs::GamePack>, AppError> {
+    let instances_dir = paths::instances_dir()?;
+    extras::packs::shader_packs(&instances_dir, &instance_id).await
+}
+
+/// Enables or disables a shader pack (via the options.txt `shaderPack` key).
+#[tauri::command]
+pub async fn set_shader_pack_enabled(
+    instance_id: String,
+    filename: String,
+    enabled: bool,
+) -> Result<(), AppError> {
+    let instances_dir = paths::instances_dir()?;
+    extras::packs::set_shader_pack_enabled(&instances_dir, &instance_id, &filename, enabled).await
+}
+
+/// Opens a folder or file inside an instance's folder with the OS file
+/// manager / default viewer, e.g. "minecraft/saves" or "minecraft/screenshots".
+/// The path is validated (must exist and stay inside the instance).
+#[tauri::command]
+pub fn open_instance_path(instance_id: String, sub_path: String) -> Result<(), AppError> {
+    let instances_dir = paths::instances_dir()?;
+    let path = extras::resolve_instance_path(&instances_dir, &instance_id, &sub_path)?;
+    tauri_plugin_opener::open_path(&path, None::<&str>)
+        .map_err(|error| AppError::message(format!("Could not open '{}': {error}", path.display())))
+}
+
+// Auto-update commands: thin wrappers around the updater plugin. The update
+// feed (a JSON file on GitHub releases) and the signing public key are
+// configured in tauri.conf.json; see README.md for how to publish a release.
+
+/// One available update, as reported by the feed.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    /// The new version (e.g. "0.2.0").
+    version: String,
+    /// Release notes from the feed (empty when there are none).
+    notes: String,
+    /// The version this launcher is running now.
+    current_version: String,
+}
+
+/// Download progress, emitted as "update-progress" events.
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProgress {
+    /// Bytes received in the last chunk.
+    chunk: usize,
+    /// Total bytes, when the feed/server reports one.
+    total: Option<u64>,
+}
+
+/// Checks the update feed; returns the available update, or `None` when the
+/// launcher is already on the latest version.
+#[tauri::command]
+pub async fn check_for_update(app: tauri::AppHandle) -> Result<Option<UpdateInfo>, AppError> {
+    use tauri_plugin_updater::UpdaterExt;
+    let updater = app
+        .updater()
+        .map_err(|error| AppError::message(format!("The updater is not configured: {error}")))?;
+    match updater.check().await {
+        Ok(Some(update)) => Ok(Some(UpdateInfo {
+            version: update.version.clone(),
+            notes: update.body.clone().unwrap_or_default(),
+            current_version: env!("CARGO_PKG_VERSION").to_string(),
+        })),
+        Ok(None) => Ok(None),
+        Err(error) => Err(AppError::message(format!(
+            "Could not check for updates: {error}"
+        ))),
+    }
+}
+
+/// Downloads the update the feed offers, verifies its signature and installs
+/// it, then restarts the launcher (the restart never returns, so this
+/// command's caller simply sees the app exit). Download progress is emitted
+/// as "update-progress" events.
+#[tauri::command]
+pub async fn download_and_install_update(app: tauri::AppHandle) -> Result<(), AppError> {
+    use tauri::Emitter;
+    use tauri_plugin_updater::UpdaterExt;
+    let updater = app
+        .updater()
+        .map_err(|error| AppError::message(format!("The updater is not configured: {error}")))?;
+    // The update handle cannot be carried between commands, so this checks
+    // the feed again; users only reach this after "an update is available".
+    let update = match updater.check().await {
+        Ok(Some(update)) => update,
+        Ok(None) => return Err(AppError::message("You are already on the latest version")),
+        Err(error) => {
+            return Err(AppError::message(format!(
+                "Could not check for updates: {error}"
+            )));
+        }
+    };
+
+    let progress_app = app.clone();
+    let result = update
+        .download_and_install(
+            move |chunk, total| {
+                // A closed window only makes `emit` fail; the download itself
+                // must continue, but the reason goes into the log file.
+                if let Err(error) =
+                    progress_app.emit("update-progress", UpdateProgress { chunk, total })
+                {
+                    tracing::warn!("could not send the update progress to the frontend: {error}");
+                }
+            },
+            || {
+                // Download finished; the installer runs next.
+            },
+        )
+        .await;
+    if let Err(error) = result {
+        return Err(AppError::message(format!(
+            "Could not install the update: {error}"
+        )));
+    }
+
+    tracing::info!("update installed; restarting the launcher");
+    app.restart();
 }

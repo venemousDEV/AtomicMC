@@ -134,6 +134,10 @@ pub async fn load(file: &Path) -> Result<AccountsFile, AppError> {
 
 /// Writes `accounts.json` as pretty JSON (human-readable, like instance.json).
 async fn save(file: &Path, stored: &AccountsFile) -> Result<(), AppError> {
+    // The launcher's root folder may not exist yet (first run).
+    if let Some(folder) = file.parent() {
+        tokio::fs::create_dir_all(folder).await?;
+    }
     let json = serde_json::to_string_pretty(stored)?;
     fs::write(file, json).await?;
     Ok(())

@@ -234,10 +234,19 @@ async fn java_version_output(java: &Path) -> Option<String> {
         command.creation_flags(CREATE_NO_WINDOW);
     }
 
-    let output = tokio::time::timeout(VERSION_TIMEOUT, command.output())
-        .await
-        .ok()?
-        .ok()?;
+    // A candidate that cannot be asked for its version is simply not a
+    // candidate — but the reason belongs in the log file.
+    let output = match tokio::time::timeout(VERSION_TIMEOUT, command.output()).await {
+        Ok(Ok(output)) => output,
+        Ok(Err(error)) => {
+            tracing::debug!("could not run {}: {error}", java.display());
+            return None;
+        }
+        Err(_) => {
+            tracing::debug!("{} did not answer within the timeout", java.display());
+            return None;
+        }
+    };
 
     let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
     text.push_str(&String::from_utf8_lossy(&output.stderr));
@@ -279,9 +288,16 @@ async fn candidates(runtimes_dir: &Path) -> Vec<Candidate> {
     //    a blocking thread instead of the async runtime.
     #[cfg(windows)]
     {
-        if let Ok(homes) = tokio::task::spawn_blocking(registry_java_homes).await {
-            for home in homes {
-                push_candidate(&mut found, home, "registry").await;
+        match tokio::task::spawn_blocking(registry_java_homes).await {
+            Ok(homes) => {
+                for home in homes {
+                    push_candidate(&mut found, home, "registry").await;
+                }
+            }
+            Err(error) => {
+                // The task panicked — say so instead of pretending there is
+                // no Java in the registry.
+                tracing::warn!("could not read the Java registry entries: {error}");
             }
         }
     }
