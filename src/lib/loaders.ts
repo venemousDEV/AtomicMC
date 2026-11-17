@@ -19,10 +19,28 @@ export function loaderLabel(loader: Loader): string {
   }
 }
 
+/** How long the frontend keeps a loader version list in memory. */
+const CACHE_TTL_MS = 10 * 60 * 1000;
+
+/** Cached loader version lists, keyed by loader and Minecraft version. */
+const versionCache = new Map<string, { versions: string[]; expiresAt: number }>();
+
 /**
  * Lists the loader versions available for one Minecraft version, newest
  * first. A small network call to the loader's meta API.
+ *
+ * The list is kept for a few minutes, so opening a second dialog does not
+ * ask the backend (and the loader's server) again.
  */
 export function listLoaderVersions(loader: Loader, mcVersion: string): Promise<string[]> {
-  return invoke<string[]>("list_loader_versions", { loader, mcVersion });
+  const key = `${loader}:${mcVersion}`;
+  const cached = versionCache.get(key);
+  if (cached !== undefined && cached.expiresAt > Date.now()) {
+    return Promise.resolve(cached.versions);
+  }
+
+  return invoke<string[]>("list_loader_versions", { loader, mcVersion }).then((versions) => {
+    versionCache.set(key, { versions, expiresAt: Date.now() + CACHE_TTL_MS });
+    return versions;
+  });
 }

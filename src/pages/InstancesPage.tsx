@@ -34,13 +34,9 @@ import {
   launchInstance,
   listRunningInstances,
   onGameExited,
-  onGameLog,
-  type GameLogLine,
 } from "@/lib/launch";
 import { useI18n } from "@/i18n";
-
-/** Keep at most this many log lines per instance, so memory stays bounded. */
-const MAX_LOG_LINES = 5000;
+import { clearGameLogs, useHasGameLogs } from "@/hooks/useGameLogs";
 
 /** localStorage key that remembers which group sections are collapsed. */
 const COLLAPSED_KEY = "atomicmc.collapsedGroups";
@@ -81,8 +77,10 @@ export default function InstancesPage() {
   const [runningIds, setRunningIds] = useState<string[]>([]);
   // Id of the instance currently being started (install + spawn).
   const [launchingId, setLaunchingId] = useState<string | null>(null);
-  // Collected game output per instance id.
-  const [logs, setLogs] = useState<Record<string, GameLogLine[]>>({});
+  // Ids that have received game output. The store updates this snapshot
+  // only when a log starts or is cleared, so live output does not rerender
+  // the whole instance-card grid.
+  const hasLogs = useHasGameLogs();
   // Instance whose log console is open, if any.
   const [logTarget, setLogTarget] = useState<Instance | null>(null);
   // Install / launch-before-play whose progress dialog is open.
@@ -128,41 +126,32 @@ export default function InstancesPage() {
     void load();
   }, [load]);
 
-  // Live game events: append log lines and clear the Running state on exit.
-  // The listeners live here because this page owns the log console.
+  // Live game exit events clear the Running state. Log lines are handled by
+  // `useGameLogs`, which batches them separately.
   useEffect(() => {
     let disposed = false;
-    let unlistenLog: UnlistenFn | undefined;
     let unlistenExit: UnlistenFn | undefined;
 
-    const setup = async () => {
-      unlistenLog = await onGameLog((event) => {
-        if (disposed) return;
-        setLogs((previous) => {
-          const current = previous[event.instanceId] ?? [];
-          const next = [...current, { stream: event.stream, line: event.line }];
-          return {
-            ...previous,
-            [event.instanceId]:
-              next.length > MAX_LOG_LINES ? next.slice(next.length - MAX_LOG_LINES) : next,
-          };
-        });
+    void onGameExited((event) => {
+      if (disposed) return;
+      setRunningIds((previous) => previous.filter((id) => id !== event.instanceId));
+      toast.info(
+        event.code === null || event.code === undefined
+          ? "Minecraft was stopped"
+          : `Minecraft exited (code ${event.code})`,
+      );
+    })
+      .then((stopListening) => {
+        // React Strict Mode may clean up before `listen()` resolves.
+        if (disposed) stopListening();
+        else unlistenExit = stopListening;
+      })
+      .catch((error: unknown) => {
+        console.error("Could not subscribe to game exit events", error);
       });
-      unlistenExit = await onGameExited((event) => {
-        if (disposed) return;
-        setRunningIds((previous) => previous.filter((id) => id !== event.instanceId));
-        toast.info(
-          event.code === null || event.code === undefined
-            ? "Minecraft was stopped"
-            : `Minecraft exited (code ${event.code})`,
-        );
-      });
-    };
-    void setup();
 
     return () => {
       disposed = true;
-      unlistenLog?.();
       unlistenExit?.();
     };
   }, []);
@@ -210,7 +199,7 @@ export default function InstancesPage() {
   /** Starts the game; if the version is missing, the backend installs first. */
   async function handlePlay(instance: Instance) {
     // Fresh console for the new session.
-    setLogs((previous) => ({ ...previous, [instance.id]: [] }));
+    clearGameLogs(instance.id);
 
     if (installedVersions[instance.mcVersion] !== true) {
       // The progress dialog runs the launch (install + spawn) and shows the
@@ -347,7 +336,7 @@ export default function InstancesPage() {
             installed={installedVersions[instance.mcVersion] === true}
             running={runningIds.includes(instance.id)}
             launching={launchingId === instance.id}
-            hasLog={(logs[instance.id]?.length ?? 0) > 0}
+            hasLog={hasLogs.has(instance.id)}
             dragging={draggingId === instance.id}
             onDragStart={(target) => setDraggingId(target.id)}
             onDragEnd={() => setDraggingId(null)}
@@ -504,7 +493,7 @@ export default function InstancesPage() {
       <GameLogDialog
         open={logTarget !== null}
         instanceName={logTarget?.name ?? ""}
-        lines={logTarget ? (logs[logTarget.id] ?? []) : []}
+        instanceId={logTarget?.id ?? null}
         onClose={() => setLogTarget(null)}
       />
     </div>

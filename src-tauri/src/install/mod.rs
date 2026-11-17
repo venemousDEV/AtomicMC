@@ -27,6 +27,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
@@ -66,12 +67,68 @@ pub struct InstallProgress {
 /// these as "install-progress" events.
 pub type InstallProgressCallback = Arc<dyn Fn(&InstallProgress) + Send + Sync>;
 
-/// A progress callback that emits every snapshot to the frontend as an
+/// Minimum time between progress events sent to the frontend.
+const PROGRESS_EVENT_INTERVAL: Duration = Duration::from_millis(100);
+
+/// The last progress event sent by one install operation.
+struct ProgressEventState {
+    last_emit: Instant,
+    last_stage: Option<String>,
+    /// Whether the last snapshot already showed this stage as complete.
+    last_complete: bool,
+}
+
+/// Whether a progress snapshot should be sent now. Stage changes and the
+/// first complete snapshot are sent immediately; repeated snapshots in the
+/// same stage are limited to 10/s.
+fn progress_event_is_due(
+    state: &mut ProgressEventState,
+    stage: &str,
+    complete: bool,
+    now: Instant,
+) -> bool {
+    let stage_changed = state.last_stage.as_deref() != Some(stage);
+    let completed_now = complete && !state.last_complete;
+    if stage_changed
+        || completed_now
+        || now.duration_since(state.last_emit) >= PROGRESS_EVENT_INTERVAL
+    {
+        state.last_emit = now;
+        state.last_stage = Some(stage.to_string());
+        state.last_complete = complete;
+        true
+    } else {
+        state.last_complete = complete;
+        false
+    }
+}
+
+/// A progress callback that emits throttled snapshots to the frontend as an
 /// "install-progress" event. Used by the install and launch commands so the
 /// same progress dialog works in both flows.
 pub fn progress_events(app: tauri::AppHandle) -> InstallProgressCallback {
     use tauri::Emitter;
+    let state = Mutex::new(ProgressEventState {
+        last_emit: Instant::now(),
+        last_stage: None,
+        last_complete: false,
+    });
     Arc::new(move |progress: &InstallProgress| {
+        let stage = progress.stage.clone();
+        // The download engine sends one final snapshot when every file is
+        // complete. Do not let the frontend throttle drop those exact totals.
+        let complete = progress.files_total > 0
+            && progress.files_done == progress.files_total
+            && progress.bytes_done == progress.bytes_total;
+        let should_emit = {
+            let mut state = state
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            progress_event_is_due(&mut state, &stage, complete, Instant::now())
+        };
+        if !should_emit {
+            return;
+        }
         // A closed window only makes `emit` fail; never abort an install,
         // but do write the reason into the log file.
         if let Err(error) = app.emit("install-progress", progress) {
@@ -799,6 +856,59 @@ mod tests {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect()
+    }
+
+    #[test]
+    fn progress_events_are_throttled_but_stage_changes_are_immediate() {
+        let now = Instant::now();
+        let mut state = ProgressEventState {
+            last_emit: now,
+            last_stage: None,
+            last_complete: false,
+        };
+
+        assert!(progress_event_is_due(&mut state, "client", false, now));
+        assert!(!progress_event_is_due(
+            &mut state,
+            "client",
+            false,
+            now + Duration::from_millis(20)
+        ));
+        assert!(progress_event_is_due(
+            &mut state,
+            "libraries",
+            false,
+            now + Duration::from_millis(20)
+        ));
+        assert!(progress_event_is_due(
+            &mut state,
+            "libraries",
+            false,
+            now + PROGRESS_EVENT_INTERVAL + Duration::from_millis(21)
+        ));
+    }
+
+    #[test]
+    fn a_complete_stage_is_sent_immediately_once() {
+        let now = Instant::now();
+        let mut state = ProgressEventState {
+            last_emit: now,
+            last_stage: Some("client".to_string()),
+            last_complete: false,
+        };
+
+        assert!(progress_event_is_due(
+            &mut state,
+            "client",
+            true,
+            now + Duration::from_millis(20)
+        ));
+        assert!(!progress_event_is_due(
+            &mut state,
+            "client",
+            true,
+            now + Duration::from_millis(40)
+        ));
     }
 
     #[test]

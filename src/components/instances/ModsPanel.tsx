@@ -8,6 +8,7 @@ import { LoaderCircle, Power, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { VirtualList } from "@/components/ui/virtual-list";
 import type { Instance } from "@/lib/instances";
 import {
   formatModSize,
@@ -120,9 +121,17 @@ export function ModsPanel({ instance }: ModsPanelProps) {
       )}
 
       {mods !== null && mods.length > 0 && (
-        <ul className="flex max-h-72 flex-col divide-y overflow-y-auto rounded-md border">
-          {mods.map((mod) => (
-            <li key={`${mod.kind}/${mod.filename}`} className="flex items-center gap-3 p-2.5">
+        <VirtualList
+          items={mods}
+          getItemKey={(mod) => `${mod.kind}/${mod.filename}`}
+          estimateSize={() => 60}
+          className="max-h-72 rounded-md border"
+          rowClassName="border-b border-border/50"
+          measure
+          ariaLabel="Installed mods"
+        >
+          {(mod) => (
+            <div className="flex items-center gap-3 p-2.5">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium" title={mod.filename}>
                   {mod.name}
@@ -158,9 +167,9 @@ export function ModsPanel({ instance }: ModsPanelProps) {
               >
                 <Trash2 />
               </Button>
-            </li>
-          ))}
-        </ul>
+            </div>
+          )}
+        </VirtualList>
       )}
 
       <ModrinthBrowseDialog

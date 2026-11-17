@@ -2,12 +2,13 @@
 // filter toggles (Releases / Snapshots / Old versions) and a scrollable list
 // straight from the Mojang manifest via `list_versions`.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { LoaderCircle, RotateCw } from "lucide-react";
 import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { VirtualList } from "@/components/ui/virtual-list";
 import { listVersions, type McVersion } from "@/lib/versions";
 
 /** The three filter groups shown as toggle buttons above the list. */
@@ -48,15 +49,18 @@ export function VersionPicker({ selected, onSelect }: VersionPickerProps) {
   });
 
   // Load the manifest once when the picker first appears.
-  const load = useCallback(async (cancelled: { value: boolean }) => {
-    setError(null);
-    try {
-      const result = await listVersions();
-      if (!cancelled.value) setVersions(result);
-    } catch (err: unknown) {
-      if (!cancelled.value) setError(String(err));
-    }
-  }, []);
+  const load = useCallback(
+    async (cancelled: { value: boolean }, forceRefresh = false) => {
+      setError(null);
+      try {
+        const result = await listVersions(forceRefresh);
+        if (!cancelled.value) setVersions(result);
+      } catch (err: unknown) {
+        if (!cancelled.value) setError(String(err));
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     const cancelled = { value: false };
@@ -67,20 +71,33 @@ export function VersionPicker({ selected, onSelect }: VersionPickerProps) {
     };
   }, [load]);
 
-  // Versions that pass any enabled filter (or all, when none is enabled) and
-  // the search text. Long lists are cut off — new versions come first.
-  const visible = (versions ?? []).filter(
-    (version) =>
-      (query === "" || version.id.toLowerCase().includes(query.toLowerCase())) &&
-      (FILTERS.some((filter) => enabled[filter.key] && filter.matches(version)) ||
-        !FILTERS.some((filter) => enabled[filter.key])),
-  ).slice(0, 150);
+  // Filtering a deferred query keeps typing responsive even with the full
+  // Mojang manifest in memory. The result list itself is virtualized below.
+  const deferredQuery = useDeferredValue(query);
+  const visible = useMemo(() => {
+    const search = deferredQuery.trim().toLowerCase();
+    const filterEnabled = FILTERS.some((filter) => enabled[filter.key]);
+    return (versions ?? []).filter(
+      (version) =>
+        (search === "" || version.id.toLowerCase().includes(search)) &&
+        (filterEnabled
+          ? FILTERS.some((filter) => enabled[filter.key] && filter.matches(version))
+          : true),
+    );
+  }, [deferredQuery, enabled, versions]);
 
   if (error) {
     return (
       <div className="rounded-md border border-dashed p-4 text-center">
         <p className="text-destructive text-sm">Could not load versions: {error}</p>
-        <Button variant="outline" size="sm" className="mt-2" onClick={() => { void load({ value: false }); }}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-2"
+          onClick={() => {
+            void load({ value: false }, true);
+          }}
+        >
           <RotateCw />
           Retry
         </Button>
@@ -123,17 +140,22 @@ export function VersionPicker({ selected, onSelect }: VersionPickerProps) {
           No versions match
         </div>
       ) : (
-        <div className="h-40 overflow-y-auto rounded-md border">
-          {visible.map((version) => {
+        <VirtualList
+          items={visible}
+          getItemKey={(version) => version.id}
+          estimateSize={() => 32}
+          className="h-40 rounded-md border"
+          ariaLabel="Minecraft versions"
+        >
+          {(version) => {
             const isSelected = version.id === selected;
             const year = releaseYear(version);
             return (
               <button
-                key={version.id}
                 type="button"
                 onClick={() => onSelect(version.id)}
                 className={cn(
-                  "flex w-full items-center justify-between px-3 py-1.5 text-left text-sm hover:bg-accent/60",
+                  "flex h-8 w-full items-center justify-between px-3 text-left text-sm hover:bg-accent/60",
                   isSelected && "bg-accent text-accent-foreground",
                 )}
               >
@@ -144,14 +166,8 @@ export function VersionPicker({ selected, onSelect }: VersionPickerProps) {
                 </span>
               </button>
             );
-          })}
-          {/* Quietly cap the list so 900+ rows never slow the dialog down. */}
-          {(versions ?? []).length > visible.length && (
-            <p className="px-3 py-2 text-muted-foreground text-xs">
-              {visible.length} shown — keep typing to narrow it down
-            </p>
-          )}
-        </div>
+          }}
+        </VirtualList>
       )}
 
       {selected && (

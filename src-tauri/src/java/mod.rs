@@ -18,6 +18,8 @@
 //! available, otherwise the closest newer one.
 
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 
@@ -28,6 +30,20 @@ const JAVA_EXE: &str = if cfg!(windows) { "java.exe" } else { "java" };
 
 /// How long `java -version` may take before we give up on a runtime.
 const VERSION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// How long the answer of one `java -version` call is reused.
+const VERSION_CACHE_TTL: Duration = Duration::from_secs(10 * 60);
+
+/// The cache key of one Java executable: its path plus the time it was
+/// changed. A replaced `java.exe` has a new time, so it is asked again.
+type VersionCacheKey = (PathBuf, Option<SystemTime>);
+
+/// Cached `java -version` answers, per executable.
+fn version_cache() -> &'static crate::cache::TtlCache<VersionCacheKey, Option<JavaVersionInfo>> {
+    static CACHE: OnceLock<crate::cache::TtlCache<VersionCacheKey, Option<JavaVersionInfo>>> =
+        OnceLock::new();
+    CACHE.get_or_init(|| crate::cache::TtlCache::new(VERSION_CACHE_TTL, 256))
+}
 
 /// One Java runtime found on the computer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -66,19 +82,14 @@ struct Candidate {
 /// Finds every Java runtime we can, asks each for its version and returns them
 /// sorted from newest to oldest. Runtimes that cannot be run or understood are
 /// skipped, so an empty list simply means "no usable Java found".
+///
+/// The version of each executable is cached, so asking again does not start
+/// `java -version` for every candidate a second time.
 pub async fn detect(runtimes_dir: &Path) -> Vec<JavaRuntime> {
     let mut runtimes = Vec::new();
 
     for candidate in candidates(runtimes_dir).await {
-        let Some(output) = java_version_output(&candidate.java).await else {
-            tracing::debug!("could not run {}", candidate.java.display());
-            continue;
-        };
-        let Some(info) = parse_java_version(&output) else {
-            tracing::debug!(
-                "could not understand java -version output from {}",
-                candidate.java.display()
-            );
+        let Some(info) = java_version_of(&candidate.java).await else {
             continue;
         };
         tracing::info!(
@@ -99,6 +110,42 @@ pub async fn detect(runtimes_dir: &Path) -> Vec<JavaRuntime> {
 
     runtimes.sort_by(|a, b| b.major_version.cmp(&a.major_version));
     runtimes
+}
+
+/// The version of one Java executable, reusing a recent answer.
+///
+/// Asking a runtime starts a process, which takes a moment. The answer is
+/// therefore kept for a while — but only as long as the executable itself is
+/// unchanged.
+async fn java_version_of(java: &Path) -> Option<JavaVersionInfo> {
+    let modified = tokio::fs::metadata(java)
+        .await
+        .ok()
+        .and_then(|metadata| metadata.modified().ok());
+    let key = (java.to_path_buf(), modified);
+
+    if let Some(cached) = version_cache().get(&key) {
+        return cached;
+    }
+
+    let info = match java_version_output(java).await {
+        Some(output) => match parse_java_version(&output) {
+            Some(info) => Some(info),
+            None => {
+                tracing::debug!(
+                    "could not understand java -version output from {}",
+                    java.display()
+                );
+                None
+            }
+        },
+        None => {
+            tracing::debug!("could not run {}", java.display());
+            None
+        }
+    };
+    version_cache().insert(key, info.clone());
+    info
 }
 
 /// Picks the runtime to use for `required_major`: the exact match if one
@@ -542,6 +589,22 @@ mod tests {
             vendor: "Test".to_string(),
             source: "test".to_string(),
         }
+    }
+
+    #[tokio::test]
+    async fn the_version_of_one_executable_is_asked_only_once() {
+        // A file that does not exist cannot be run; the answer is remembered
+        // so the launcher does not try again for every call.
+        let missing = PathBuf::from("this-java-does-not-exist.exe");
+        let key = (missing.clone(), None);
+
+        assert!(java_version_of(&missing).await.is_none());
+
+        // The cached answer is the same one, so the cache was used.
+        let cached = version_cache()
+            .get(&key)
+            .expect("the answer should be in the cache");
+        assert!(cached.is_none());
     }
 
     #[test]

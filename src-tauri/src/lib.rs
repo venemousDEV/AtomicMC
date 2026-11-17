@@ -3,6 +3,7 @@
 use std::sync::OnceLock;
 
 pub mod auth;
+pub mod cache;
 mod commands;
 pub mod config;
 pub mod download;
@@ -17,6 +18,7 @@ pub mod meta;
 mod mods;
 pub mod packs;
 pub mod paths;
+pub mod progress;
 
 // The file logger runs on its own background thread. Rust shuts that thread
 // down when this guard is dropped, so we keep it alive for the whole app runs.

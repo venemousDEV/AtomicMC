@@ -25,8 +25,10 @@
 //! so the JSON from the API round-trips without a second set of types.
 
 use std::collections::HashSet;
-use std::path::Path;
-use std::sync::Arc;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
@@ -48,6 +50,71 @@ const USER_AGENT: &str = concat!(
 /// Progress stage name used for mod installs (emitted as "install-progress").
 const MODS_STAGE: &str = "mods";
 
+/// How long search results stay fresh. Search results change more often than
+/// project details, so they get the shortest lifetime.
+const SEARCH_CACHE_TTL: Duration = Duration::from_secs(2 * 60);
+/// How long project and version metadata stays fresh.
+const METADATA_CACHE_TTL: Duration = Duration::from_secs(10 * 60);
+/// How long an immutable Modrinth version stays cached in memory.
+const VERSION_CACHE_TTL: Duration = Duration::from_secs(60 * 60);
+/// How long metadata read from an installed jar stays cached.
+const JAR_METADATA_CACHE_TTL: Duration = Duration::from_secs(60 * 60);
+/// Largest loader metadata JSON entry we will decompress from a jar.
+const MAX_JAR_METADATA_BYTES: u64 = 64 * 1024;
+
+/// The filters that identify one Modrinth search request.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct SearchCacheKey {
+    query: Option<String>,
+    project_type: Option<String>,
+    loader: Option<String>,
+    game_version: Option<String>,
+    category: Option<String>,
+}
+
+/// The filters that identify one project-version request.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct ProjectVersionsCacheKey {
+    project_id: String,
+    loader: Option<String>,
+    game_version: Option<String>,
+}
+
+/// One installed file that still needs its jar metadata read.
+struct InstalledFile {
+    path: PathBuf,
+    filename: String,
+    kind: String,
+    enabled: bool,
+    size: u64,
+    modified: Option<SystemTime>,
+}
+
+/// The display name and version found inside an installed jar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct JarMetadata {
+    name: Option<String>,
+    version: Option<String>,
+}
+
+/// Why jar metadata could not be read. These failures are not cached,
+/// because a locked or temporarily damaged file may become readable later.
+#[derive(Debug)]
+enum JarMetadataError {
+    Io,
+    InvalidArchive,
+    TooLarge,
+    InvalidJson,
+}
+
+/// Identifies one jar version by its path, size and modification time.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct JarMetadataKey {
+    path: PathBuf,
+    size: u64,
+    modified: Option<SystemTime>,
+}
+
 /// Modrinth project types mapped to the instance's `minecraft/` sub-folder
 /// their files belong in, next to each other:
 pub const PROJECT_FOLDERS: &[(&str, &str)] = &[
@@ -61,6 +128,45 @@ pub const PROJECT_FOLDERS: &[(&str, &str)] = &[
 /// Builds the HTTP client for Modrinth with the required User-Agent.
 pub fn client() -> Result<reqwest::Client, AppError> {
     Ok(reqwest::Client::builder().user_agent(USER_AGENT).build()?)
+}
+
+/// Cached Modrinth search responses, keyed by all filters.
+fn search_cache() -> &'static crate::cache::TtlCache<SearchCacheKey, SearchResponse> {
+    static CACHE: OnceLock<crate::cache::TtlCache<SearchCacheKey, SearchResponse>> =
+        OnceLock::new();
+    CACHE.get_or_init(|| crate::cache::TtlCache::new(SEARCH_CACHE_TTL, 128))
+}
+
+/// Cached Modrinth project details.
+fn project_cache() -> &'static crate::cache::TtlCache<String, Project> {
+    static CACHE: OnceLock<crate::cache::TtlCache<String, Project>> = OnceLock::new();
+    CACHE.get_or_init(|| crate::cache::TtlCache::new(METADATA_CACHE_TTL, 256))
+}
+
+/// Cached Modrinth project-version lists.
+fn project_versions_cache()
+-> &'static crate::cache::TtlCache<ProjectVersionsCacheKey, Vec<ModVersion>> {
+    static CACHE: OnceLock<crate::cache::TtlCache<ProjectVersionsCacheKey, Vec<ModVersion>>> =
+        OnceLock::new();
+    CACHE.get_or_init(|| crate::cache::TtlCache::new(METADATA_CACHE_TTL, 256))
+}
+
+/// Cached immutable Modrinth versions.
+fn version_cache() -> &'static crate::cache::TtlCache<String, ModVersion> {
+    static CACHE: OnceLock<crate::cache::TtlCache<String, ModVersion>> = OnceLock::new();
+    CACHE.get_or_init(|| crate::cache::TtlCache::new(VERSION_CACHE_TTL, 512))
+}
+
+/// Cached Modrinth versions looked up by one file hash.
+fn version_file_cache() -> &'static crate::cache::TtlCache<String, Option<ModVersion>> {
+    static CACHE: OnceLock<crate::cache::TtlCache<String, Option<ModVersion>>> = OnceLock::new();
+    CACHE.get_or_init(|| crate::cache::TtlCache::new(VERSION_CACHE_TTL, 512))
+}
+
+/// Metadata read from installed jars, keyed by the file's current state.
+fn jar_metadata_cache() -> &'static crate::cache::TtlCache<JarMetadataKey, JarMetadata> {
+    static CACHE: OnceLock<crate::cache::TtlCache<JarMetadataKey, JarMetadata>> = OnceLock::new();
+    CACHE.get_or_init(|| crate::cache::TtlCache::new(JAR_METADATA_CACHE_TTL, 2048))
 }
 
 /// A search result row: one project with the info the browse dialog shows.
@@ -266,6 +372,17 @@ pub async fn search(
     game_version: Option<&str>,
     category: Option<&str>,
 ) -> Result<SearchResponse, AppError> {
+    let cache_key = SearchCacheKey {
+        query: non_empty(query).map(str::to_string),
+        project_type: non_empty(project_type).map(str::to_string),
+        loader: non_empty(loader).map(str::to_string),
+        game_version: non_empty(game_version).map(str::to_string),
+        category: non_empty(category).map(str::to_string),
+    };
+    if let Some(cached) = search_cache().get(&cache_key) {
+        return Ok(cached);
+    }
+
     let facets = build_facets(project_type, loader, game_version, category);
     let facets = serde_json::to_string(&facets)?;
     let mut params: Vec<(&str, String)> = vec![
@@ -288,15 +405,22 @@ pub async fn search(
             response.status()
         )));
     }
-    response
-        .json()
-        .await
-        .map_err(|error| AppError::message(format!("Modrinth sent broken search results: {error}")))
+    let response: SearchResponse = response.json().await.map_err(|error| {
+        AppError::message(format!("Modrinth sent broken search results: {error}"))
+    })?;
+    search_cache().insert(cache_key, response.clone());
+    Ok(response)
 }
 
 /// Fetches one project by id or slug (used for its `project_type`).
 pub async fn get_project(client: &reqwest::Client, id: &str) -> Result<Project, AppError> {
-    api_get_json(client, &format!("/project/{}", safe_segment(id)?), &[]).await
+    let id = safe_segment(id)?.to_string();
+    if let Some(cached) = project_cache().get(&id) {
+        return Ok(cached);
+    }
+    let project: Project = api_get_json(client, &format!("/project/{id}"), &[]).await?;
+    project_cache().insert(id, project.clone());
+    Ok(project)
 }
 
 /// Lists a project's versions, newest first, filtered by loader and/or game
@@ -308,6 +432,16 @@ pub async fn get_project_versions(
     loader: Option<&str>,
     game_version: Option<&str>,
 ) -> Result<Vec<ModVersion>, AppError> {
+    let project_id = safe_segment(project_id)?.to_string();
+    let cache_key = ProjectVersionsCacheKey {
+        project_id: project_id.clone(),
+        loader: non_empty(loader).map(str::to_string),
+        game_version: non_empty(game_version).map(str::to_string),
+    };
+    if let Some(cached) = project_versions_cache().get(&cache_key) {
+        return Ok(cached);
+    }
+
     let mut params: Vec<(&str, String)> = Vec::new();
     if let Some(name) = non_empty(loader) {
         params.push(("loaders", serde_json::to_string(&[name])?));
@@ -315,12 +449,10 @@ pub async fn get_project_versions(
     if let Some(version) = non_empty(game_version) {
         params.push(("game_versions", serde_json::to_string(&[version])?));
     }
-    api_get_json(
-        client,
-        &format!("/project/{}/version", safe_segment(project_id)?),
-        &params,
-    )
-    .await
+    let versions: Vec<ModVersion> =
+        api_get_json(client, &format!("/project/{project_id}/version"), &params).await?;
+    project_versions_cache().insert(cache_key, versions.clone());
+    Ok(versions)
 }
 
 /// Fetches one version by its id (used for direct installs by id).
@@ -328,12 +460,13 @@ pub async fn get_version(
     client: &reqwest::Client,
     version_id: &str,
 ) -> Result<ModVersion, AppError> {
-    api_get_json(
-        client,
-        &format!("/version/{}", safe_segment(version_id)?),
-        &[],
-    )
-    .await
+    let version_id = safe_segment(version_id)?.to_string();
+    if let Some(cached) = version_cache().get(&version_id) {
+        return Ok(cached);
+    }
+    let version: ModVersion = api_get_json(client, &format!("/version/{version_id}"), &[]).await?;
+    version_cache().insert(version_id, version.clone());
+    Ok(version)
 }
 
 /// Looks up a Modrinth version by one of its files' hash
@@ -345,7 +478,11 @@ pub async fn get_version_file_by_hash(
     hash: &str,
     algorithm: &str,
 ) -> Result<Option<ModVersion>, AppError> {
-    let hash = safe_segment(hash)?;
+    let hash = safe_segment(hash)?.to_string();
+    let cache_key = format!("{algorithm}:{hash}");
+    if let Some(cached) = version_file_cache().get(&cache_key) {
+        return Ok(cached);
+    }
     let url = format!("{API_BASE}/version_file/{hash}");
     let response = client
         .get(&url)
@@ -363,11 +500,11 @@ pub async fn get_version_file_by_hash(
             response.status()
         )));
     }
-    response
-        .json()
-        .await
-        .map(Some)
-        .map_err(|error| AppError::message(format!("Modrinth sent broken JSON for {url}: {error}")))
+    let version: Option<ModVersion> = response.json().await.map(Some).map_err(|error| {
+        AppError::message(format!("Modrinth sent broken JSON for {url}: {error}"))
+    })?;
+    version_file_cache().insert(cache_key, version.clone());
+    Ok(version)
 }
 
 /// The file of a version to install: the one marked `primary`, or the first
@@ -589,9 +726,10 @@ async fn run_downloads(
 /// Lists every installed mod / resource pack / shader of an instance by
 /// scanning the mapped folders. Names and versions are read from the jars'
 /// own metadata when present; files we cannot open fall back to the file
-/// name. Jars are read fully into memory (a few MB each is fine).
+/// name. Zip parsing runs on the blocking thread pool and unchanged jars
+/// reuse their cached metadata.
 pub async fn list_installed(minecraft_dir: &Path) -> Result<Vec<InstalledMod>, AppError> {
-    let mut found: Vec<InstalledMod> = Vec::new();
+    let mut files: Vec<InstalledFile> = Vec::new();
     for (kind, folder) in PROJECT_FOLDERS {
         let dir = minecraft_dir.join(folder);
         let mut entries = match tokio::fs::read_dir(&dir).await {
@@ -616,63 +754,170 @@ pub async fn list_installed(minecraft_dir: &Path) -> Result<Vec<InstalledMod>, A
             if !base.ends_with(".jar") && !base.ends_with(".zip") {
                 continue;
             }
-            let (name, version) = match tokio::fs::read(entry.path()).await {
-                Ok(bytes) => jar_name_version(&bytes),
-                Err(_) => (None, None),
-            };
-            found.push(InstalledMod {
+            files.push(InstalledFile {
+                path: entry.path(),
                 filename,
-                name: name.unwrap_or(base),
-                version,
                 kind: (*kind).to_string(),
                 enabled,
                 size: metadata.len(),
+                modified: metadata.modified().ok(),
             });
         }
     }
-    found.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+
+    let found = tokio::task::spawn_blocking(move || {
+        files
+            .into_iter()
+            .map(|file| {
+                let metadata = cached_jar_metadata(&file);
+                let base = if file.enabled {
+                    file.filename.clone()
+                } else {
+                    file.filename.trim_end_matches(".disabled").to_string()
+                };
+                InstalledMod {
+                    filename: file.filename,
+                    name: metadata.name.unwrap_or(base),
+                    version: metadata.version,
+                    kind: file.kind,
+                    enabled: file.enabled,
+                    size: file.size,
+                }
+            })
+            .collect::<Vec<InstalledMod>>()
+    })
+    .await
+    .map_err(|error| AppError::message(format!("the mod list task failed: {error}")))?;
+
+    let mut found = found;
+    found.sort_by_key(|item| item.name.to_lowercase());
     Ok(found)
+}
+
+/// Reads loader metadata from a jar without loading the whole file into
+/// memory. Only the small JSON entry inside the zip is read.
+fn jar_name_version_from_path(path: &Path) -> Result<JarMetadata, JarMetadataError> {
+    let file = std::fs::File::open(path).map_err(|_| JarMetadataError::Io)?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|_| JarMetadataError::InvalidArchive)?;
+    jar_name_version_from_archive(&mut archive)
+}
+
+/// Gets metadata from the cache, or reads and caches it when possible.
+/// Read failures are deliberately not cached: a file that is temporarily
+/// locked should be retried the next time the mods list is opened.
+fn cached_jar_metadata(file: &InstalledFile) -> JarMetadata {
+    let cache_key = JarMetadataKey {
+        path: file.path.clone(),
+        size: file.size,
+        modified: file.modified,
+    };
+    if let Some(cached) = jar_metadata_cache().get(&cache_key) {
+        return cached;
+    }
+
+    match jar_name_version_from_path(&file.path) {
+        Ok(metadata) => {
+            jar_metadata_cache().insert(cache_key, metadata.clone());
+            metadata
+        }
+        Err(error) => {
+            tracing::debug!(
+                "could not read loader metadata from {}: {error:?}",
+                file.path.display()
+            );
+            JarMetadata::empty()
+        }
+    }
+}
+
+impl JarMetadata {
+    /// Metadata for a file that has no readable loader metadata.
+    fn empty() -> Self {
+        Self {
+            name: None,
+            version: None,
+        }
+    }
 }
 
 /// Reads the display name and version from a jar's loader metadata:
 /// `fabric.mod.json` (`{name, version}`) or `quilt.mod.json`
-/// (`{metadata: {name, version}}`). Anything unreadable is `(None, None)`.
+/// (`{metadata: {name, version}}`). Anything unreadable is empty.
+#[cfg(test)]
 fn jar_name_version(bytes: &[u8]) -> (Option<String>, Option<String>) {
     let mut archive = match zip::ZipArchive::new(std::io::Cursor::new(bytes)) {
         Ok(archive) => archive,
         Err(_) => return (None, None),
     };
-    let mut read_entry = |name: &str| -> Option<String> {
-        let mut file = archive.by_name(name).ok()?;
+    match jar_name_version_from_archive(&mut archive) {
+        Ok(metadata) => (metadata.name, metadata.version),
+        Err(_) => (None, None),
+    }
+}
+
+/// Reads loader metadata from an open zip archive.
+fn jar_name_version_from_archive<R>(
+    archive: &mut zip::ZipArchive<R>,
+) -> Result<JarMetadata, JarMetadataError>
+where
+    R: std::io::Read + std::io::Seek,
+{
+    let mut read_entry = |name: &str| -> Result<Option<String>, JarMetadataError> {
+        let file = match archive.by_name(name) {
+            Ok(file) => file,
+            Err(zip::result::ZipError::FileNotFound) => return Ok(None),
+            Err(_) => return Err(JarMetadataError::InvalidArchive),
+        };
+        if file.size() > MAX_JAR_METADATA_BYTES {
+            return Err(JarMetadataError::TooLarge);
+        }
+
         let mut text = String::new();
-        std::io::Read::read_to_string(&mut file, &mut text).ok()?;
-        Some(text)
+        let mut limited = file.take(MAX_JAR_METADATA_BYTES + 1);
+        limited
+            .read_to_string(&mut text)
+            .map_err(|_| JarMetadataError::Io)?;
+        if text.len() as u64 > MAX_JAR_METADATA_BYTES {
+            return Err(JarMetadataError::TooLarge);
+        }
+        Ok(Some(text))
     };
 
     // Fabric: the fields sit at the top level.
-    if let Some(text) = read_entry("fabric.mod.json") {
-        if let Some(parsed) = parse_named_json(&text, None) {
-            return parsed;
-        }
+    if let Some(text) = read_entry("fabric.mod.json")? {
+        let parsed = parse_named_json(&text, None)?;
+        return Ok(JarMetadata {
+            name: parsed.0,
+            version: parsed.1,
+        });
     }
     // Quilt: the fields sit inside a `metadata` object.
-    if let Some(text) = read_entry("quilt.mod.json") {
-        if let Some(parsed) = parse_named_json(&text, Some("metadata")) {
-            return parsed;
-        }
+    if let Some(text) = read_entry("quilt.mod.json")? {
+        let parsed = parse_named_json(&text, Some("metadata"))?;
+        return Ok(JarMetadata {
+            name: parsed.0,
+            version: parsed.1,
+        });
     }
-    (None, None)
+    Ok(JarMetadata::empty())
 }
 
 /// Pulls `name` and `version` out of loader metadata JSON, optionally nested
 /// under `parent` (Quilt nests everything below `"metadata"`).
-fn parse_named_json(text: &str, parent: Option<&str>) -> Option<(Option<String>, Option<String>)> {
-    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+fn parse_named_json(
+    text: &str,
+    parent: Option<&str>,
+) -> Result<(Option<String>, Option<String>), JarMetadataError> {
+    let value: serde_json::Value =
+        serde_json::from_str(text).map_err(|_| JarMetadataError::InvalidJson)?;
     let object = match parent {
-        Some(parent) => &value[parent],
+        Some(parent) => value.get(parent).ok_or(JarMetadataError::InvalidJson)?,
         None => &value,
     };
-    Some((
+    if !object.is_object() {
+        return Err(JarMetadataError::InvalidJson);
+    }
+    Ok((
         object["name"].as_str().map(str::to_string),
         object["version"].as_str().map(str::to_string),
     ))
@@ -845,6 +1090,43 @@ mod tests {
                 sha512: Some("b".repeat(128)),
             },
         }
+    }
+
+    #[test]
+    fn oversized_jar_metadata_is_rejected_without_being_decompressed_fully() {
+        let body = "x".repeat(MAX_JAR_METADATA_BYTES as usize + 1);
+        let bytes = fake_jar(&[("fabric.mod.json", body.as_str())]);
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))
+            .expect("test archive should be readable");
+
+        assert!(matches!(
+            jar_name_version_from_archive(&mut archive),
+            Err(JarMetadataError::TooLarge)
+        ));
+    }
+
+    #[test]
+    fn transient_jar_read_failures_are_not_cached() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let path = temp.path().join("broken.jar");
+        std::fs::write(&path, b"not a zip").expect("test file should be written");
+        let file = InstalledFile {
+            path: path.clone(),
+            filename: "broken.jar".to_string(),
+            kind: "mod".to_string(),
+            enabled: true,
+            size: 9,
+            modified: None,
+        };
+        let key = JarMetadataKey {
+            path,
+            size: file.size,
+            modified: file.modified,
+        };
+
+        let metadata = cached_jar_metadata(&file);
+        assert_eq!(metadata, JarMetadata::empty());
+        assert!(jar_metadata_cache().get(&key).is_none());
     }
 
     #[test]

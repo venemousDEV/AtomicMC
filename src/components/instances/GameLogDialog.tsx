@@ -7,6 +7,10 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
+  VirtualList,
+  type VirtualListHandle,
+} from "@/components/ui/virtual-list";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -14,27 +18,31 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { GameLogLine } from "@/lib/launch";
+import { useGameLogLines } from "@/hooks/useGameLogs";
 
 interface GameLogDialogProps {
   /** Controlled open state. */
   open: boolean;
   /** Instance name shown in the title. */
   instanceName: string;
-  /** All lines collected so far, oldest first. */
-  lines: GameLogLine[];
+  /** Instance whose log is shown; null while the dialog is closed. */
+  instanceId: string | null;
   onClose: () => void;
 }
 
 /** Shows the game output, scrolling to the newest line automatically. */
-export function GameLogDialog({ open, instanceName, lines, onClose }: GameLogDialogProps) {
-  const boxRef = useRef<HTMLDivElement>(null);
+export function GameLogDialog({ open, instanceName, instanceId, onClose }: GameLogDialogProps) {
+  const lines = useGameLogLines(open ? instanceId : null);
+  const listRef = useRef<VirtualListHandle>(null);
 
-  // Follow the output: pin the scroll position to the newest line whenever
-  // more lines arrive or the dialog opens.
+  // Follow the output: pin the virtual list to the newest line whenever more
+  // lines arrive or the dialog opens.
   useEffect(() => {
-    const box = boxRef.current;
-    if (box) box.scrollTop = box.scrollHeight;
+    if (!open || lines.length === 0) return;
+    const frame = window.requestAnimationFrame(() => {
+      listRef.current?.scrollToIndex(lines.length - 1, "end");
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [lines, open]);
 
   /** Puts the plain text of the whole log on the clipboard. */
@@ -57,25 +65,34 @@ export function GameLogDialog({ open, instanceName, lines, onClose }: GameLogDia
           </DialogDescription>
         </DialogHeader>
 
-        <div
-          ref={boxRef}
-          className="h-80 overflow-auto rounded-md border bg-black/40 p-3 font-mono text-xs leading-relaxed"
-        >
-          {lines.length === 0 ? (
+        {lines.length === 0 ? (
+          <div className="h-80 overflow-auto rounded-md border bg-black/40 p-3 font-mono text-xs leading-relaxed">
             <p className="text-muted-foreground">Waiting for output…</p>
-          ) : (
-            lines.map((entry, index) => (
+          </div>
+        ) : (
+          <VirtualList
+            ref={listRef}
+            items={lines}
+            getItemKey={(entry) => entry.id}
+            estimateSize={() => 20}
+            className="h-80 rounded-md border bg-black/40 font-mono text-xs leading-relaxed"
+            measure
+            overscan={24}
+            ariaLabel="Minecraft game log"
+          >
+            {(entry) => (
               <p
-                key={index}
                 className={
-                  entry.stream === "stderr" ? "whitespace-pre-wrap break-all text-red-400" : "whitespace-pre-wrap break-all text-muted-foreground"
+                  entry.stream === "stderr"
+                    ? "whitespace-pre-wrap break-all px-3 text-red-400"
+                    : "whitespace-pre-wrap break-all px-3 text-muted-foreground"
                 }
               >
                 {entry.line}
               </p>
-            ))
-          )}
-        </div>
+            )}
+          </VirtualList>
+        )}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => void copyLog()} disabled={lines.length === 0}>
