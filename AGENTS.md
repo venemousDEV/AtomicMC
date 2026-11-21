@@ -116,5 +116,20 @@ instances/<id>/minecraft/   # the game directory (saves, mods, config, ...)
 8. Extras (groups, worlds, screenshots, servers, themes, updater, installer)
 9. Testing and polish
 
+## UI rules (read DESIGN.md before any UI work)
+
+- DESIGN.md is the source of truth for colors, type, spacing, radius, motion and accessibility. The Stitch HTML exports in design/html/ show the target layout, spacing and copy for each screen. Use them as a reference only: translate to React and shadcn/ui with theme tokens, and never copy their markup, the Tailwind CDN script, hard-coded colors or palette classes (like emerald). If an HTML file is large, read only its main content area, not the whole file.
+- Use only theme tokens (CSS variables and Tailwind theme classes). Never hard-code hex colors, never use Tailwind palette colors (no emerald, red-500, etc.) and no inline colors.
+- Style: Apple-native, calm, spacious, soft. Text is utilitarian: short, direct, verb-first button labels (Play, Stop, Install, Browse mods, Open folder), no exclamation marks, no marketing copy. Error messages never blame the user and always offer a next action.
+- Banned: glow, neon, decorative or rainbow gradients, cartoon illustrations, emoji in the UI, heavy shadows. Blur only on the sidebar, dialogs, slide-overs and the docked progress panel.
+- Icons: Lucide only, thin outline.
+- Accessibility: WCAG AA. Visible focus ring on every interactive element, form controls use the control-border token, selection is never shown by color alone, minimum click target 32x32px.
+- Fonts: Lato Regular 400 and Bold 700, bundled locally. Never load fonts or other assets from a CDN.
+- Every screen needs loading, empty and error states: skeleton for loads over about 1 second, empty states with one clear action and no illustration.
+- Dialogs are only for quick confirmations. Multi-field tasks use a page or a slide-over. Destructive confirmations name the thing being deleted, for example: Delete instance 'My Fabric'?
+- Window: default 1100x700, minimum 900x600, no horizontal page scroll.
+- When Reduce animations is on, all transitions are 0ms and blurred surfaces become solid.
+- A UI restyle must not change backend logic or behavior.
+
 Track progress in `PROGRESS.md`: after each task, add one line describing what was
 completed.
