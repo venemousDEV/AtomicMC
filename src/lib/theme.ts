@@ -1,98 +1,102 @@
-// Appearance: light/dark theme plus an optional custom accent color. Both
-// choices are remembered in localStorage, so they survive app restarts. The
-// app starts dark with no accent (the `dark` class is on <html> in
-// index.html) until the user picks something else.
+// Theme handling is intentionally small: the user chooses System, Light or
+// Dark, and one pure function decides which theme should be visible.
 
-/** The two themes the app supports. */
-export type Theme = "dark" | "light";
+/** The theme choices shown in the UI. */
+export type Theme = "system" | "light" | "dark";
 
-/** What the user picked: a theme and optionally an accent color (#RRGGBB). */
-export interface Appearance {
-  theme: Theme;
-  /** Custom accent color as "#RRGGBB", or null for the built-in palette. */
-  accent: string | null;
-}
+/** The light or dark theme that is actually applied to the page. */
+export type ResolvedTheme = "light" | "dark";
 
-/** localStorage keys that store the two choices. */
 const THEME_KEY = "atomicmc-theme";
-const ACCENT_KEY = "atomicmc-accent";
+const LEGACY_ACCENT_KEY = "atomicmc-accent";
+const DARK_MODE_QUERY = "(prefers-color-scheme: dark)";
 
-/** The defaults: dark theme, no custom accent. */
-export const DEFAULT_APPEARANCE: Appearance = { theme: "dark", accent: null };
+let systemWatcherStarted = false;
 
-/** Checks that a value is a "#RRGGBB" color like the color picker produces. */
-export function isValidAccentColor(value: string | null | undefined): boolean {
-  return value !== null && value !== undefined && /^#[0-9a-fA-F]{6}$/.test(value);
+/** Notifies open theme controls when the selected or resolved theme changes. */
+export const THEME_CHANGED_EVENT = "atomicmc-theme-changed";
+
+/** Checks whether a stored or UI value is a supported theme choice. */
+export function isTheme(value: string): value is Theme {
+  return value === "system" || value === "light" || value === "dark";
 }
 
-/** Reads the picked accent color; null means "use the built-in palette". */
-function getStoredAccent(): string | null {
+/** Resolves the user's choice to the theme that should be shown. */
+export function resolveTheme(theme: Theme, systemPrefersDark: boolean): ResolvedTheme {
+  if (theme === "system") return systemPrefersDark ? "dark" : "light";
+  return theme;
+}
+
+/** Reads the operating system's current color preference. */
+function systemPrefersDark(): boolean {
+  return window.matchMedia(DARK_MODE_QUERY).matches;
+}
+
+/** Reads the saved theme choice; missing or invalid values use System. */
+export function getStoredTheme(): Theme {
   try {
-    const stored = localStorage.getItem(ACCENT_KEY);
-    return isValidAccentColor(stored) ? stored : null;
+    const stored = localStorage.getItem(THEME_KEY);
+    if (stored !== null && isTheme(stored)) return stored;
   } catch {
-    // Storage can be blocked; fall back to the default without crashing.
-    return null;
+    // Storage can be blocked. The app can still run with the default theme.
   }
+  return "system";
 }
 
-/** Reads both choices; invalid or missing values fall back to the defaults. */
-export function getStoredAppearance(): Appearance {
+/** Returns the light or dark theme currently visible. */
+export function getResolvedTheme(): ResolvedTheme {
+  return resolveTheme(getStoredTheme(), systemPrefersDark());
+}
+
+/** Applies the fixed palette and stores the user's theme choice. */
+export function applyTheme(theme: Theme): void {
   try {
-    const theme: Theme = localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
-    return { theme, accent: getStoredAccent() };
-  } catch {
-    return { ...DEFAULT_APPEARANCE };
-  }
-}
-
-/**
- * Returns black or white text, whichever is easier to read on the given
- * accent color (rough brightness from the RGB channels).
- */
-function readableTextColor(hex: string): string {
-  const value = Number.parseInt(hex.slice(1), 16);
-  const red = (value >> 16) & 0xff;
-  const green = (value >> 8) & 0xff;
-  const blue = value & 0xff;
-  const brightness = 0.299 * red + 0.587 * green + 0.114 * blue;
-  return brightness > 150 ? "#0f0f0f" : "#ffffff";
-}
-
-/**
- * Applies both choices to the page: the `dark` class switches the theme, and
- * a custom accent overrides the `--primary` / `--ring` CSS variables that
- * buttons, checkboxes and focus rings are built on (see index.css).
- */
-export function applyAppearance(appearance: Appearance): void {
-  document.documentElement.classList.toggle("dark", appearance.theme === "dark");
-
-  const style = document.documentElement.style;
-  const accent = isValidAccentColor(appearance.accent) ? appearance.accent : null;
-  if (accent === null) {
-    // No custom color: remove the overrides so index.css decides again.
-    style.removeProperty("--primary");
-    style.removeProperty("--primary-foreground");
-    style.removeProperty("--ring");
-  } else {
-    style.setProperty("--primary", accent);
-    style.setProperty("--primary-foreground", readableTextColor(accent));
-    style.setProperty("--ring", accent);
-  }
-
-  // Remember the choices for the next start (best effort).
-  try {
-    localStorage.setItem(THEME_KEY, appearance.theme);
-    if (accent === null) localStorage.removeItem(ACCENT_KEY);
-    else localStorage.setItem(ACCENT_KEY, accent);
+    localStorage.setItem(THEME_KEY, theme);
+    // Accent colors were removed. Clear the old value so it cannot be used.
+    localStorage.removeItem(LEGACY_ACCENT_KEY);
   } catch {
     // Not being able to remember the choice is not worth failing over.
   }
+
+  const root = document.documentElement;
+  const resolved = resolveTheme(theme, systemPrefersDark());
+  root.classList.toggle("dark", resolved === "dark");
+  root.style.colorScheme = resolved;
+
+  // Remove any inline accent overrides left by an older app version.
+  root.style.removeProperty("--primary");
+  root.style.removeProperty("--primary-foreground");
+  root.style.removeProperty("--ring");
+
+  window.dispatchEvent(new Event(THEME_CHANGED_EVENT));
 }
 
-/** Restores the stored choices; called once before the app first renders. */
-export function initAppearance(): Appearance {
-  const appearance = getStoredAppearance();
-  applyAppearance(appearance);
-  return appearance;
+/** Starts one app-wide listener for live Windows theme changes. */
+function ensureSystemWatcher(): void {
+  if (systemWatcherStarted) return;
+  systemWatcherStarted = true;
+
+  const media = window.matchMedia(DARK_MODE_QUERY);
+  media.addEventListener("change", () => {
+    if (getStoredTheme() === "system") applyTheme("system");
+  });
+}
+
+/** Restores the saved theme before React renders the first screen. */
+export function initTheme(): Theme {
+  ensureSystemWatcher();
+  const theme = getStoredTheme();
+  applyTheme(theme);
+  return theme;
+}
+
+/** Watches theme changes. The returned function removes the listener. */
+export function subscribeTheme(
+  listener: (theme: Theme, resolvedTheme: ResolvedTheme) => void,
+): () => void {
+  ensureSystemWatcher();
+  const notify = () => listener(getStoredTheme(), getResolvedTheme());
+  window.addEventListener(THEME_CHANGED_EVENT, notify);
+
+  return () => window.removeEventListener(THEME_CHANGED_EVENT, notify);
 }

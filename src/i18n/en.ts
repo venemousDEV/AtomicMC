@@ -13,12 +13,21 @@ export const en = {
   "nav.settings": "Settings",
   "nav.about": "About",
 
-  // Sidebar footer (account + theme switch).
+  // Sidebar footer (account + theme picker).
+  "sidebar.navigation": "Main navigation",
   "sidebar.noAccount": "No account",
   "sidebar.defaultAccount": "Default account",
   "sidebar.addOneInAccounts": "Add one in Accounts",
-  "sidebar.switchToLight": "Light theme",
-  "sidebar.switchToDark": "Dark theme",
+  "sidebar.theme": "Theme",
+  "sidebar.theme.system": "System",
+  "sidebar.theme.light": "Light",
+  "sidebar.theme.dark": "Dark",
+
+  // Custom window title bar buttons.
+  "titlebar.minimize": "Minimize",
+  "titlebar.maximize": "Maximize",
+  "titlebar.restore": "Restore",
+  "titlebar.close": "Close",
 
   // Small words reused on several pages.
   "common.cancel": "Cancel",
@@ -40,13 +49,11 @@ export const en = {
   "settings.title": "Settings",
   "settings.appearance.title": "Appearance",
   "settings.appearance.description":
-    "Theme and accent color are saved on this computer and applied on the next start.",
+    "Theme is saved on this computer and applied immediately.",
   "settings.appearance.theme": "Theme",
+  "settings.theme.system": "System",
   "settings.theme.dark": "Dark",
   "settings.theme.light": "Light",
-  "settings.appearance.accent": "Accent color",
-  "settings.appearance.accentCustom": "Custom…",
-  "settings.appearance.accentReset": "Reset",
   "settings.appearance.language": "Language",
   "settings.defaults.title": "Default instance settings",
   "settings.defaults.description":

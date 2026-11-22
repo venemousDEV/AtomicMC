@@ -1,5 +1,5 @@
-// Settings page: appearance (theme, accent color, language — applied and
-// remembered immediately) and the global defaults every new instance starts
+// Settings page: appearance (theme and language — applied and remembered
+// immediately) and the global defaults every new instance starts
 // with (memory, extra JVM arguments). Per-instance settings live in the
 // instance settings dialog on the Instances page.
 
@@ -11,30 +11,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
-import { cn } from "cn";
 import { LANGUAGES, useI18n, type Language } from "@/i18n";
 import { getConfig, saveConfig, type LauncherConfig } from "@/lib/config";
 import {
-  applyAppearance,
-  getStoredAppearance,
-  isValidAccentColor,
-  type Appearance,
+  applyTheme,
+  getStoredTheme,
+  subscribeTheme,
+  type Theme,
 } from "@/lib/theme";
 
 /** Slider range and step for the memory defaults, in megabytes. */
 const MEMORY_MIN_MB = 256;
 const MEMORY_MAX_MB = 16384;
 const MEMORY_STEP_MB = 256;
-
-/** Ready-made accent colors shown as swatches; the picker allows anything. */
-const ACCENT_PRESETS: ReadonlyArray<{ color: string; name: string }> = [
-  { color: "#22c55e", name: "Green" },
-  { color: "#3b82f6", name: "Blue" },
-  { color: "#8b5cf6", name: "Violet" },
-  { color: "#ec4899", name: "Pink" },
-  { color: "#f97316", name: "Orange" },
-  { color: "#06b6d4", name: "Cyan" },
-];
 
 /** Shows and edits the global settings. */
 export default function SettingsPage() {
@@ -180,20 +169,29 @@ export default function SettingsPage() {
 }
 
 /**
- * Theme (dark/light), accent color and language. Every change applies to the
+ * Theme (System, Light or Dark) and language. Every change applies to the
  * page right away and is remembered in localStorage — no Save button.
  */
 function AppearanceSection() {
-  // The stored value is the source of truth; changes apply immediately.
-  const [appearance, setAppearance] = useState<Appearance>(getStoredAppearance);
+  const [theme, setTheme] = useState<Theme>(getStoredTheme);
   const { t, language, setLanguage } = useI18n();
 
-  /** Applies and remembers a change in one step. */
-  function change(patch: Partial<Appearance>) {
-    const next = { ...appearance, ...patch };
-    setAppearance(next);
-    applyAppearance(next);
+  // Keep this control in sync when the theme changes elsewhere in the app.
+  useEffect(() => {
+    return subscribeTheme((nextTheme) => setTheme(nextTheme));
+  }, []);
+
+  /** Applies and remembers the selected theme. */
+  function changeTheme(nextTheme: Theme) {
+    setTheme(nextTheme);
+    applyTheme(nextTheme);
   }
+
+  const themeOptions: ReadonlyArray<{ value: Theme; label: string }> = [
+    { value: "system", label: t("settings.theme.system") },
+    { value: "light", label: t("settings.theme.light") },
+    { value: "dark", label: t("settings.theme.dark") },
+  ];
 
   return (
     <section className="flex max-w-xl flex-col gap-4 rounded-lg border p-4">
@@ -202,68 +200,23 @@ function AppearanceSection() {
         <p className="text-muted-foreground text-xs">{t("settings.appearance.description")}</p>
       </div>
 
-      {/* Theme: two buttons, the active one highlighted. */}
+      {/* Theme: the active choice is marked with a check as well as color. */}
       <div className="flex flex-col gap-2">
         <Label>{t("settings.appearance.theme")}</Label>
         <div className="flex w-fit gap-2">
-          {(["dark", "light"] as const).map((theme) => (
+          {themeOptions.map((option) => (
             <Button
-              key={theme}
+              key={option.value}
               type="button"
               size="sm"
-              variant={appearance.theme === theme ? "default" : "outline"}
-              onClick={() => change({ theme })}
+              variant={theme === option.value ? "default" : "outline"}
+              aria-pressed={theme === option.value}
+              onClick={() => changeTheme(option.value)}
             >
-              {theme === "dark" ? t("settings.theme.dark") : t("settings.theme.light")}
+              {theme === option.value && <Check className="size-4" aria-hidden />}
+              {option.label}
             </Button>
           ))}
-        </div>
-      </div>
-
-      {/* Accent color: preset swatches, the OS color picker, and a reset. */}
-      <div className="flex flex-col gap-2">
-        <Label>{t("settings.appearance.accent")}</Label>
-        <div className="flex flex-wrap items-center gap-2">
-          {ACCENT_PRESETS.map((preset) => (
-            <button
-              key={preset.color}
-              type="button"
-              title={preset.name}
-              aria-label={preset.name}
-              onClick={() => change({ accent: preset.color })}
-              className={cn(
-                "flex size-7 items-center justify-center rounded-full border",
-                appearance.accent === preset.color ? "border-foreground" : "border-transparent",
-              )}
-              style={{ backgroundColor: preset.color }}
-            >
-              {appearance.accent === preset.color && (
-                <Check className="size-4 text-white" aria-hidden />
-              )}
-            </button>
-          ))}
-
-          {/* Native color picker; browsers open it on click. */}
-          <label className="flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1.5 text-muted-foreground text-xs hover:bg-accent/50">
-            {t("settings.appearance.accentCustom")}
-            <input
-              type="color"
-              className="size-5 cursor-pointer border-none bg-transparent p-0"
-              value={isValidAccentColor(appearance.accent) ? appearance.accent! : "#22c55e"}
-              onChange={(event) => change({ accent: event.target.value })}
-            />
-          </label>
-
-          {appearance.accent !== null && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => change({ accent: null })}
-            >
-              {t("settings.appearance.accentReset")}
-            </Button>
-          )}
         </div>
       </div>
 

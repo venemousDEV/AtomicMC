@@ -1,0 +1,450 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AtomicMC — Instance Settings (Java)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1B365D',
+        'secondary': '#005A9C',
+        'accent': '#60C1E5',
+        'accent-muted': '#A0E0EF',
+        'destructive': '#C93C3C',
+        'dark-destructive-text': '#FF8A8A',
+        'light-destructive-text': '#B42323',
+        'light-selected': '#D7EFF8',
+        'dark-primary': '#005A9C',
+        'dark-on-primary': '#FFFFFF',
+        'dark-surface': '#0A1424',
+        'dark-surface-variant': '#102038',
+        'dark-surface-container': '#152844',
+        'dark-surface-container-high': '#1D3558',
+        'dark-on-surface': '#FFFFFF',
+        'dark-on-surface-variant': '#A0E0EF',
+        'dark-outline': '#23416B',
+        'dark-outline-variant': '#172E4E',
+        'dark-control-border': '#5B7FA8',
+        'light-surface': '#FFFFFF',
+        'light-surface-variant': '#F2FAFD',
+        'light-surface-container': '#EBF7FC',
+        'light-surface-container-high': '#DCF1F9',
+        'light-on-surface': '#1B365D',
+        'light-on-surface-variant': '#47658A',
+        'light-outline': '#C4E4F0',
+        'light-outline-variant': '#DCF0F8',
+        'light-control-border': '#6B88A6',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Lato"', 'sans-serif'],
+        'headline': ['"Lato"', 'sans-serif'],
+        'title': ['"Lato"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+        'mono': ['"Cascadia Mono"', 'Consolas', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '20px', fontWeight: '700' }],
+        'body-md': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-md': ['13px', { lineHeight: '18px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '700' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;1,400&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #1D3558; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #23416B; }
+    .font-mono { font-family: 'Cascadia Mono', Consolas, monospace; }
+    input[type=range] {
+      accent-color: #60C1E5;
+    }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased min-h-[1024px] select-none overflow-hidden flex flex-col justify-start" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Desktop App Window Frame (1100x700 viewport container) -->
+  <div class="w-full min-w-[900px] max-w-[1100px] h-[1024px] min-h-[600px] max-h-[700px] mx-auto bg-dark-surface border border-dark-outline rounded-md flex flex-col overflow-hidden shadow-2xl relative" data-stitch-vh="h-[1024px]===h-screen">
+
+    <!-- Custom Title Bar -->
+    <header class="h-10 w-full flex items-center justify-between px-3 bg-dark-surface z-30 select-none">
+      <div class="flex items-center gap-2.5 pl-1.5">
+        <div class="w-5 h-5 rounded-[4px] bg-secondary flex items-center justify-center text-accent">
+          <i data-lucide="atom" class="w-3.5 h-3.5 stroke-[1.75]"></i>
+        </div>
+        <span class="font-title text-body-md font-bold tracking-tight text-white" data-design-text-token="title-md">AtomicMC</span>
+      </div>
+
+      <div class="text-xs text-accent-muted/40 font-body pointer-events-none">
+        Vanilla Fresh — Settings (Java &amp; Memory)
+      </div>
+
+      <div class="flex items-center">
+        <button type="button" aria-label="Minimize" class="w-10 h-10 inline-flex items-center justify-center text-accent-muted hover:text-white hover:bg-dark-surface-variant transition-colors">
+          <i data-lucide="minus" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+        </button>
+        <button type="button" aria-label="Maximize" class="w-10 h-10 inline-flex items-center justify-center text-accent-muted hover:text-white hover:bg-dark-surface-variant transition-colors">
+          <i data-lucide="square" class="w-3 h-3 stroke-[1.5]"></i>
+        </button>
+        <button type="button" aria-label="Close" class="w-10 h-10 inline-flex items-center justify-center text-accent-muted hover:text-white hover:bg-destructive transition-colors">
+          <i data-lucide="x" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main App Body: Sidebar + Content -->
+    <div class="flex-1 flex overflow-hidden">
+
+      <!-- Left App Sidebar (220px wide) -->
+      <aside class="w-[220px] min-w-[220px] max-w-[220px] h-full flex flex-col justify-between bg-dark-surface-variant/70 backdrop-blur-md border-r border-dark-outline/40 p-3 z-20">
+        <div class="flex flex-col gap-6">
+          <nav class="flex flex-col gap-1" aria-label="Main Navigation">
+            <a href="#instances" class="relative flex items-center gap-3 px-3 py-2 rounded-md bg-secondary text-white font-title text-title-md transition-colors shadow-sm" aria-current="page"><span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-[2px] bg-accent" aria-hidden="true"></span>
+              <i data-lucide="layers" class="w-4 h-4 text-accent stroke-[1.75]" aria-hidden="true"></i>
+              <span data-design-text-token="title-md">Instances</span>
+            </a>
+            <a href="#accounts" class="flex items-center gap-3 px-3 py-2 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container/50 font-title text-title-md transition-colors">
+              <i data-lucide="user-check" class="w-4 h-4 stroke-[1.5]" aria-hidden="true"></i>
+              <span data-design-text-token="title-md">Accounts</span>
+            </a>
+            <a href="#settings" class="flex items-center gap-3 px-3 py-2 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container/50 font-title text-title-md transition-colors">
+              <i data-lucide="settings" class="w-4 h-4 stroke-[1.5]" aria-hidden="true"></i>
+              <span data-design-text-token="title-md">Settings</span>
+            </a>
+            <a href="#about" class="flex items-center gap-3 px-3 py-2 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container/50 font-title text-title-md transition-colors">
+              <i data-lucide="info" class="w-4 h-4 stroke-[1.5]" aria-hidden="true"></i>
+              <span data-design-text-token="title-md">About</span>
+            </a>
+          </nav>
+        </div>
+
+        <div class="pt-3 border-t border-dark-outline/40">
+          <div class="flex items-center justify-between p-2 rounded-md hover:bg-dark-surface-container/40 transition-colors cursor-pointer group">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-7 h-7 rounded-sm bg-dark-surface-container-high border border-dark-outline overflow-hidden shrink-0 flex items-center justify-center">
+                <svg viewBox="0 0 8 8" class="w-full h-full shape-rendering-crispEdges">
+                  <rect width="8" height="8" fill="#1B365D"></rect>
+                  <rect x="1" y="2" width="6" height="5" fill="#60C1E5"></rect>
+                  <rect x="2" y="3" width="1" height="1" fill="#0A1424"></rect>
+                  <rect x="5" y="3" width="1" height="1" fill="#0A1424"></rect>
+                  <rect x="3" y="5" width="2" height="1" fill="#005A9C"></rect>
+                </svg>
+              </div>
+              <div class="min-w-0">
+                <p class="font-title text-body-sm font-bold text-white truncate" data-design-text-token="body-sm">AlexVortex</p>
+                <p class="font-body text-[11px] leading-tight text-accent-muted/70 truncate" data-design-text-token="label-sm">Microsoft</p>
+              </div>
+            </div>
+            <i data-lucide="chevrons-up-down" class="w-3.5 h-3.5 text-accent-muted/60 stroke-[1.5]"></i>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Area: Instance Detail with Settings (Java active) -->
+      <main class="flex-1 flex flex-col bg-dark-surface overflow-hidden relative">
+        
+        <!-- Instance Header Banner -->
+        <header class="px-6 py-3 bg-dark-surface-variant/40 border-b border-dark-outline/50 flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-3.5 min-w-0">
+            <div class="w-11 h-11 rounded-md bg-dark-surface-container border border-dark-outline flex items-center justify-center shrink-0 text-accent shadow-sm">
+              <i data-lucide="box" class="w-6 h-6 stroke-[1.5]"></i>
+            </div>
+            <div class="min-w-0 flex flex-col">
+              <div class="flex items-center gap-2 group cursor-pointer">
+                <h1 class="font-headline text-headline-md font-bold text-white group-hover:text-accent transition-colors truncate" data-design-text-token="headline-md">
+                  Vanilla Fresh
+                </h1>
+                <i data-lucide="pencil" class="w-3.5 h-3.5 text-accent-muted/50 group-hover:text-accent transition-colors shrink-0"></i>
+              </div>
+              <div class="flex items-center gap-2 mt-0.5">
+                <span class="inline-flex items-center px-1.5 py-0.2 rounded-full bg-dark-surface-container border border-dark-outline text-white text-[11px] font-title tabular-nums">
+                  1.21.4
+                </span>
+                <span class="inline-flex items-center px-1.5 py-0.2 rounded-full bg-secondary/30 border border-accent/40 text-accent text-[11px] font-title">
+                  Fabric 0.16
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2.5 shrink-0">
+            <button type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-dark-surface-container hover:bg-dark-surface-container-high border border-dark-outline text-white font-title text-body-sm transition-colors">
+              <i data-lucide="folder-open" class="w-3.5 h-3.5 stroke-[1.5] text-accent-muted"></i>
+              <span>Open folder</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-secondary hover:bg-opacity-90 active:scale-[0.98] text-white font-title text-body-sm font-bold transition-all focus:outline-none focus:ring-2 focus:ring-accent shadow-sm">
+              <i data-lucide="play" class="w-3.5 h-3.5 fill-current stroke-none"></i>
+              <span>Play</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Instance Content: Vertical Sub-Tabs (Left) + Settings Split View -->
+        <div class="flex-1 flex overflow-hidden">
+
+          <!-- Primary Sub-Tab Navigation -->
+          <nav class="w-[180px] min-w-[180px] p-3 border-r border-dark-outline/40 flex flex-col gap-0.5 shrink-0 overflow-y-auto" aria-label="Instance Subsections">
+            <a href="#overview" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-sm">
+              <i data-lucide="layout-dashboard" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+              <span>Overview</span>
+            </a>
+            <a href="#mods" class="flex items-center justify-between px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-sm">
+              <div class="flex items-center gap-2.5">
+                <i data-lucide="puzzle" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+                <span>Mods</span>
+              </div>
+              <span class="text-[10px] text-accent-muted/60 tabular-nums">8</span>
+            </a>
+            <a href="#resource-packs" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-sm">
+              <i data-lucide="palette" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+              <span>Resource packs</span>
+            </a>
+            <a href="#shaders" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-sm">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+              <span>Shader packs</span>
+            </a>
+            <a href="#worlds" class="flex items-center justify-between px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-sm">
+              <div class="flex items-center gap-2.5">
+                <i data-lucide="globe" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+                <span>Worlds</span>
+              </div>
+              <span class="text-[10px] text-accent-muted/60 tabular-nums">3</span>
+            </a>
+            <a href="#screenshots" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-sm">
+              <i data-lucide="image" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+              <span>Screenshots</span>
+            </a>
+            <a href="#servers" class="flex items-center justify-between px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-sm">
+              <div class="flex items-center gap-2.5">
+                <i data-lucide="server" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+                <span>Servers</span>
+              </div>
+              <span class="text-[10px] text-accent-muted/60 tabular-nums">4</span>
+            </a>
+            <a href="#logs" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-sm">
+              <i data-lucide="file-text" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+              <span>Logs</span>
+            </a>
+
+            <!-- Settings (Selected) -->
+            <a href="#settings" class="relative flex items-center justify-between px-3 py-1.5 rounded-md bg-secondary text-white font-title text-body-sm font-bold transition-colors shadow-sm" aria-current="page"><span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-[2px] bg-accent" aria-hidden="true"></span>
+              <div class="flex items-center gap-2.5">
+                <i data-lucide="sliders" class="w-3.5 h-3.5 text-accent stroke-[1.75]"></i>
+                <span>Settings</span>
+              </div>
+            </a>
+          </nav>
+
+          <!-- Secondary Section List on Left (Java Selected) -->
+          <nav class="w-[160px] min-w-[160px] p-3 bg-dark-surface-variant/20 border-r border-dark-outline/40 flex flex-col gap-1 shrink-0" aria-label="Settings Categories">
+            <span class="px-3 pt-1 pb-1.5 text-[10px] font-title font-bold uppercase tracking-wider text-accent-muted/60">
+              Instance Config
+            </span>
+            <a href="#general" class="flex items-center gap-2 px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-xs">
+              <i data-lucide="settings" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+              <span>General</span>
+            </a>
+            <a href="#java" class="relative flex items-center gap-2 px-3 py-1.5 rounded-md bg-secondary/80 text-white font-title text-body-xs font-bold shadow-xs"><span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-[2px] bg-accent" aria-hidden="true"></span>
+              <i data-lucide="cpu" class="w-3.5 h-3.5 text-accent stroke-[1.75]"></i>
+              <span>Java</span>
+            </a>
+            <a href="#launch" class="flex items-center gap-2 px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-xs">
+              <i data-lucide="terminal" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+              <span>Launch</span>
+            </a>
+          </nav>
+
+          <!-- Settings Main Form Content: Java Section Active (Showing Warning & Changed Sticky Bar) -->
+          <div class="flex-1 p-6 overflow-y-auto flex flex-col gap-6 pb-20">
+
+            <div>
+              <h2 class="font-headline text-headline-sm font-bold text-white tracking-tight">Java &amp; Memory</h2>
+              <p class="font-body text-body-xs text-accent-muted mt-0.5">
+                Manage runtime discovery, JVM heap boundaries, and custom execution arguments.
+              </p>
+            </div>
+
+            <div class="flex flex-col gap-5 max-w-xl">
+
+              <!-- Runtime selection row: Segmented control (Automatic/Manual) + Detect button -->
+              <div class="flex flex-col gap-2">
+                <div class="flex items-center justify-between">
+                  <label class="font-title text-body-xs font-bold text-white">Java Runtime</label>
+                  <button type="button" class="inline-flex items-center gap-1.5 text-body-xs text-accent hover:underline">
+                    <i data-lucide="scan" class="w-3 h-3 stroke-[2]"></i>
+                    <span>Detect runtimes</span>
+                  </button>
+                </div>
+
+                <!-- Segmented Control: Automatic / Manual -->
+                <div class="flex items-center bg-dark-surface-container border border-dark-outline rounded-md p-0.5 w-fit">
+                  <button type="button" class="px-3 py-1 rounded-[4px] bg-secondary text-white font-title text-body-xs font-bold shadow-xs">
+                    Automatic
+                  </button>
+                  <button type="button" class="px-3 py-1 rounded-[4px] text-accent-muted hover:text-white font-title text-body-xs transition-colors">
+                    Manual path
+                  </button>
+                </div>
+
+                <!-- Detected runtime list radio / selector -->
+                <div class="flex flex-col gap-1.5 mt-1 bg-dark-surface-container/50 border border-dark-outline rounded-md p-2">
+                  <label class="flex items-center justify-between p-2 rounded bg-dark-surface-container border border-accent/40 cursor-pointer">
+                    <div class="flex items-center gap-2.5">
+                      <input type="radio" name="jvm" checked class="text-accent focus:ring-accent bg-dark-surface border-dark-control-border">
+                      <div>
+                        <div class="font-title text-body-xs font-bold text-white flex items-center gap-2">
+                          <span>Java 21.0.3 (Temurin OpenJDK)</span>
+                          <span class="px-1.5 py-0.2 rounded-full bg-accent/15 border border-accent/30 text-accent text-[10px]">Recommended</span>
+                        </div>
+                        <p class="font-mono text-[11px] text-accent-muted/70 truncate">C:\Program Files\Eclipse Adoptium\jdk-21.0.3.9-hotspot\bin\javaw.exe</p>
+                      </div>
+                    </div>
+                    <span class="text-[11px] text-accent-muted font-mono shrink-0 pl-2">64-Bit</span>
+                  </label>
+
+                  <label class="flex items-center justify-between p-2 rounded hover:bg-dark-surface-container/40 transition-colors cursor-pointer opacity-70">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <input type="radio" name="jvm" class="text-accent focus:ring-accent bg-dark-surface border-dark-control-border shrink-0">
+                      <div class="min-w-0">
+                        <div class="font-title text-body-xs font-bold text-white">Java 17.0.10 (Oracle Corporation)</div>
+                        <p class="font-mono text-[11px] text-accent-muted/60 truncate">C:\Program Files\Java\jdk-17\bin\javaw.exe</p>
+                      </div>
+                    </div>
+                    <span class="text-[11px] text-accent-muted/60 font-mono shrink-0 pl-2">64-Bit</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Memory Sliders Section -->
+              <div class="flex flex-col gap-4 pt-2">
+                <div class="flex items-center justify-between">
+                  <label class="font-title text-body-xs font-bold text-white">Memory Allocation</label>
+                  <span class="text-[11px] text-accent-muted">System Total: <strong class="text-white">16.0 GB RAM</strong></span>
+                </div>
+
+                <!-- Minimum Memory Slider -->
+                <div class="flex flex-col gap-1.5 bg-dark-surface-container/40 border border-dark-outline/70 rounded-md p-3">
+                  <div class="flex items-center justify-between text-body-xs">
+                    <span class="font-title text-accent-muted">Minimum Memory (<code class="text-white font-mono text-[11px]">-Xms</code>)</span>
+                    <span class="font-mono text-white font-bold tabular-nums">2,048 MB (2.0 GB)</span>
+                  </div>
+                  <input type="range" min="1024" max="8192" step="512" value="2048" class="w-full h-1.5 bg-dark-surface rounded-lg cursor-pointer">
+                  <div class="flex justify-between text-[10px] text-accent-muted/50 font-mono">
+                    <span>1 GB</span>
+                    <span>4 GB</span>
+                    <span>8 GB</span>
+                  </div>
+                </div>
+
+                <!-- Maximum Memory Slider (Set high to trigger the warning line) -->
+                <div class="flex flex-col gap-1.5 bg-dark-surface-container/40 border border-dark-outline/70 rounded-md p-3">
+                  <div class="flex items-center justify-between text-body-xs">
+                    <span class="font-title text-accent-muted">Maximum Memory (<code class="text-white font-mono text-[11px]">-Xmx</code>)</span>
+                    <span class="font-mono text-accent font-bold tabular-nums">14,336 MB (14.0 GB)</span>
+                  </div>
+                  <input type="range" min="2048" max="16384" step="512" value="14336" class="w-full h-1.5 bg-dark-surface rounded-lg cursor-pointer">
+                  <div class="flex justify-between text-[10px] text-accent-muted/50 font-mono">
+                    <span>2 GB</span>
+                    <span>8 GB</span>
+                    <span>16 GB</span>
+                  </div>
+
+                  <!-- Warning Line if max memory is too high -->
+                  <div class="mt-2.5 flex items-start gap-2 p-2.5 rounded bg-accent/10 border border-accent/30 text-accent text-body-xs">
+                    <i data-lucide="alert-triangle" class="w-4 h-4 stroke-[1.75] shrink-0 mt-0.5"></i>
+                    <span>
+                      <strong>High memory allocation warning:</strong> Allocating more than 12 GB can starve your operating system and cause Minecraft garbage collector latency spikes.
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- JVM Arguments Text Area -->
+              <div class="flex flex-col gap-1.5">
+                <label for="jvm-args" class="font-title text-body-xs font-bold text-white flex items-center justify-between">
+                  <span>JVM Arguments</span>
+                  <span class="text-[11px] text-accent-muted/60">Advanced</span>
+                </label>
+                <textarea id="jvm-args" rows="2" class="w-full p-2.5 bg-dark-surface-container border border-dark-control-border rounded-md text-white font-mono text-body-xs focus:outline-none focus:ring-1 focus:ring-accent resize-none">-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC</textarea>
+                <span class="text-[11px] text-accent-muted/70">
+                  Custom flags appended to the Java invocation command.
+                </span>
+              </div>
+
+            </div>
+
+          </div>
+
+          <!-- Sticky "Save changes" bar (appears only when something changed) -->
+          <div class="absolute bottom-0 left-[340px] right-0 h-14 bg-dark-surface-variant/95 border-t border-accent/40 backdrop-blur-md px-6 flex items-center justify-between shadow-2xl z-30">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-accent animate-pulse"></span>
+              <span class="font-body text-body-sm text-white font-bold">Unsaved changes in Java settings</span>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <button type="button" class="px-3 py-1.5 rounded-md hover:bg-dark-surface-container text-accent-muted hover:text-white font-title text-body-xs transition-colors">
+                Discard
+              </button>
+              <button type="button" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-secondary hover:bg-opacity-90 active:scale-[0.98] text-white font-title text-body-sm font-bold transition-all focus:outline-none focus:ring-2 focus:ring-accent shadow-sm">
+                <i data-lucide="check" class="w-3.5 h-3.5 stroke-[2]"></i>
+                <span>Save changes</span>
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+      </main>
+    </div>
+
+  </div>
+
+  <script>
+    lucide.createIcons();
+  </script>
+
+
+</body></html>

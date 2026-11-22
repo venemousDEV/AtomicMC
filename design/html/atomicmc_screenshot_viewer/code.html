@@ -1,0 +1,285 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AtomicMC — Screenshot Viewer</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1B365D',
+        'secondary': '#005A9C',
+        'accent': '#60C1E5',
+        'accent-muted': '#A0E0EF',
+        'destructive': '#C93C3C',
+        'dark-destructive-text': '#FF8A8A',
+        'light-destructive-text': '#B42323',
+        'light-selected': '#D7EFF8',
+        'dark-primary': '#005A9C',
+        'dark-on-primary': '#FFFFFF',
+        'dark-surface': '#0A1424',
+        'dark-surface-variant': '#102038',
+        'dark-surface-container': '#152844',
+        'dark-surface-container-high': '#1D3558',
+        'dark-on-surface': '#FFFFFF',
+        'dark-on-surface-variant': '#A0E0EF',
+        'dark-outline': '#23416B',
+        'dark-outline-variant': '#172E4E',
+        'dark-control-border': '#5B7FA8',
+        'light-surface': '#FFFFFF',
+        'light-surface-variant': '#F2FAFD',
+        'light-surface-container': '#EBF7FC',
+        'light-surface-container-high': '#DCF1F9',
+        'light-on-surface': '#1B365D',
+        'light-on-surface-variant': '#47658A',
+        'light-outline': '#C4E4F0',
+        'light-outline-variant': '#DCF0F8',
+        'light-control-border': '#6B88A6',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Lato"', 'sans-serif'],
+        'headline': ['"Lato"', 'sans-serif'],
+        'title': ['"Lato"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+        'mono': ['"Cascadia Mono"', 'Consolas', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '20px', fontWeight: '700' }],
+        'body-md': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-md': ['13px', { lineHeight: '18px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '700' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;1,400&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased min-h-[1024px] select-none overflow-hidden flex flex-col justify-start" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Desktop App Window Frame (1100x700 viewport container) -->
+  <div class="w-full min-w-[900px] max-w-[1100px] h-[1024px] min-h-[600px] max-h-[700px] mx-auto bg-dark-surface border border-dark-outline rounded-md flex flex-col overflow-hidden shadow-2xl relative" data-stitch-vh="h-[1024px]===h-screen">
+
+    <!-- Custom Title Bar -->
+    <header class="h-10 w-full flex items-center justify-between px-3 bg-dark-surface z-30 select-none">
+      <div class="flex items-center gap-2.5 pl-1.5">
+        <div class="w-5 h-5 rounded-[4px] bg-secondary flex items-center justify-center text-accent">
+          <i data-lucide="atom" class="w-3.5 h-3.5 stroke-[1.75]"></i>
+        </div>
+        <span class="font-title text-body-md font-bold tracking-tight text-white" data-design-text-token="title-md">AtomicMC</span>
+      </div>
+
+      <div class="text-xs text-accent-muted/40 font-body pointer-events-none">
+        Vanilla Fresh — Screenshot Viewer
+      </div>
+
+      <div class="flex items-center">
+        <button type="button" aria-label="Minimize" class="w-10 h-10 inline-flex items-center justify-center text-accent-muted hover:text-white hover:bg-dark-surface-variant transition-colors">
+          <i data-lucide="minus" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+        </button>
+        <button type="button" aria-label="Maximize" class="w-10 h-10 inline-flex items-center justify-center text-accent-muted hover:text-white hover:bg-dark-surface-variant transition-colors">
+          <i data-lucide="square" class="w-3 h-3 stroke-[1.5]"></i>
+        </button>
+        <button type="button" aria-label="Close" class="w-10 h-10 inline-flex items-center justify-center text-accent-muted hover:text-white hover:bg-destructive transition-colors">
+          <i data-lucide="x" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Area Behind Overlay -->
+    <div class="flex-1 flex overflow-hidden relative">
+
+      <!-- Left Sidebar (220px wide) -->
+      <aside class="w-[220px] min-w-[220px] max-w-[220px] h-full flex flex-col justify-between bg-dark-surface-variant/70 backdrop-blur-md border-r border-dark-outline/40 p-3 z-20">
+        <div class="flex flex-col gap-6">
+          <nav class="flex flex-col gap-1" aria-label="Main Navigation">
+            <a href="#instances" class="relative flex items-center gap-3 px-3 py-2 rounded-md bg-secondary text-white font-title text-title-md transition-colors shadow-sm" aria-current="page"><span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-[2px] bg-accent" aria-hidden="true"></span>
+              <i data-lucide="layers" class="w-4 h-4 text-accent stroke-[1.75]" aria-hidden="true"></i>
+              <span data-design-text-token="title-md">Instances</span>
+            </a>
+            <a href="#accounts" class="flex items-center gap-3 px-3 py-2 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container/50 font-title text-title-md transition-colors">
+              <i data-lucide="user-check" class="w-4 h-4 stroke-[1.5]"></i>
+              <span data-design-text-token="title-md">Accounts</span>
+            </a>
+            <a href="#settings" class="flex items-center gap-3 px-3 py-2 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container/50 font-title text-title-md transition-colors">
+              <i data-lucide="settings" class="w-4 h-4 stroke-[1.5]"></i>
+              <span data-design-text-token="title-md">Settings</span>
+            </a>
+            <a href="#about" class="flex items-center gap-3 px-3 py-2 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container/50 font-title text-title-md transition-colors">
+              <i data-lucide="info" class="w-4 h-4 stroke-[1.5]"></i>
+              <span data-design-text-token="title-md">About</span>
+            </a>
+          </nav>
+        </div>
+
+        <div class="pt-3 border-t border-dark-outline/40">
+          <div class="flex items-center justify-between p-2 rounded-md hover:bg-dark-surface-container/40 transition-colors cursor-pointer group">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-7 h-7 rounded-sm bg-dark-surface-container-high border border-dark-outline overflow-hidden shrink-0 flex items-center justify-center">
+                <svg viewBox="0 0 8 8" class="w-full h-full shape-rendering-crispEdges">
+                  <rect width="8" height="8" fill="#1B365D"></rect>
+                  <rect x="1" y="2" width="6" height="5" fill="#60C1E5"></rect>
+                  <rect x="2" y="3" width="1" height="1" fill="#0A1424"></rect>
+                  <rect x="5" y="3" width="1" height="1" fill="#0A1424"></rect>
+                  <rect x="3" y="5" width="2" height="1" fill="#005A9C"></rect>
+                </svg>
+              </div>
+              <div class="min-w-0">
+                <p class="font-title text-body-sm font-bold text-white truncate" data-design-text-token="body-sm">AlexVortex</p>
+                <p class="font-body text-[11px] leading-tight text-accent-muted/70 truncate" data-design-text-token="label-sm">Microsoft</p>
+              </div>
+            </div>
+            <i data-lucide="chevrons-up-down" class="w-3.5 h-3.5 text-accent-muted/60 stroke-[1.5]"></i>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Area: Grid blurred behind overlay -->
+      <main class="flex-1 flex flex-col bg-dark-surface overflow-hidden">
+        <div class="p-6 opacity-30 blur-sm pointer-events-none">
+          <div class="h-8 bg-dark-surface-container rounded mb-4"></div>
+          <div class="grid grid-cols-3 gap-3">
+            <div class="aspect-video bg-dark-surface-container rounded-md"></div>
+            <div class="aspect-video bg-dark-surface-container rounded-md"></div>
+            <div class="aspect-video bg-dark-surface-container rounded-md"></div>
+          </div>
+        </div>
+      </main>
+
+      <!-- Full-Size Viewer Overlay on Translucent Blurred Backdrop -->
+      <div class="absolute inset-0 z-50 bg-[#0A1424]/80 backdrop-blur-md flex flex-col">
+        
+        <!-- Viewer Top Bar: File Name, Navigation counter, Copy Image, Delete, Close -->
+        <header class="h-12 px-5 bg-dark-surface-variant/90 border-b border-dark-outline/60 flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-3 min-w-0">
+            <i data-lucide="image" class="w-4 h-4 text-accent stroke-[1.75] shrink-0"></i>
+            <span class="font-title text-body-sm font-bold text-white truncate" data-design-text-token="title-md">
+              2026-11-17_10.45.12.png
+            </span>
+            <span class="text-xs text-accent-muted/60 tabular-nums">
+              (1 of 5)
+            </span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <!-- Copy image button -->
+            <button type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-dark-surface-container hover:bg-dark-surface-container-high border border-dark-outline text-white font-title text-xs transition-colors">
+              <i data-lucide="copy" class="w-3.5 h-3.5 stroke-[1.5] text-accent"></i>
+              <span>Copy image</span>
+            </button>
+
+            <!-- Delete button (Muted red) -->
+            <button type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-destructive/20 hover:bg-destructive text-dark-destructive-text hover:text-white border border-dark-destructive-text/40 font-title text-xs transition-colors">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+              <span>Delete</span>
+            </button>
+
+            <div class="h-4 w-px bg-dark-outline/70 mx-1"></div>
+
+            <!-- Close overlay button -->
+            <a href="#close-viewer" aria-label="Close viewer" class="w-7 h-7 inline-flex items-center justify-center rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors">
+              <i data-lucide="x" class="w-4 h-4 stroke-[1.75]"></i>
+            </a>
+          </div>
+        </header>
+
+        <!-- Viewer Main Body: Previous Arrow + Large Image Container + Next Arrow -->
+        <div class="flex-1 flex items-center justify-between px-6 py-4 overflow-hidden relative">
+          
+          <!-- Previous Arrow Button -->
+          <button type="button" aria-label="Previous screenshot" class="w-10 h-10 rounded-full bg-dark-surface-variant/90 border border-dark-outline hover:border-accent text-accent-muted hover:text-white flex items-center justify-center transition-all shadow-lg shrink-0 z-10 focus:outline-none focus:ring-2 focus:ring-accent">
+            <i data-lucide="chevron-left" class="w-5 h-5 stroke-[2]"></i>
+          </button>
+
+          <!-- Large Centered Image Preview Frame -->
+          <div class="max-w-[760px] w-full aspect-video bg-dark-surface-container border border-dark-outline rounded-md shadow-2xl overflow-hidden relative flex items-center justify-center mx-4">
+            <svg viewBox="0 0 640 360" class="w-full h-full object-cover">
+              <!-- Minecraft-inspired serene high-detail landscape composition in strict Atomic palette -->
+              <rect width="640" height="360" fill="#0A1424"></rect>
+              
+              <!-- Stars/Particles in ice cyan -->
+              <circle cx="80" cy="40" r="1.5" fill="#60C1E5" opacity="0.6"></circle>
+              <circle cx="210" cy="70" r="1.5" fill="#60C1E5" opacity="0.5"></circle>
+              <circle cx="480" cy="50" r="2" fill="#60C1E5" opacity="0.7"></circle>
+              <circle cx="560" cy="90" r="1.5" fill="#60C1E5" opacity="0.4"></circle>
+              
+              <!-- Subtle Moon in ice cyan -->
+              <circle cx="520" cy="90" r="28" fill="#60C1E5" opacity="0.85"></circle>
+              <circle cx="530" cy="85" r="24" fill="#0A1424"></circle>
+
+              <!-- Mountain ranges in stepped navy tones -->
+              <polygon points="0,360 140,160 300,360" fill="#152844"></polygon>
+              <polygon points="180,360 360,140 520,360" fill="#1D3558"></polygon>
+              <polygon points="380,360 520,190 640,360" fill="#152844"></polygon>
+
+              <!-- Foreground stylized block pine trees -->
+              <polygon points="60,360 90,260 120,360" fill="#005A9C" opacity="0.9"></polygon>
+              <polygon points="110,360 140,280 170,360" fill="#005A9C" opacity="0.7"></polygon>
+              <polygon points="460,360 490,270 520,360" fill="#005A9C" opacity="0.8"></polygon>
+            </svg>
+
+            <!-- Bottom Pill Info Bar -->
+            <div class="absolute bottom-3 left-3 px-2.5 py-1 rounded bg-dark-surface/85 backdrop-blur-sm border border-dark-outline text-[11px] text-accent-muted font-body">
+              1920 × 1080 • 2.4 MB • Fabric 1.21.4 (Survival Realm S4)
+            </div>
+          </div>
+
+          <!-- Next Arrow Button -->
+          <button type="button" aria-label="Next screenshot" class="w-10 h-10 rounded-full bg-dark-surface-variant/90 border border-dark-outline hover:border-accent text-accent-muted hover:text-white flex items-center justify-center transition-all shadow-lg shrink-0 z-10 focus:outline-none focus:ring-2 focus:ring-accent">
+            <i data-lucide="chevron-right" class="w-5 h-5 stroke-[2]"></i>
+          </button>
+
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) window.lucide.createIcons();
+    });
+  </script>
+
+
+</body></html>

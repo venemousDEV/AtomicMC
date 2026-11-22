@@ -6,58 +6,86 @@
 /* The `dark:` variant is driven by a `dark` class on <html>. */
 @custom-variant dark (&:is(.dark *));
 
-/* Shadcn/ui reads its colors from CSS variables. The values come from the
-   default shadcn "neutral" palette. This app ships with the `dark` class on
-   <html>, so the `.dark` block below is what you see by default. */
+/* Light theme. Dark theme overrides these values in the `.dark` block. */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --radius: 0.75rem;
+  --glass-opacity: 85%;
+
+  --background: #FFFFFF;
+  --foreground: #1B365D;
+  --card: #F2FAFD;
+  --card-foreground: #1B365D;
+  --popover: #FFFFFF;
+  --popover-foreground: #1B365D;
+  --primary: #1B365D;
+  --primary-foreground: #FFFFFF;
+  --secondary: #EBF7FC;
+  --secondary-foreground: #1B365D;
+  --muted: #EBF7FC;
+  --muted-foreground: #47658A;
+  --accent: #D7EFF8;
+  --accent-foreground: #005A9C;
+  --destructive: #C93C3C;
+  --destructive-foreground: #FFFFFF;
+  --border: #C4E4F0;
+  --input: #6B88A6;
+  --ring: #005A9C;
+
+  --surface-variant: #F2FAFD;
+  --surface-container: #EBF7FC;
+  --surface-container-high: #DCF1F9;
+  --outline-variant: #DCF0F8;
+  --control-border: #6B88A6;
+  --destructive-text: #B42323;
+  --selected: #D7EFF8;
+  --indicator: #005A9C;
+  --link: #005A9C;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --glass-opacity: 70%;
+
+  --background: #0A1424;
+  --foreground: #FFFFFF;
+  --card: #152844;
+  --card-foreground: #FFFFFF;
+  --popover: #102038;
+  --popover-foreground: #FFFFFF;
+  --primary: #005A9C;
+  --primary-foreground: #FFFFFF;
+  --secondary: #152844;
+  --secondary-foreground: #FFFFFF;
+  --muted: #102038;
+  --muted-foreground: #A0E0EF;
+  --accent: #1D3558;
+  --accent-foreground: #60C1E5;
+  --destructive: #C93C3C;
+  --destructive-foreground: #FFFFFF;
+  --border: #23416B;
+  --input: #5B7FA8;
+  --ring: #60C1E5;
+
+  --surface-variant: #102038;
+  --surface-container: #152844;
+  --surface-container-high: #1D3558;
+  --outline-variant: #172E4E;
+  --control-border: #5B7FA8;
+  --destructive-text: #FF8A8A;
+  --selected: #005A9C;
+  --indicator: #60C1E5;
+  --link: #60C1E5;
 }
 
-/* Expose the variables to Tailwind as utility colors, e.g. `bg-background` */
+/* Expose the variables to Tailwind as utility colors and fonts. */
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --font-sans: "Lato", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+
+  --radius-sm: 0.375rem;
+  --radius-md: var(--radius);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: 1rem;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -73,16 +101,79 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+
+  --color-surface-variant: var(--surface-variant);
+  --color-surface-container: var(--surface-container);
+  --color-surface-container-high: var(--surface-container-high);
+  --color-outline-variant: var(--outline-variant);
+  --color-control-border: var(--control-border);
+  --color-destructive-text: var(--destructive-text);
+  --color-selected: var(--selected);
+  --color-indicator: var(--indicator);
+  --color-link: var(--link);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
   }
+
+  html {
+    @apply font-sans;
+  }
+
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground;
+  }
+}
+
+/* Every keyboard-focused control gets the same visible focus ring. */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Ready for the sidebar, dialogs and docked panels in later UI tasks. */
+.glass {
+  background-color: color-mix(in srgb, var(--surface-variant) var(--glass-opacity), transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* Hook for the future Reduce animations setting. */
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  transition-duration: 0ms !important;
+  transition-delay: 0ms !important;
+  animation-duration: 0ms !important;
+  animation-delay: 0ms !important;
+}
+
+html[data-reduce-motion="true"] .glass {
+  background-color: var(--surface-variant);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Also respect the operating system's reduced-motion preference. */
+@media (prefers-reduced-motion: reduce) {
+  html *,
+  html *::before,
+  html *::after {
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+    animation-duration: 0ms !important;
+    animation-delay: 0ms !important;
+  }
+
+  .glass {
+    background-color: var(--surface-variant);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 }

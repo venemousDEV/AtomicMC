@@ -1,0 +1,212 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AtomicMC — First Run (Welcome)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1B365D',
+        'secondary': '#005A9C',
+        'accent': '#60C1E5',
+        'accent-muted': '#A0E0EF',
+        'destructive': '#C93C3C',
+        'dark-destructive-text': '#FF8A8A',
+        'light-destructive-text': '#B42323',
+        'light-selected': '#D7EFF8',
+        'dark-primary': '#005A9C',
+        'dark-on-primary': '#FFFFFF',
+        'dark-surface': '#0A1424',
+        'dark-surface-variant': '#102038',
+        'dark-surface-container': '#152844',
+        'dark-surface-container-high': '#1D3558',
+        'dark-on-surface': '#FFFFFF',
+        'dark-on-surface-variant': '#A0E0EF',
+        'dark-outline': '#23416B',
+        'dark-outline-variant': '#172E4E',
+        'dark-control-border': '#5B7FA8',
+        'light-surface': '#FFFFFF',
+        'light-surface-variant': '#F2FAFD',
+        'light-surface-container': '#EBF7FC',
+        'light-surface-container-high': '#DCF1F9',
+        'light-on-surface': '#1B365D',
+        'light-on-surface-variant': '#47658A',
+        'light-outline': '#C4E4F0',
+        'light-outline-variant': '#DCF0F8',
+        'light-control-border': '#6B88A6',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Lato"', 'sans-serif'],
+        'headline': ['"Lato"', 'sans-serif'],
+        'title': ['"Lato"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+        'mono': ['"Cascadia Mono"', 'Consolas', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '20px', fontWeight: '700' }],
+        'body-md': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-md': ['13px', { lineHeight: '18px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '700' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;1,400&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #1D3558; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #23416B; }
+    .font-mono { font-family: 'Cascadia Mono', Consolas, monospace; }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased min-h-[1024px] select-none overflow-hidden flex flex-col justify-start" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Desktop App Window Frame (1100x700 viewport container, no sidebar) -->
+  <div class="w-full min-w-[900px] max-w-[1100px] h-[1024px] min-h-[600px] max-h-[700px] mx-auto bg-dark-surface border border-dark-outline rounded-md flex flex-col overflow-hidden shadow-2xl relative" data-stitch-vh="h-[1024px]===h-screen">
+
+    <!-- Custom Title Bar -->
+    <header class="h-10 w-full flex items-center justify-between px-3 bg-dark-surface z-30 select-none border-b border-dark-outline/30">
+      <div class="flex items-center gap-2.5 pl-1.5">
+        <div class="w-5 h-5 rounded-[4px] bg-secondary flex items-center justify-center text-accent">
+          <i data-lucide="atom" class="w-3.5 h-3.5 stroke-[1.75]"></i>
+        </div>
+        <span class="font-title text-body-md font-bold tracking-tight text-white" data-design-text-token="title-md">AtomicMC</span>
+      </div>
+
+      <div class="text-xs text-accent-muted/40 font-body pointer-events-none">
+        Setup Wizard
+      </div>
+
+      <div class="flex items-center">
+        <button type="button" aria-label="Minimize" class="w-10 h-10 inline-flex items-center justify-center text-accent-muted hover:text-white hover:bg-dark-surface-variant transition-colors">
+          <i data-lucide="minus" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+        </button>
+        <button type="button" aria-label="Maximize" class="w-10 h-10 inline-flex items-center justify-center text-accent-muted hover:text-white hover:bg-dark-surface-variant transition-colors">
+          <i data-lucide="square" class="w-3 h-3 stroke-[1.5]"></i>
+        </button>
+        <button type="button" aria-label="Close" class="w-10 h-10 inline-flex items-center justify-center text-accent-muted hover:text-white hover:bg-destructive transition-colors">
+          <i data-lucide="x" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Viewport: Centered Onboarding Stage -->
+    <main class="flex-1 flex flex-col items-center justify-center bg-dark-surface-container p-6 relative overflow-hidden">
+      <!-- Background subtle atmospheric gradients -->
+      <div class="absolute w-[500px] h-[350px] bg-secondary/10 rounded-full blur-3xl pointer-events-none -top-24"></div>
+      <div class="absolute w-[400px] h-[300px] bg-accent/5 rounded-full blur-3xl pointer-events-none -bottom-20"></div>
+
+      <!-- Single Centered Wizard Card -->
+      <div class="w-full max-w-lg bg-dark-surface/90 border border-dark-outline rounded-md p-8 shadow-2xl relative flex flex-col z-10 backdrop-blur-md">
+
+        <!-- Top Step Indicator Row -->
+        <div class="flex items-center justify-between pb-6 mb-2 border-b border-dark-outline/40">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-accent-muted">Getting started</span>
+          </div>
+
+          <!-- Step Badge "1 of 4" and progress pills -->
+          <div class="flex items-center gap-3">
+            <div class="flex items-center gap-1.5">
+              <span class="w-6 h-1.5 rounded-full bg-accent"></span>
+              <span class="w-2.5 h-1.5 rounded-full bg-dark-outline"></span>
+              <span class="w-2.5 h-1.5 rounded-full bg-dark-outline"></span>
+              <span class="w-2.5 h-1.5 rounded-full bg-dark-outline"></span>
+            </div>
+            <span class="text-caption font-mono text-accent font-bold px-2 py-0.5 rounded bg-dark-surface-container border border-dark-outline/60">1 of 4</span>
+          </div>
+        </div>
+
+        <!-- Center Content: Logo, Title, Subtitle -->
+        <div class="flex flex-col items-center text-center py-6 space-y-4">
+          <!-- Logo with soft accent ring -->
+          <div class="w-20 h-20 rounded-3xl bg-secondary/80 border border-accent/40 flex items-center justify-center text-accent shadow-xl relative group">
+            <div class="absolute inset-0 rounded-3xl bg-accent/10 blur-md group-hover:blur-lg transition-all"></div>
+            <i data-lucide="atom" class="w-11 h-11 stroke-[1.75] relative z-10"></i>
+          </div>
+
+          <div class="space-y-1.5 max-w-md">
+            <h1 class="text-title-lg font-bold text-white tracking-tight">Welcome to AtomicMC</h1>
+            <p class="text-body-sm text-accent-muted font-bold">a free and advanced Minecraft Client</p>
+          </div>
+
+          <!-- Value highlights pills -->
+          <div class="flex items-center justify-center gap-2 pt-2 text-[11px] text-accent-muted/80">
+            <span class="flex items-center gap-1 px-2.5 py-1 rounded-full bg-dark-surface-container border border-dark-outline/60">
+              <i data-lucide="shield-check" class="w-3 h-3 text-accent stroke-[2]"></i>
+              <span>Isolated Instances</span>
+            </span>
+            <span class="flex items-center gap-1 px-2.5 py-1 rounded-full bg-dark-surface-container border border-dark-outline/60">
+              <i data-lucide="zap" class="w-3 h-3 text-accent stroke-[2]"></i>
+              <span>Instant Launch</span>
+            </span>
+            <span class="flex items-center gap-1 px-2.5 py-1 rounded-full bg-dark-surface-container border border-dark-outline/60">
+              <i data-lucide="hard-drive" class="w-3 h-3 text-accent stroke-[2]"></i>
+              <span>Offline Ready</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Bottom Action Row -->
+        <div class="pt-6 border-t border-dark-outline/40 flex items-center justify-between">
+          <span class="text-caption text-accent-muted/60">Takes less than 1 minute</span>
+          <button type="button" class="px-5 py-2.5 rounded-md bg-secondary text-white text-caption font-bold hover:bg-secondary/90 transition-colors shadow-sm flex items-center gap-2">
+            <span>Get started</span>
+            <i data-lucide="arrow-right" class="w-4 h-4 text-accent stroke-[2]"></i>
+          </button>
+        </div>
+
+      </div>
+
+    </main>
+
+  </div>
+
+  <script>
+    lucide.createIcons();
+  </script>
+
+
+</body></html>

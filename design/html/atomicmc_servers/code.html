@@ -1,0 +1,535 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AtomicMC — Servers</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1B365D',
+        'secondary': '#005A9C',
+        'accent': '#60C1E5',
+        'accent-muted': '#A0E0EF',
+        'destructive': '#C93C3C',
+        'dark-destructive-text': '#FF8A8A',
+        'light-destructive-text': '#B42323',
+        'light-selected': '#D7EFF8',
+        'dark-primary': '#005A9C',
+        'dark-on-primary': '#FFFFFF',
+        'dark-surface': '#0A1424',
+        'dark-surface-variant': '#102038',
+        'dark-surface-container': '#152844',
+        'dark-surface-container-high': '#1D3558',
+        'dark-on-surface': '#FFFFFF',
+        'dark-on-surface-variant': '#A0E0EF',
+        'dark-outline': '#23416B',
+        'dark-outline-variant': '#172E4E',
+        'dark-control-border': '#5B7FA8',
+        'light-surface': '#FFFFFF',
+        'light-surface-variant': '#F2FAFD',
+        'light-surface-container': '#EBF7FC',
+        'light-surface-container-high': '#DCF1F9',
+        'light-on-surface': '#1B365D',
+        'light-on-surface-variant': '#47658A',
+        'light-outline': '#C4E4F0',
+        'light-outline-variant': '#DCF0F8',
+        'light-control-border': '#6B88A6',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Lato"', 'sans-serif'],
+        'headline': ['"Lato"', 'sans-serif'],
+        'title': ['"Lato"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+        'mono': ['"Cascadia Mono"', 'Consolas', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '20px', fontWeight: '700' }],
+        'body-md': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-md': ['13px', { lineHeight: '18px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '700' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;1,400&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #1D3558; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #23416B; }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased min-h-[1024px] select-none overflow-hidden flex flex-col justify-start" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Desktop App Window Frame (1100x700 viewport container) -->
+  <div class="w-full min-w-[900px] max-w-[1100px] h-[1024px] min-h-[600px] max-h-[700px] mx-auto bg-dark-surface border border-dark-outline rounded-md flex flex-col overflow-hidden shadow-2xl relative" data-stitch-vh="h-[1024px]===h-screen">
+
+    <!-- Custom Title Bar -->
+    <header class="h-10 w-full flex items-center justify-between px-3 bg-dark-surface z-30 select-none">
+      <div class="flex items-center gap-2.5 pl-1.5">
+        <div class="w-5 h-5 rounded-[4px] bg-secondary flex items-center justify-center text-accent">
+          <i data-lucide="atom" class="w-3.5 h-3.5 stroke-[1.75]"></i>
+        </div>
+        <span class="font-title text-body-md font-bold tracking-tight text-white" data-design-text-token="title-md">AtomicMC</span>
+      </div>
+
+      <div class="text-xs text-accent-muted/40 font-body pointer-events-none">
+        Vanilla Fresh — Servers
+      </div>
+
+      <div class="flex items-center">
+        <button type="button" aria-label="Minimize" class="w-10 h-10 inline-flex items-center justify-center text-accent-muted hover:text-white hover:bg-dark-surface-variant transition-colors">
+          <i data-lucide="minus" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+        </button>
+        <button type="button" aria-label="Maximize" class="w-10 h-10 inline-flex items-center justify-center text-accent-muted hover:text-white hover:bg-dark-surface-variant transition-colors">
+          <i data-lucide="square" class="w-3 h-3 stroke-[1.5]"></i>
+        </button>
+        <button type="button" aria-label="Close" class="w-10 h-10 inline-flex items-center justify-center text-accent-muted hover:text-white hover:bg-destructive transition-colors">
+          <i data-lucide="x" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main App Body: Sidebar + Content -->
+    <div class="flex-1 flex overflow-hidden">
+
+      <!-- Left App Sidebar (220px wide) -->
+      <aside class="w-[220px] min-w-[220px] max-w-[220px] h-full flex flex-col justify-between bg-dark-surface-variant/70 backdrop-blur-md border-r border-dark-outline/40 p-3 z-20">
+        <div class="flex flex-col gap-6">
+          <nav class="flex flex-col gap-1" aria-label="Main Navigation">
+            <a href="#instances" class="relative flex items-center gap-3 px-3 py-2 rounded-md bg-secondary text-white font-title text-title-md transition-colors shadow-sm" aria-current="page"><span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-[2px] bg-accent" aria-hidden="true"></span>
+              <i data-lucide="layers" class="w-4 h-4 text-accent stroke-[1.75]" aria-hidden="true"></i>
+              <span data-design-text-token="title-md">Instances</span>
+            </a>
+            <a href="#accounts" class="flex items-center gap-3 px-3 py-2 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container/50 font-title text-title-md transition-colors">
+              <i data-lucide="user-check" class="w-4 h-4 stroke-[1.5]" aria-hidden="true"></i>
+              <span data-design-text-token="title-md">Accounts</span>
+            </a>
+            <a href="#settings" class="flex items-center gap-3 px-3 py-2 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container/50 font-title text-title-md transition-colors">
+              <i data-lucide="settings" class="w-4 h-4 stroke-[1.5]" aria-hidden="true"></i>
+              <span data-design-text-token="title-md">Settings</span>
+            </a>
+            <a href="#about" class="flex items-center gap-3 px-3 py-2 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container/50 font-title text-title-md transition-colors">
+              <i data-lucide="info" class="w-4 h-4 stroke-[1.5]" aria-hidden="true"></i>
+              <span data-design-text-token="title-md">About</span>
+            </a>
+          </nav>
+        </div>
+
+        <div class="pt-3 border-t border-dark-outline/40">
+          <div class="flex items-center justify-between p-2 rounded-md hover:bg-dark-surface-container/40 transition-colors cursor-pointer group">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-7 h-7 rounded-sm bg-dark-surface-container-high border border-dark-outline overflow-hidden shrink-0 flex items-center justify-center">
+                <svg viewBox="0 0 8 8" class="w-full h-full shape-rendering-crispEdges">
+                  <rect width="8" height="8" fill="#1B365D"></rect>
+                  <rect x="1" y="2" width="6" height="5" fill="#60C1E5"></rect>
+                  <rect x="2" y="3" width="1" height="1" fill="#0A1424"></rect>
+                  <rect x="5" y="3" width="1" height="1" fill="#0A1424"></rect>
+                  <rect x="3" y="5" width="2" height="1" fill="#005A9C"></rect>
+                </svg>
+              </div>
+              <div class="min-w-0">
+                <p class="font-title text-body-sm font-bold text-white truncate" data-design-text-token="body-sm">AlexVortex</p>
+                <p class="font-body text-[11px] leading-tight text-accent-muted/70 truncate" data-design-text-token="label-sm">Microsoft</p>
+              </div>
+            </div>
+            <i data-lucide="chevrons-up-down" class="w-3.5 h-3.5 text-accent-muted/60 stroke-[1.5]"></i>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Area: Instance Detail with Servers Tab Selected -->
+      <main class="flex-1 flex flex-col bg-dark-surface overflow-hidden">
+        
+        <!-- Instance Header Banner -->
+        <header class="px-6 py-3 bg-dark-surface-variant/40 border-b border-dark-outline/50 flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-3.5 min-w-0">
+            <div class="w-11 h-11 rounded-md bg-dark-surface-container border border-dark-outline flex items-center justify-center shrink-0 text-accent shadow-sm">
+              <i data-lucide="box" class="w-6 h-6 stroke-[1.5]"></i>
+            </div>
+            <div class="min-w-0 flex flex-col">
+              <div class="flex items-center gap-2 group cursor-pointer">
+                <h1 class="font-headline text-headline-md font-bold text-white group-hover:text-accent transition-colors truncate" data-design-text-token="headline-md">
+                  Vanilla Fresh
+                </h1>
+                <i data-lucide="pencil" class="w-3.5 h-3.5 text-accent-muted/50 group-hover:text-accent transition-colors shrink-0"></i>
+              </div>
+              <div class="flex items-center gap-2 mt-0.5">
+                <span class="inline-flex items-center px-1.5 py-0.2 rounded-full bg-dark-surface-container border border-dark-outline text-white text-[11px] font-title tabular-nums">
+                  1.21.4
+                </span>
+                <span class="inline-flex items-center px-1.5 py-0.2 rounded-full bg-secondary/30 border border-accent/40 text-accent text-[11px] font-title">
+                  Fabric 0.16
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2.5 shrink-0">
+            <button type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-dark-surface-container hover:bg-dark-surface-container-high border border-dark-outline text-white font-title text-body-sm transition-colors">
+              <i data-lucide="folder-open" class="w-3.5 h-3.5 stroke-[1.5] text-accent-muted"></i>
+              <span>Open folder</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-secondary hover:bg-opacity-90 active:scale-[0.98] text-white font-title text-body-sm font-bold transition-all focus:outline-none focus:ring-2 focus:ring-accent shadow-sm">
+              <i data-lucide="play" class="w-3.5 h-3.5 fill-current stroke-none"></i>
+              <span>Play</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Instance Content: Vertical Sub-Tabs (Left) + Servers Content (Right) -->
+        <div class="flex-1 flex overflow-hidden">
+
+          <!-- Sub-Tab Navigation -->
+          <nav class="w-[180px] min-w-[180px] p-3 border-r border-dark-outline/40 flex flex-col gap-0.5 shrink-0 overflow-y-auto" aria-label="Instance Subsections">
+            <a href="#overview" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-sm">
+              <i data-lucide="layout-dashboard" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+              <span>Overview</span>
+            </a>
+            <a href="#mods" class="flex items-center justify-between px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-sm">
+              <div class="flex items-center gap-2.5">
+                <i data-lucide="puzzle" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+                <span>Mods</span>
+              </div>
+              <span class="text-[10px] text-accent-muted/60 tabular-nums">8</span>
+            </a>
+            <a href="#resource-packs" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-sm">
+              <i data-lucide="palette" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+              <span>Resource packs</span>
+            </a>
+            <a href="#shaders" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-sm">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+              <span>Shader packs</span>
+            </a>
+            <a href="#worlds" class="flex items-center justify-between px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-sm">
+              <div class="flex items-center gap-2.5">
+                <i data-lucide="globe" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+                <span>Worlds</span>
+              </div>
+              <span class="text-[10px] text-accent-muted/60 tabular-nums">3</span>
+            </a>
+            <a href="#screenshots" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-sm">
+              <i data-lucide="image" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+              <span>Screenshots</span>
+            </a>
+
+            <!-- Servers (Selected) -->
+            <a href="#servers" class="relative flex items-center justify-between px-3 py-1.5 rounded-md bg-secondary text-white font-title text-body-sm font-bold transition-colors shadow-sm" aria-current="page"><span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-[2px] bg-accent" aria-hidden="true"></span>
+              <div class="flex items-center gap-2.5">
+                <i data-lucide="server" class="w-3.5 h-3.5 text-accent stroke-[1.75]"></i>
+                <span>Servers</span>
+              </div>
+              <span class="text-[10px] text-accent font-bold tabular-nums">4</span>
+            </a>
+
+            <a href="#logs" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-sm">
+              <i data-lucide="file-text" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+              <span>Logs</span>
+            </a>
+            <a href="#settings" class="flex items-center gap-2.5 px-3 py-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors font-title text-body-sm">
+              <i data-lucide="sliders" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+              <span>Settings</span>
+            </a>
+          </nav>
+
+          <!-- Right: Servers View Content -->
+          <div class="flex-1 p-5 overflow-hidden flex flex-col gap-4">
+
+            <!-- Top Header Row: Title/Count + Add Server Primary Button -->
+            <div class="flex items-center justify-between shrink-0">
+              <div class="flex items-center gap-2.5">
+                <h2 class="font-title text-body-lg font-bold text-white">Multiplayer Servers</h2>
+                <span class="text-xs text-accent-muted/70 tabular-nums">4 configured</span>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button type="button" class="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-secondary hover:bg-opacity-90 active:scale-[0.98] text-white font-title text-body-sm font-bold transition-all focus:outline-none focus:ring-2 focus:ring-accent shadow-sm"><span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-[2px] bg-accent" aria-hidden="true"></span>
+                  <i data-lucide="plus" class="w-3.5 h-3.5 stroke-[2]"></i>
+                  <span>Add server</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Framed Table Container for Servers List -->
+            <div class="flex-1 bg-dark-surface-container/60 border border-dark-outline rounded-md overflow-hidden flex flex-col">
+              
+              <!-- Table Header -->
+              <div class="h-9 px-4 bg-dark-surface-variant/70 border-b border-dark-outline flex items-center justify-between text-[11px] font-title font-bold uppercase tracking-wider text-accent-muted/70 shrink-0">
+                <div class="w-80">Server &amp; Description</div>
+                <div class="w-36 text-center">Status / Latency</div>
+                <div class="w-28 text-right pr-2">Players</div>
+                <div class="w-28 text-right">Action</div>
+              </div>
+
+              <!-- Servers Rows Container -->
+              <div class="flex-1 overflow-y-auto divide-y divide-dark-outline/40">
+
+                <!-- Row 1: Hypixel (Online, 28ms, fast) -->
+                <div class="px-4 py-3 flex items-center justify-between hover:bg-dark-surface-variant/40 transition-colors group">
+                  <div class="flex items-center gap-3.5 min-w-0 w-80">
+                    <!-- Server Icon -->
+                    <div class="w-10 h-10 rounded-md bg-dark-surface-container-high border border-dark-outline overflow-hidden shrink-0 flex items-center justify-center p-1.5 shadow-sm">
+                      <svg viewBox="0 0 24 24" class="w-full h-full text-accent-muted fill-current">
+                        <polygon points="12 2 15 8 22 9 17 14 18 21 12 17 6 21 7 14 2 9 9 8 12 2"></polygon>
+                      </svg>
+                    </div>
+                    <!-- Details -->
+                    <div class="min-w-0 flex flex-col">
+                      <div class="flex items-center gap-2">
+                        <span class="font-title text-body-md font-bold text-white group-hover:text-accent transition-colors truncate">Hypixel Network</span>
+                        <span class="text-[11px] text-accent-muted/60 font-mono truncate">mc.hypixel.net</span>
+                      </div>
+                      <p class="font-body text-body-xs text-accent-muted truncate mt-0.5">
+                        <span class="text-accent-muted font-bold">HYPIXEL [1.21.4]</span> • 80+ Minigames • SkyBlock &amp; Bed Wars
+                      </p>
+                    </div>
+                  </div>
+
+                  <!-- Status / Ping Latency -->
+                  <div class="w-36 flex items-center justify-center gap-2">
+                    <div class="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-accent/15 border border-accent/30">
+                      <!-- Signal bars icon (online) -->
+                      <div class="flex items-end gap-0.5 h-3">
+                        <div class="w-0.5 h-1.5 rounded-full bg-accent"></div>
+                        <div class="w-0.5 h-2 rounded-full bg-accent"></div>
+                        <div class="w-0.5 h-2.5 rounded-full bg-accent"></div>
+                        <div class="w-0.5 h-3 rounded-full bg-accent"></div>
+                      </div>
+                      <span class="text-[11px] font-title font-bold text-accent tabular-nums">28 ms</span>
+                    </div>
+                  </div>
+
+                  <!-- Player Count -->
+                  <div class="w-28 text-right pr-2">
+                    <span class="font-body text-body-xs text-white tabular-nums font-bold">41,208</span>
+                    <span class="text-[11px] text-accent-muted/60">/ 100,000</span>
+                  </div>
+
+                  <!-- Action -->
+                  <div class="w-28 flex items-center justify-end gap-1.5">
+                    <button type="button" class="relative inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-md bg-secondary hover:bg-opacity-90 active:scale-[0.98] text-white font-title text-body-xs font-bold transition-all shadow-sm"><span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-[2px] bg-accent" aria-hidden="true"></span>
+                      <i data-lucide="log-in" class="w-3 h-3 stroke-[2]"></i>
+                      <span>Join</span>
+                    </button>
+                    <button type="button" aria-label="Server options" class="p-1.5 rounded-md text-accent-muted/60 hover:text-white hover:bg-dark-surface-container transition-colors">
+                      <i data-lucide="more-vertical" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Row 2: OriginSMP (Online, 54ms) -->
+                <div class="px-4 py-3 flex items-center justify-between hover:bg-dark-surface-variant/40 transition-colors group">
+                  <div class="flex items-center gap-3.5 min-w-0 w-80">
+                    <!-- Server Icon -->
+                    <div class="w-10 h-10 rounded-md bg-dark-surface-container-high border border-dark-outline overflow-hidden shrink-0 flex items-center justify-center p-1.5 shadow-sm">
+                      <svg viewBox="0 0 24 24" class="w-full h-full text-accent stroke-current fill-none stroke-[1.75]">
+                        <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path>
+                      </svg>
+                    </div>
+                    <!-- Details -->
+                    <div class="min-w-0 flex flex-col">
+                      <div class="flex items-center gap-2">
+                        <span class="font-title text-body-md font-bold text-white group-hover:text-accent transition-colors truncate">Origin SMP Private</span>
+                        <span class="text-[11px] text-accent-muted/60 font-mono truncate">smp.atomicmc.io</span>
+                      </div>
+                      <p class="font-body text-body-xs text-accent-muted truncate mt-0.5">
+                        Season 4: Vanilla+ Fabric 1.21.4 with Voice Chat
+                      </p>
+                    </div>
+                  </div>
+
+                  <!-- Status / Ping Latency -->
+                  <div class="w-36 flex items-center justify-center gap-2">
+                    <div class="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-accent/15 border border-accent/30">
+                      <!-- Signal bars icon (online - 3 bars) -->
+                      <div class="flex items-end gap-0.5 h-3">
+                        <div class="w-0.5 h-1.5 rounded-full bg-accent"></div>
+                        <div class="w-0.5 h-2 rounded-full bg-accent"></div>
+                        <div class="w-0.5 h-2.5 rounded-full bg-accent"></div>
+                        <div class="w-0.5 h-3 rounded-full bg-dark-outline"></div>
+                      </div>
+                      <span class="text-[11px] font-title font-bold text-accent tabular-nums">54 ms</span>
+                    </div>
+                  </div>
+
+                  <!-- Player Count -->
+                  <div class="w-28 text-right pr-2">
+                    <span class="font-body text-body-xs text-white tabular-nums font-bold">12</span>
+                    <span class="text-[11px] text-accent-muted/60">/ 30</span>
+                  </div>
+
+                  <!-- Action -->
+                  <div class="w-28 flex items-center justify-end gap-1.5">
+                    <button type="button" class="relative inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-md bg-secondary hover:bg-opacity-90 active:scale-[0.98] text-white font-title text-body-xs font-bold transition-all shadow-sm"><span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-[2px] bg-accent" aria-hidden="true"></span>
+                      <i data-lucide="log-in" class="w-3 h-3 stroke-[2]"></i>
+                      <span>Join</span>
+                    </button>
+                    <button type="button" aria-label="Server options" class="p-1.5 rounded-md text-accent-muted/60 hover:text-white hover:bg-dark-surface-container transition-colors">
+                      <i data-lucide="more-vertical" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Row 3: 2b2t (Online, 118ms, yellow latency) -->
+                <div class="px-4 py-3 flex items-center justify-between hover:bg-dark-surface-variant/40 transition-colors group">
+                  <div class="flex items-center gap-3.5 min-w-0 w-80">
+                    <!-- Server Icon -->
+                    <div class="w-10 h-10 rounded-md bg-dark-surface-container-high border border-dark-outline overflow-hidden shrink-0 flex items-center justify-center p-1.5 shadow-sm text-accent-muted">
+                      <i data-lucide="skull" class="w-5 h-5 stroke-[1.5]"></i>
+                    </div>
+                    <!-- Details -->
+                    <div class="min-w-0 flex flex-col">
+                      <div class="flex items-center gap-2">
+                        <span class="font-title text-body-md font-bold text-white group-hover:text-accent transition-colors truncate">2b2t Anarchy</span>
+                        <span class="text-[11px] text-accent-muted/60 font-mono truncate">2b2t.org</span>
+                      </div>
+                      <p class="font-body text-body-xs text-accent-muted truncate mt-0.5">
+                        The oldest anarchy server in Minecraft. Queue: 342
+                      </p>
+                    </div>
+                  </div>
+
+                  <!-- Status / Ping Latency -->
+                  <div class="w-36 flex items-center justify-center gap-2">
+                    <div class="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-secondary/20 border border-accent-muted/30">
+                      <!-- Signal bars icon (2 bars) -->
+                      <div class="flex items-end gap-0.5 h-3">
+                        <div class="w-0.5 h-1.5 rounded-full bg-accent-muted"></div>
+                        <div class="w-0.5 h-2 rounded-full bg-accent-muted"></div>
+                        <div class="w-0.5 h-2.5 rounded-full bg-dark-outline"></div>
+                        <div class="w-0.5 h-3 rounded-full bg-dark-outline"></div>
+                      </div>
+                      <span class="text-[11px] font-title font-bold text-accent-muted tabular-nums">118 ms</span>
+                    </div>
+                  </div>
+
+                  <!-- Player Count -->
+                  <div class="w-28 text-right pr-2">
+                    <span class="font-body text-body-xs text-white tabular-nums font-bold">250</span>
+                    <span class="text-[11px] text-accent-muted/60">/ 250</span>
+                  </div>
+
+                  <!-- Action -->
+                  <div class="w-28 flex items-center justify-end gap-1.5">
+                    <button type="button" class="relative inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-md bg-secondary hover:bg-opacity-90 active:scale-[0.98] text-white font-title text-body-xs font-bold transition-all shadow-sm"><span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-[2px] bg-accent" aria-hidden="true"></span>
+                      <i data-lucide="log-in" class="w-3 h-3 stroke-[2]"></i>
+                      <span>Join</span>
+                    </button>
+                    <button type="button" aria-label="Server options" class="p-1.5 rounded-md text-accent-muted/60 hover:text-white hover:bg-dark-surface-container transition-colors">
+                      <i data-lucide="more-vertical" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Row 4: Build Server (Offline / Unreachable) -->
+                <div class="px-4 py-3 flex items-center justify-between hover:bg-dark-surface-variant/40 transition-colors group opacity-75">
+                  <div class="flex items-center gap-3.5 min-w-0 w-80">
+                    <!-- Server Icon -->
+                    <div class="w-10 h-10 rounded-md bg-dark-surface-container border border-dark-outline overflow-hidden shrink-0 flex items-center justify-center p-1.5 text-accent-muted/40">
+                      <i data-lucide="hard-hat" class="w-5 h-5 stroke-[1.5]"></i>
+                    </div>
+                    <!-- Details -->
+                    <div class="min-w-0 flex flex-col">
+                      <div class="flex items-center gap-2">
+                        <span class="font-title text-body-md font-bold text-accent-muted group-hover:text-white transition-colors truncate">Creative Build World</span>
+                        <span class="text-[11px] text-accent-muted/40 font-mono truncate">192.168.1.150:25565</span>
+                      </div>
+                      <p class="font-body text-body-xs text-dark-destructive-text/80 truncate mt-0.5">
+                        Can&#39;t connect to server (Connection refused)
+                      </p>
+                    </div>
+                  </div>
+
+                  <!-- Status / Ping Latency -->
+                  <div class="w-36 flex items-center justify-center gap-2">
+                    <div class="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-destructive/10 border border-dark-destructive-text/30">
+                      <div class="w-2 h-2 rounded-full bg-destructive"></div>
+                      <span class="text-[11px] font-title font-bold text-dark-destructive-text">Offline</span>
+                    </div>
+                  </div>
+
+                  <!-- Player Count -->
+                  <div class="w-28 text-right pr-2">
+                    <span class="font-body text-body-xs text-accent-muted/40 tabular-nums">— / —</span>
+                  </div>
+
+                  <!-- Action -->
+                  <div class="w-28 flex items-center justify-end gap-1.5">
+                    <button type="button" disabled class="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-md bg-dark-surface-container border border-dark-outline text-accent-muted/40 font-title text-body-xs font-bold cursor-not-allowed">
+                      <i data-lucide="log-in" class="w-3 h-3 stroke-[2]"></i>
+                      <span>Join</span>
+                    </button>
+                    <button type="button" aria-label="Server options" class="p-1.5 rounded-md text-accent-muted/60 hover:text-white hover:bg-dark-surface-container transition-colors">
+                      <i data-lucide="more-vertical" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+                    </button>
+                  </div>
+                </div>
+
+              </div>
+
+              <!-- Table Footer Status / Hint -->
+              <div class="px-4 py-2 bg-dark-surface-variant/30 border-t border-dark-outline/40 flex items-center justify-between text-body-xs text-accent-muted/70 shrink-0">
+                <div class="flex items-center gap-1.5">
+                  <i data-lucide="refresh-cw" class="w-3 h-3 stroke-[1.5]"></i>
+                  <span>Refreshes automatically every 30 seconds</span>
+                </div>
+                <span>Server list synchronized with <code class="text-[11px] text-accent font-mono">servers.dat</code></span>
+              </div>
+
+            </div>
+
+          </div>
+        </div>
+
+      </main>
+    </div>
+
+  </div>
+
+  <script>
+    lucide.createIcons();
+  </script>
+
+
+</body></html>

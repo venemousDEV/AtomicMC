@@ -1,9 +1,9 @@
 "use client"
 
-// Sonner toaster, tuned to the app's look. The app always ships dark (see
-// index.css), so the theme is hardcoded instead of reading it from a theme
-// provider — that avoids the extra `next-themes` dependency.
+// Sonner toaster, tuned to the app's colors. It follows the same resolved
+// light or dark theme as the rest of the app.
 
+import { useEffect, useState } from "react";
 import {
   CircleCheckIcon,
   InfoIcon,
@@ -13,10 +13,18 @@ import {
 } from "lucide-react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 
+import { getResolvedTheme, subscribeTheme, type ResolvedTheme } from "@/lib/theme"
+
 const Toaster = ({ ...props }: ToasterProps) => {
+  const [theme, setTheme] = useState<ResolvedTheme>(() => getResolvedTheme())
+
+  useEffect(() => {
+    return subscribeTheme((_mode, resolvedTheme) => setTheme(resolvedTheme))
+  }, [])
+
   return (
     <Sonner
-      theme="dark"
+      theme={theme}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,

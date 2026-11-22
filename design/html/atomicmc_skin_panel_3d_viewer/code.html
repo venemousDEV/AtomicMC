@@ -1,0 +1,393 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AtomicMC — Account Skin Panel (3D Viewer)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1B365D',
+        'secondary': '#005A9C',
+        'accent': '#60C1E5',
+        'accent-muted': '#A0E0EF',
+        'destructive': '#C93C3C',
+        'dark-destructive-text': '#FF8A8A',
+        'light-destructive-text': '#B42323',
+        'light-selected': '#D7EFF8',
+        'dark-primary': '#005A9C',
+        'dark-on-primary': '#FFFFFF',
+        'dark-surface': '#0A1424',
+        'dark-surface-variant': '#102038',
+        'dark-surface-container': '#152844',
+        'dark-surface-container-high': '#1D3558',
+        'dark-on-surface': '#FFFFFF',
+        'dark-on-surface-variant': '#A0E0EF',
+        'dark-outline': '#23416B',
+        'dark-outline-variant': '#172E4E',
+        'dark-control-border': '#5B7FA8',
+        'light-surface': '#FFFFFF',
+        'light-surface-variant': '#F2FAFD',
+        'light-surface-container': '#EBF7FC',
+        'light-surface-container-high': '#DCF1F9',
+        'light-on-surface': '#1B365D',
+        'light-on-surface-variant': '#47658A',
+        'light-outline': '#C4E4F0',
+        'light-outline-variant': '#DCF0F8',
+        'light-control-border': '#6B88A6',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Lato"', 'sans-serif'],
+        'headline': ['"Lato"', 'sans-serif'],
+        'title': ['"Lato"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+        'mono': ['"Cascadia Mono"', 'Consolas', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '20px', fontWeight: '700' }],
+        'body-md': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-md': ['13px', { lineHeight: '18px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '700' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;1,400&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #1D3558; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #23416B; }
+    .font-mono { font-family: 'Cascadia Mono', Consolas, monospace; }
+
+    /* Isometric 3D Minecraft Character Simulation */
+    .character-stage {
+      perspective: 900px;
+      perspective-origin: 50% 45%;
+    }
+    .steve-model {
+      transform-style: preserve-3d;
+      transform: rotateY(-22deg) rotateX(8deg);
+      transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .steve-model.rotate-view {
+      transform: rotateY(158deg) rotateX(8deg);
+    }
+    
+    /* 3D Box Construction */
+    .cube {
+      position: absolute;
+      transform-style: preserve-3d;
+    }
+    .cube-face {
+      position: absolute;
+      box-sizing: border-box;
+      backface-visibility: visible;
+    }
+
+    /* Subtle Idle & Walk Keyframes */
+    @keyframes walking-arm-left {
+      0%, 100% { transform: rotateX(-24deg); }
+      50% { transform: rotateX(24deg); }
+    }
+    @keyframes walking-arm-right {
+      0%, 100% { transform: rotateX(24deg); }
+      50% { transform: rotateX(-24deg); }
+    }
+    @keyframes walking-leg-left {
+      0%, 100% { transform: rotateX(26deg); }
+      50% { transform: rotateX(-26deg); }
+    }
+    @keyframes walking-leg-right {
+      0%, 100% { transform: rotateX(-26deg); }
+      50% { transform: rotateX(26deg); }
+    }
+    .walk-anim .arm-l { animation: walking-arm-left 1.2s infinite ease-in-out; }
+    .walk-anim .arm-r { animation: walking-arm-right 1.2s infinite ease-in-out; }
+    .walk-anim .leg-l { animation: walking-leg-left 1.2s infinite ease-in-out; }
+    .walk-anim .leg-r { animation: walking-leg-right 1.2s infinite ease-in-out; }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased min-h-[1024px] select-none overflow-hidden flex flex-col justify-start" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Desktop App Window Frame (1100x700 viewport container) -->
+  <div class="w-full min-w-[900px] max-w-[1100px] h-[1024px] min-h-[600px] max-h-[700px] mx-auto bg-dark-surface border border-dark-outline rounded-md flex flex-col overflow-hidden shadow-2xl relative" data-stitch-vh="h-[1024px]===h-screen">
+
+    <!-- Custom Title Bar -->
+    <header class="h-10 w-full flex items-center justify-between px-3 bg-dark-surface z-30 select-none">
+      <div class="flex items-center gap-2.5 pl-1.5">
+        <div class="w-5 h-5 rounded-[4px] bg-secondary flex items-center justify-center text-accent">
+          <i data-lucide="atom" class="w-3.5 h-3.5 stroke-[1.75]"></i>
+        </div>
+        <span class="font-title text-body-md font-bold tracking-tight text-white" data-design-text-token="title-md">AtomicMC</span>
+      </div>
+
+      <div class="text-xs text-accent-muted/40 font-body pointer-events-none">
+        Accounts — Skin Customizer (Steve)
+      </div>
+
+      <div class="flex items-center">
+        <button type="button" aria-label="Minimize" class="w-10 h-10 inline-flex items-center justify-center text-accent-muted hover:text-white hover:bg-dark-surface-variant transition-colors">
+          <i data-lucide="minus" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+        </button>
+        <button type="button" aria-label="Maximize" class="w-10 h-10 inline-flex items-center justify-center text-accent-muted hover:text-white hover:bg-dark-surface-variant transition-colors">
+          <i data-lucide="square" class="w-3 h-3 stroke-[1.5]"></i>
+        </button>
+        <button type="button" aria-label="Close" class="w-10 h-10 inline-flex items-center justify-center text-accent-muted hover:text-white hover:bg-destructive transition-colors">
+          <i data-lucide="x" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main App Body: Sidebar + Accounts in background -->
+    <div class="flex-1 flex overflow-hidden relative">
+
+      <!-- Left App Sidebar -->
+      <aside class="w-[220px] min-w-[220px] max-w-[220px] h-full flex flex-col justify-between bg-dark-surface-variant/70 backdrop-blur-md border-r border-dark-outline/40 p-3 z-20">
+        <nav class="flex flex-col gap-1">
+          <a href="#instances" class="flex items-center gap-3 px-3 py-2 rounded-md text-accent-muted font-title text-title-md">
+            <i data-lucide="layers" class="w-4 h-4 stroke-[1.5]"></i>
+            <span>Instances</span>
+          </a>
+          <a href="#accounts" class="relative flex items-center gap-3 px-3 py-2 rounded-md bg-secondary text-white font-title text-title-md shadow-sm"><span class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-[2px] bg-accent" aria-hidden="true"></span>
+            <i data-lucide="user-check" class="w-4 h-4 text-accent stroke-[1.75]"></i>
+            <span>Accounts</span>
+          </a>
+          <a href="#settings" class="flex items-center gap-3 px-3 py-2 rounded-md text-accent-muted font-title text-title-md">
+            <i data-lucide="settings" class="w-4 h-4 stroke-[1.5]"></i>
+            <span>Settings</span>
+          </a>
+          <a href="#about" class="flex items-center gap-3 px-3 py-2 rounded-md text-accent-muted font-title text-title-md">
+            <i data-lucide="info" class="w-4 h-4 stroke-[1.5]"></i>
+            <span>About</span>
+          </a>
+        </nav>
+        <div class="pt-3 border-t border-dark-outline/40">
+          <div class="flex items-center gap-2.5 p-2 rounded-md bg-dark-surface-container/30 border border-dark-outline/40">
+            <div class="w-7 h-7 rounded-sm bg-dark-surface-container-high border border-dark-outline overflow-hidden flex items-center justify-center">
+              <span class="text-xs text-accent font-bold">AV</span>
+            </div>
+            <div class="min-w-0">
+              <p class="font-title text-body-sm font-bold text-white truncate">AlexVortex</p>
+              <p class="font-body text-[11px] text-accent-muted/70 truncate">Microsoft</p>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Accounts Page (Dimmed under slide-over) -->
+      <main class="flex-1 flex flex-col bg-dark-surface overflow-hidden p-6 gap-5 pointer-events-none opacity-30">
+        <header class="flex items-center justify-between shrink-0">
+          <h1 class="font-headline text-headline-sm font-bold text-white">Accounts</h1>
+          <button type="button" class="px-4 py-2 bg-secondary text-white rounded font-title text-body-sm">Add offline account</button>
+        </header>
+        <div class="flex-1 bg-dark-surface-container/60 border border-dark-outline rounded-md"></div>
+      </main>
+
+      <!-- Dimmed Scrim Backdrop -->
+      <div class="absolute inset-0 bg-dark-surface/65 backdrop-blur-[2px] z-30 transition-opacity"></div>
+
+      <!-- Right Side Slide-Over Panel: "Skin" Panel for Offline Account -->
+      <aside class="absolute top-0 right-0 bottom-0 w-[440px] bg-dark-surface-variant/95 border-l border-dark-outline shadow-2xl z-40 flex flex-col justify-between backdrop-blur-md">
+        
+        <!-- Panel Header -->
+        <div class="px-6 py-4 border-b border-dark-outline/50 flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-md bg-secondary/30 border border-accent/40 flex items-center justify-center text-accent">
+              <i data-lucide="shirt" class="w-4 h-4 stroke-[1.75]"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="font-headline text-headline-sm font-bold text-white tracking-tight" data-design-text-token="headline-sm">
+                  Player Skin
+                </h2>
+                <!-- Offline only badge -->
+                <span class="inline-flex items-center px-1.5 py-0.2 rounded-full bg-dark-surface-container border border-dark-outline text-accent-muted text-[10px] font-title">
+                  Offline only
+                </span>
+              </div>
+              <p class="font-body text-[11px] text-accent-muted">
+                Account: <strong class="text-white font-normal">Steve</strong>
+              </p>
+            </div>
+          </div>
+
+          <button type="button" aria-label="Close panel" class="p-1.5 rounded-md text-accent-muted hover:text-white hover:bg-dark-surface-container transition-colors">
+            <i data-lucide="x" class="w-4 h-4 stroke-[1.5]"></i>
+          </button>
+        </div>
+
+        <!-- Panel Body: 3D Character Preview + Small Controls + Skin Actions -->
+        <div class="flex-1 p-6 overflow-y-auto flex flex-col gap-5">
+          
+          <!-- 3D Character Viewport Box with Perspective -->
+          <div class="relative w-full h-[280px] bg-dark-surface-container-lowest/80 border border-dark-outline rounded-lg flex flex-col items-center justify-center overflow-hidden shadow-inner character-stage">
+            
+            <!-- Floor grid / pedestal shadow -->
+            <div class="absolute bottom-6 w-32 h-10 rounded-full bg-dark-surface/90 border border-dark-outline/40 blur-[2px]"></div>
+
+            <!-- Stylized 3D Minecraft Block Character (Steve in AtomicMC Palette Accents) -->
+            <div class="steve-model walk-anim relative w-20 h-44 flex flex-col items-center select-none pointer-events-none">
+              
+              <!-- HEAD (36x36px block) -->
+              <div class="relative w-12 h-12 bg-[#B88258] border border-[#5A3D28] rounded-[2px] shadow-sm flex flex-col justify-between overflow-hidden">
+                <!-- Hair fringe -->
+                <div class="w-full h-3.5 bg-[#4B3322]"></div>
+                <!-- Eyes & Face -->
+                <div class="px-1.5 flex items-center justify-between pb-2">
+                  <div class="w-2.5 h-2 bg-white flex items-center"><div class="w-1.5 h-2 bg-[#3C44AA]"></div></div>
+                  <div class="w-2.5 h-2 bg-white flex items-center"><div class="w-1.5 h-2 bg-[#3C44AA] ml-auto"></div></div>
+                </div>
+                <!-- Nose/Mouth -->
+                <div class="w-3 h-1 bg-[#80493A] mx-auto mb-1"></div>
+              </div>
+
+              <!-- TORSO & ARMS ROW -->
+              <div class="relative w-20 h-16 flex items-start justify-center mt-0.5">
+                <!-- Left Arm -->
+                <div class="arm-l w-4 h-16 bg-[#005A9C] border-l border-b border-[#0A1424] rounded-t-sm origin-top">
+                  <div class="w-full h-5 mt-auto bg-[#B88258]"></div>
+                </div>
+                <!-- Main Torso (Cyan/Blue Steve Shirt) -->
+                <div class="w-12 h-16 bg-[#005A9C] border-x border-[#1B365D] flex flex-col justify-between">
+                  <!-- Neck notch -->
+                  <div class="w-4 h-2 bg-[#B88258] mx-auto"></div>
+                  <!-- Belt line -->
+                  <div class="w-full h-2 bg-[#1B365D]"></div>
+                </div>
+                <!-- Right Arm -->
+                <div class="arm-r w-4 h-16 bg-[#005A9C] border-r border-b border-[#0A1424] rounded-t-sm origin-top">
+                  <div class="w-full h-5 mt-auto bg-[#B88258]"></div>
+                </div>
+              </div>
+
+              <!-- LEGS (Dark Indigo Blue Trousers & Gray Shoes) -->
+              <div class="relative w-12 h-16 flex items-start justify-between">
+                <!-- Left Leg -->
+                <div class="leg-l w-6 h-16 bg-[#1D3558] border-r border-[#0A1424] origin-top flex flex-col justify-end">
+                  <div class="w-full h-3 bg-[#383838]"></div>
+                </div>
+                <!-- Right Leg -->
+                <div class="leg-r w-6 h-16 bg-[#1D3558] border-l border-[#0A1424] origin-top flex flex-col justify-end">
+                  <div class="w-full h-3 bg-[#383838]"></div>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Floating Top Right Controls: Rotate & Walk animation toggles -->
+            <div class="absolute top-3 right-3 flex items-center gap-1.5 bg-dark-surface-container/90 border border-dark-outline rounded-md p-1 shadow-md">
+              
+              <!-- Rotate Angle Button -->
+              <button type="button" title="Rotate character 180°" class="p-1.5 rounded hover:bg-dark-surface-variant text-accent-muted hover:text-white transition-colors">
+                <i data-lucide="rotate-cw" class="w-4 h-4 stroke-[1.5]"></i>
+              </button>
+
+              <div class="h-3.5 w-px bg-dark-outline/60"></div>
+
+              <!-- Walk Animation Active Toggle -->
+              <button type="button" title="Toggle walk animation" class="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-secondary text-white font-title text-[11px] font-bold transition-colors shadow-xs">
+                <i data-lucide="activity" class="w-3.5 h-3.5 stroke-[2] text-accent"></i>
+                <span>Walk</span>
+              </button>
+            </div>
+
+            <!-- Bottom Left Texture Format Badge -->
+            <div class="absolute bottom-3 left-3 px-2 py-0.5 rounded bg-dark-surface-container/80 border border-dark-outline/70 text-[10.5px] font-mono text-accent-muted flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-accent"></span>
+              <span>Classic Steve 64x64</span>
+            </div>
+
+          </div>
+
+          <!-- Account & Skin File Details -->
+          <div class="p-3.5 rounded-md bg-dark-surface-container/50 border border-dark-outline flex flex-col gap-2">
+            <div class="flex items-center justify-between text-body-xs font-title">
+              <span class="text-accent-muted">Active profile:</span>
+              <strong class="text-white font-bold">Steve (Offline)</strong>
+            </div>
+            <div class="flex items-center justify-between text-[11px] font-mono text-accent-muted/70 pt-1 border-t border-dark-outline/40">
+              <span>Texture: <code class="text-accent">default_steve.png</code></span>
+              <span>Geometry: 4px Arm (Classic)</span>
+            </div>
+          </div>
+
+          <!-- Buttons: Choose skin file (primary) & Reset skin (secondary) -->
+          <div class="flex flex-col gap-2.5 pt-1">
+            <button type="button" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-secondary hover:bg-opacity-90 active:scale-[0.98] text-white font-title text-body-sm font-bold transition-all focus:outline-none focus:ring-2 focus:ring-accent shadow-sm">
+              <i data-lucide="upload" class="w-4 h-4 stroke-[2]"></i>
+              <span>Choose skin file (.png)</span>
+            </button>
+
+            <button type="button" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-dark-surface-container hover:bg-dark-surface-container-high border border-dark-outline text-accent-muted hover:text-white font-title text-body-sm font-bold transition-colors">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 stroke-[1.5]"></i>
+              <span>Reset to default skin</span>
+            </button>
+          </div>
+
+          <!-- Clarification notice -->
+          <p class="font-body text-[11px] text-accent-muted/60 leading-relaxed text-center mt-auto">
+            Custom skin files for offline profiles are saved in your local <code class="text-accent-muted font-mono">.minecraft/skins/</code> directory and render in singleplayer and LAN games.
+          </p>
+
+        </div>
+
+        <!-- Footer -->
+        <div class="px-6 py-4 bg-dark-surface-variant border-t border-dark-outline/50 flex items-center justify-end shrink-0">
+          <button type="button" class="px-4 py-1.5 rounded-md hover:bg-dark-surface-container text-white font-title text-body-sm transition-colors">
+            Done
+          </button>
+        </div>
+
+      </aside>
+
+    </div>
+
+  </div>
+
+  <script>
+    lucide.createIcons();
+  </script>
+
+
+</body></html>
