@@ -3,6 +3,7 @@
 
 use serde::Serialize;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use crate::{
     auth, config,
@@ -718,19 +719,56 @@ pub async fn download_and_install_update(app: tauri::AppHandle) -> Result<(), Ap
     };
 
     let progress_app = app.clone();
+    let final_progress_app = app.clone();
+    let progress_state = Arc::new(Mutex::new(crate::progress::ThrottledBytes::new(
+        std::time::Duration::from_millis(100),
+    )));
+    let callback_state = progress_state.clone();
+    let finished_state = progress_state.clone();
     let result = update
         .download_and_install(
             move |chunk, total| {
-                // A closed window only makes `emit` fail; the download itself
-                // must continue, but the reason goes into the log file.
-                if let Err(error) =
-                    progress_app.emit("update-progress", UpdateProgress { chunk, total })
-                {
-                    tracing::warn!("could not send the update progress to the frontend: {error}");
+                let batch = {
+                    let mut state = callback_state
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    state.add(chunk, total, std::time::Instant::now())
+                };
+                if let Some(batch) = batch {
+                    // A closed window only makes `emit` fail; the download
+                    // itself must continue, but the reason goes into the log.
+                    if let Err(error) = progress_app.emit(
+                        "update-progress",
+                        UpdateProgress {
+                            chunk: batch.chunk,
+                            total: batch.total,
+                        },
+                    ) {
+                        tracing::warn!(
+                            "could not send the update progress to the frontend: {error}"
+                        );
+                    }
                 }
             },
-            || {
-                // Download finished; the installer runs next.
+            move || {
+                // Send the last bytes before the installer takes over.
+                let batch = {
+                    let mut state = finished_state
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    state.flush(std::time::Instant::now())
+                };
+                if let Some(batch) = batch
+                    && let Err(error) = final_progress_app.emit(
+                        "update-progress",
+                        UpdateProgress {
+                            chunk: batch.chunk,
+                            total: batch.total,
+                        },
+                    )
+                {
+                    tracing::warn!("could not send the final update progress: {error}");
+                }
             },
         )
         .await;

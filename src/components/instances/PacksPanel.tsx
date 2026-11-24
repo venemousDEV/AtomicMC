@@ -8,6 +8,7 @@ import { FolderOpen, LoaderCircle, Power, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { VirtualList } from "@/components/ui/virtual-list";
 import { openInstancePath, type Instance } from "@/lib/instances";
 import {
   listResourcePacks,
@@ -120,9 +121,17 @@ export function PacksPanel({ instance, kind }: PacksPanelProps) {
       )}
 
       {packs !== null && packs.length > 0 && (
-        <ul className="flex max-h-72 flex-col divide-y overflow-y-auto rounded-md border">
-          {packs.map((pack) => (
-            <li key={pack.filename} className="flex items-center gap-3 p-2.5">
+        <VirtualList
+          items={packs}
+          getItemKey={(pack) => pack.filename}
+          estimateSize={() => 60}
+          className="max-h-72 rounded-md border"
+          rowClassName="border-b border-border/50"
+          measure
+          ariaLabel={`${kind === "resource" ? "Resource" : "Shader"} packs`}
+        >
+          {(pack) => (
+            <div className="flex items-center gap-3 p-2.5">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium" title={pack.filename}>
                   {pack.filename}
@@ -143,9 +152,9 @@ export function PacksPanel({ instance, kind }: PacksPanelProps) {
                 )}
                 {pack.enabled ? "Disable" : "Enable"}
               </Button>
-            </li>
-          ))}
-        </ul>
+            </div>
+          )}
+        </VirtualList>
       )}
     </div>
   );

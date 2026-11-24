@@ -19,6 +19,9 @@
 //! `install::install_libraries`), which is the same trust level as old
 //! Mojang version metadata that shipped no hashes.
 
+use std::sync::OnceLock;
+use std::time::Duration;
+
 use serde::Deserialize;
 
 use crate::error::AppError;
@@ -29,6 +32,23 @@ use crate::meta::version::{Arguments, Library, Version};
 const FABRIC_META: &str = "https://meta.fabricmc.net/v2";
 /// Quilt's loader metadata server.
 const QUILT_META: &str = "https://meta.quiltmc.org/v3";
+
+/// How long a loader version list stays fresh.
+const LIST_CACHE_TTL: Duration = Duration::from_secs(10 * 60);
+/// Loader profiles for released versions do not change, so they stay longer.
+const PROFILE_CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Cached loader version lists.
+fn list_cache() -> &'static crate::cache::TtlCache<String, Vec<String>> {
+    static CACHE: OnceLock<crate::cache::TtlCache<String, Vec<String>>> = OnceLock::new();
+    CACHE.get_or_init(|| crate::cache::TtlCache::new(LIST_CACHE_TTL, 128))
+}
+
+/// Cached loader profiles.
+fn profile_cache() -> &'static crate::cache::TtlCache<String, LoaderProfile> {
+    static CACHE: OnceLock<crate::cache::TtlCache<String, LoaderProfile>> = OnceLock::new();
+    CACHE.get_or_init(|| crate::cache::TtlCache::new(PROFILE_CACHE_TTL, 128))
+}
 
 /// One entry of a loader version list. Fabric (v2) and Quilt (v3) both nest
 /// the version string inside a `loader` object, so one model serves both.
@@ -62,24 +82,28 @@ pub struct LoaderProfile {
 
 /// The loader versions available for `mc_version`, newest first.
 pub async fn list_versions(loader: Loader, mc_version: &str) -> Result<Vec<String>, AppError> {
+    if loader == Loader::None {
+        return Err(AppError::message("Vanilla has no loader versions"));
+    }
+    let mc_version = safe_segment(mc_version)?;
+    let cache_key = format!("{}:{mc_version}", loader.as_str());
+    if let Some(cached) = list_cache().get(&cache_key) {
+        return Ok(cached);
+    }
+
     let url = match loader {
         Loader::None => return Err(AppError::message("Vanilla has no loader versions")),
-        Loader::Fabric => {
-            format!(
-                "{FABRIC_META}/versions/loader/{}",
-                safe_segment(mc_version)?
-            )
-        }
-        Loader::Quilt => {
-            format!("{QUILT_META}/versions/loader/{}", safe_segment(mc_version)?)
-        }
+        Loader::Fabric => format!("{FABRIC_META}/versions/loader/{mc_version}"),
+        Loader::Quilt => format!("{QUILT_META}/versions/loader/{mc_version}"),
     };
     let text = http_get_text(&url).await?;
     let entries: Vec<LoaderListEntry> = serde_json::from_str(&text)?;
-    Ok(entries
+    let versions: Vec<String> = entries
         .into_iter()
         .map(|entry| entry.loader.version)
-        .collect())
+        .collect();
+    list_cache().insert(cache_key, versions.clone());
+    Ok(versions)
 }
 
 /// Fetches the profile JSON of one loader version.
@@ -88,21 +112,29 @@ pub async fn fetch_profile(
     mc_version: &str,
     loader_version: &str,
 ) -> Result<LoaderProfile, AppError> {
+    if loader == Loader::None {
+        return Err(AppError::message("Vanilla has no loader profile"));
+    }
+    let mc_version = safe_segment(mc_version)?;
+    let loader_version = safe_segment(loader_version)?;
+    let cache_key = format!("{}:{mc_version}:{loader_version}", loader.as_str());
+    if let Some(cached) = profile_cache().get(&cache_key) {
+        return Ok(cached);
+    }
+
     let url = match loader {
         Loader::None => return Err(AppError::message("Vanilla has no loader profile")),
-        Loader::Fabric => format!(
-            "{FABRIC_META}/versions/loader/{}/{}/profile/json",
-            safe_segment(mc_version)?,
-            safe_segment(loader_version)?
-        ),
-        Loader::Quilt => format!(
-            "{QUILT_META}/versions/loader/{}/{}/profile/json",
-            safe_segment(mc_version)?,
-            safe_segment(loader_version)?
-        ),
+        Loader::Fabric => {
+            format!("{FABRIC_META}/versions/loader/{mc_version}/{loader_version}/profile/json")
+        }
+        Loader::Quilt => {
+            format!("{QUILT_META}/versions/loader/{mc_version}/{loader_version}/profile/json")
+        }
     };
     let text = http_get_text(&url).await?;
-    Ok(serde_json::from_str(&text)?)
+    let profile: LoaderProfile = serde_json::from_str(&text)?;
+    profile_cache().insert(cache_key, profile.clone());
+    Ok(profile)
 }
 
 /// Merges a loader profile over the vanilla version JSON: the loader's main

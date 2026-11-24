@@ -20,7 +20,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use sha1::{Digest, Sha1};
 use sha2::Sha512;
@@ -35,6 +35,8 @@ const DEFAULT_PARALLEL: usize = 8;
 const DEFAULT_MAX_RETRIES: u32 = 3;
 /// Wait time before the first retry; doubles with every further attempt.
 const FIRST_BACKOFF_MS: u64 = 250;
+/// Minimum time between progress callbacks. The final snapshot is always sent.
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 
 /// One file to download: from `url` into `destination` (an absolute file
 /// path). `sha1` (hex, case-insensitive) and `size` are optional checks —
@@ -123,12 +125,45 @@ struct SharedProgress {
     bytes_total: AtomicU64,
     /// Only a Mutex because `current_file` changes rarely and needs a String.
     current_file: Mutex<Option<String>>,
+    /// Last time a progress snapshot was sent to the callback.
+    last_emit: Mutex<Instant>,
     callback: Option<ProgressCallback>,
 }
 
 impl SharedProgress {
     /// Builds a snapshot and hands it to the callback, if one was given.
     fn emit(&self) {
+        self.emit_if_due(false);
+    }
+
+    /// Sends a snapshot immediately, ignoring the normal event interval.
+    fn emit_now(&self) {
+        self.emit_if_due(true);
+    }
+
+    /// Sends a snapshot when the progress interval has elapsed.
+    fn emit_if_due(&self, force: bool) {
+        self.emit_if_due_at(force, Instant::now());
+    }
+
+    /// Sends a snapshot at a specific instant, so the timing rule is
+    /// deterministic in tests.
+    fn emit_if_due_at(&self, force: bool, now: Instant) {
+        let should_emit = {
+            let mut last_emit = self
+                .last_emit
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if force || now.duration_since(*last_emit) >= PROGRESS_INTERVAL {
+                *last_emit = now;
+                true
+            } else {
+                false
+            }
+        };
+        if !should_emit {
+            return;
+        }
         let Some(callback) = &self.callback else {
             return;
         };
@@ -153,6 +188,20 @@ impl SharedProgress {
         self.emit();
     }
 
+    /// Removes bytes from a failed attempt so retries do not inflate the
+    /// final total.
+    fn rollback_bytes(&self, count: u64) {
+        if count == 0 {
+            return;
+        }
+        let _ = self
+            .bytes_done
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |current| {
+                Some(current.saturating_sub(count))
+            });
+        self.emit();
+    }
+
     /// Adds to the expected total, used when "unknown size" jobs finish.
     fn report_total_bytes(&self, count: u64) {
         self.bytes_total.fetch_add(count, Ordering::SeqCst);
@@ -174,11 +223,49 @@ impl SharedProgress {
     }
 }
 
+/// Tracks the bytes reported by one download attempt. If the attempt fails,
+/// its bytes are removed from the shared total when this guard is dropped.
+struct AttemptProgress<'a> {
+    shared: &'a SharedProgress,
+    bytes: u64,
+    committed: bool,
+}
+
+impl<'a> AttemptProgress<'a> {
+    /// Starts tracking one attempt.
+    fn new(shared: &'a SharedProgress) -> Self {
+        Self {
+            shared,
+            bytes: 0,
+            committed: false,
+        }
+    }
+
+    /// Reports newly written bytes to the shared progress.
+    fn report_bytes(&mut self, count: u64) {
+        self.shared.report_bytes(count);
+        self.bytes += count;
+    }
+
+    /// Keeps the reported bytes because the file was committed successfully.
+    fn commit(&mut self) {
+        self.committed = true;
+    }
+}
+
+impl Drop for AttemptProgress<'_> {
+    fn drop(&mut self) {
+        if !self.committed {
+            self.shared.rollback_bytes(self.bytes);
+        }
+    }
+}
+
 /// Runs all jobs with parallelism and retries:
 /// - `Ok(())` when every file downloaded (or a valid copy was skipped);
 /// - "Download was cancelled" if the token was triggered;
 /// - otherwise "N of M downloads failed: <first errors>".
-/// A failing job never stops the other jobs.
+///   A failing job never stops the other jobs.
 pub async fn download(
     client: &reqwest::Client,
     jobs: Vec<DownloadJob>,
@@ -196,6 +283,7 @@ pub async fn download(
         bytes_done: AtomicU64::new(0),
         bytes_total: AtomicU64::new(bytes_total),
         current_file: Mutex::new(None),
+        last_emit: Mutex::new(Instant::now()),
         callback: on_progress,
     });
 
@@ -230,6 +318,10 @@ pub async fn download(
             Err(join_error) => errors.push(format!("download worker crashed: {join_error}")),
         }
     }
+
+    // The throttled stream may have skipped the last chunk. Always send one
+    // final snapshot so the UI reaches the exact byte/file totals.
+    shared.emit_now();
 
     if cancel.is_cancelled() {
         return Err(AppError::message("Download was cancelled"));
@@ -326,6 +418,10 @@ async fn download_once(
         return Ok(());
     }
 
+    // Bytes reported by this attempt are rolled back automatically if any
+    // later step fails and the file is tried again.
+    let mut attempt = AttemptProgress::new(shared);
+
     shared.report_started(
         destination
             .file_name()
@@ -367,7 +463,7 @@ async fn download_once(
             cleanup_partial(&partial).await;
             return Err(AppError::Io(error));
         }
-        shared.report_bytes(chunk.len() as u64);
+        attempt.report_bytes(chunk.len() as u64);
     }
     if let Err(error) = file.flush().await {
         cleanup_partial(&partial).await;
@@ -414,6 +510,7 @@ async fn download_once(
     if job.size.is_none() {
         shared.report_total_bytes(received);
     }
+    attempt.commit();
     tracing::info!("Downloaded {} ({} bytes)", destination.display(), received);
     Ok(())
 }
@@ -574,6 +671,8 @@ mod tests {
     const FILE_BODY: &[u8] = b"the quick brown fox jumps over the lazy dog";
     /// A different body for the checksum-mismatch test.
     const OTHER_BODY: &[u8] = b"a completely different download payload";
+    /// Mock-server callback used by the download tests.
+    type TestResponder = Arc<dyn Fn(&str) -> (u16, Vec<u8>) + Send + Sync>;
 
     /// SHA-1 of `bytes` as the engine would compare it (lowercase hex).
     fn sha1_of(bytes: &[u8]) -> String {
@@ -596,6 +695,36 @@ mod tests {
         }
     }
 
+    #[test]
+    fn progress_callbacks_are_throttled_but_the_final_snapshot_is_forced() {
+        use std::sync::atomic::AtomicUsize;
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let callback_calls = calls.clone();
+        let now = Instant::now();
+        let shared = SharedProgress {
+            files_done: AtomicU32::new(0),
+            files_total: 1,
+            bytes_done: AtomicU64::new(0),
+            bytes_total: AtomicU64::new(100),
+            current_file: Mutex::new(None),
+            last_emit: Mutex::new(now),
+            callback: Some(Arc::new(move |_| {
+                callback_calls.fetch_add(1, Ordering::SeqCst);
+            })),
+        };
+
+        shared.emit_if_due_at(false, now);
+        shared.emit_if_due_at(false, now + Duration::from_millis(99));
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        shared.emit_if_due_at(false, now + PROGRESS_INTERVAL);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        shared.emit_if_due_at(true, now + PROGRESS_INTERVAL + Duration::from_millis(1));
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
     /// A callback that appends every snapshot to a `ProgressLog`.
     fn logging_callback(log: &ProgressLog) -> ProgressCallback {
         let log = log.clone();
@@ -610,7 +739,7 @@ mod tests {
      * Takes an owned listener so drip tests can serve custom headers.
      */
     async fn spawn_server(
-        responder: Arc<dyn Fn(&str) -> (u16, Vec<u8>) + Send + Sync>,
+        responder: TestResponder,
     ) -> (SocketAddr, Arc<Mutex<HashMap<String, u32>>>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
@@ -639,7 +768,7 @@ mod tests {
     /// Reads one HTTP request off the socket, counts it, and answers once.
     async fn handle_connection(
         mut socket: tokio::net::TcpStream,
-        responder: Arc<dyn Fn(&str) -> (u16, Vec<u8>) + Send + Sync>,
+        responder: TestResponder,
         hits: Arc<Mutex<HashMap<String, u32>>>,
     ) {
         // A request ends with "\r\n\r\n"; read until we saw it.
@@ -685,7 +814,7 @@ mod tests {
     }
 
     /// Body for all paths except `/error`, which always answers HTTP 500.
-    fn honest_responder() -> Arc<dyn Fn(&str) -> (u16, Vec<u8>) + Send + Sync> {
+    fn honest_responder() -> TestResponder {
         Arc::new(|path: &str| {
             if path.starts_with("/error") {
                 (500, Vec::new())
@@ -966,10 +1095,58 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_retry_does_not_leave_phantom_bytes_in_the_total() {
+        use std::sync::atomic::AtomicUsize;
+
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let responder_attempts = attempts.clone();
+        let responder: TestResponder = Arc::new(move |path: &str| {
+            if path.contains("/retry.bin") {
+                let attempt = responder_attempts.fetch_add(1, Ordering::SeqCst);
+                if attempt == 0 {
+                    (200, OTHER_BODY.to_vec())
+                } else {
+                    (200, FILE_BODY.to_vec())
+                }
+            } else {
+                (200, FILE_BODY.to_vec())
+            }
+        });
+        let (address, hits) = spawn_server(responder).await;
+        let temp = tempfile::tempdir().expect("temp dir");
+        let job = job_for(
+            address,
+            &temp,
+            "retry.bin",
+            Some(sha1_of(FILE_BODY)),
+            Some(FILE_BODY.len() as u64),
+        );
+
+        let progress = ProgressLog::default();
+        download(
+            &reqwest::Client::new(),
+            vec![job.clone()],
+            DownloadOptions {
+                parallel: 1,
+                max_retries: 1,
+            },
+            &CancelToken::new(),
+            Some(logging_callback(&progress)),
+        )
+        .await
+        .expect("the second attempt should succeed");
+
+        let final_progress = progress.last();
+        assert_eq!(final_progress.bytes_done, FILE_BODY.len() as u64);
+        assert_eq!(final_progress.bytes_total, FILE_BODY.len() as u64);
+        assert_eq!(hits.lock().expect("hits lock")["/file/retry.bin"], 2);
+    }
+
+    #[tokio::test]
     async fn server_errors_are_retried_then_reported() {
         // Responder that fails exactly the path the test downloads, so the
         // test is independent of how other paths are served.
-        let responder: Arc<dyn Fn(&str) -> (u16, Vec<u8>) + Send + Sync> = Arc::new(|path| {
+        let responder: TestResponder = Arc::new(|path| {
             if path.contains("/doomed") {
                 (500, Vec::new())
             } else {

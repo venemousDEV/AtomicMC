@@ -3,16 +3,17 @@
 // are loaded through a data: URL each, clicking opens the picture with the
 // system viewer, and each picture has a delete button.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { FolderOpen, LoaderCircle, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { VirtualList } from "@/components/ui/virtual-list";
 import { openInstancePath, type Instance } from "@/lib/instances";
 import {
   deleteScreenshot,
   listScreenshots,
-  readScreenshot,
+  readScreenshotCached,
   type Screenshot,
 } from "@/lib/screenshots";
 
@@ -20,6 +21,9 @@ interface ScreenshotsPanelProps {
   /** The instance whose screenshots are shown. */
   instance: Instance;
 }
+
+/** How many screenshots sit next to each other in the gallery. */
+const COLUMNS = 3;
 
 /** Loads and shows one screenshot thumbnail on its own. */
 function ScreenshotThumb({
@@ -35,10 +39,11 @@ function ScreenshotThumb({
 }) {
   const [dataUrl, setDataUrl] = useState<string | null>(null);
 
-  // Fetch the picture data when the thumbnail mounts.
+  // Fetch the picture data when the thumbnail mounts. The data is cached, so
+  // scrolling back and forth does not read the file again.
   useEffect(() => {
     let cancelled = false;
-    readScreenshot(instanceId, screenshot.name)
+    readScreenshotCached(instanceId, screenshot.name)
       .then((url) => {
         if (!cancelled) setDataUrl(url);
       })
@@ -62,7 +67,14 @@ function ScreenshotThumb({
           className="block w-full cursor-zoom-in"
           title={`Open ${screenshot.name}`}
         >
-          <img src={dataUrl} alt={screenshot.name} className="w-full object-cover" />
+          <img
+            src={dataUrl}
+            alt={screenshot.name}
+            className="w-full object-cover"
+            // The browser decodes the picture only when it is really needed.
+            loading="lazy"
+            decoding="async"
+          />
         </button>
       ) : (
         <div className="flex h-32 items-center justify-center">
@@ -126,6 +138,19 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
     }
   }
 
+  // The gallery is virtualized: the pictures are split into rows and only
+  // the rows in view are mounted. A folder with hundreds of screenshots
+  // would otherwise start hundreds of file reads at once and freeze the
+  // window.
+  const rows = useMemo(() => {
+    if (shots === null) return [];
+    const result: Screenshot[][] = [];
+    for (let index = 0; index < shots.length; index += COLUMNS) {
+      result.push(shots.slice(index, index + COLUMNS));
+    }
+    return result;
+  }, [shots]);
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
@@ -171,17 +196,30 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
       )}
 
       {shots !== null && shots.length > 0 && (
-        <div className="grid max-h-80 grid-cols-3 gap-2 overflow-y-auto rounded-md">
-          {shots.map((screenshot) => (
-            <ScreenshotThumb
-              key={screenshot.name}
-              instanceId={instance.id}
-              screenshot={screenshot}
-              onDelete={(shot) => void handleDelete(shot)}
-              busy={busyName === screenshot.name}
-            />
-          ))}
-        </div>
+        <VirtualList
+          items={rows}
+          getItemKey={(_, index) => `row-${index}`}
+          estimateSize={() => 150}
+          className="max-h-80 rounded-md border"
+          rowClassName="px-0.5 py-1"
+          measure
+          overscan={4}
+          ariaLabel="Screenshots"
+        >
+          {(row) => (
+            <div className="grid grid-cols-3 gap-2">
+              {row.map((screenshot) => (
+                <ScreenshotThumb
+                  key={screenshot.name}
+                  instanceId={instance.id}
+                  screenshot={screenshot}
+                  onDelete={(shot) => void handleDelete(shot)}
+                  busy={busyName === screenshot.name}
+                />
+              ))}
+            </div>
+          )}
+        </VirtualList>
       )}
     </div>
   );

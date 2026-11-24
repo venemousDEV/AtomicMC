@@ -2,8 +2,13 @@
 //!
 //! The manifest is the entry point for installing Minecraft: it lists every
 //! release and snapshot along with the URL of each version's detailed JSON.
-//! It is downloaded at most once per call and cached in the `meta` folder so
-//! the launcher still works offline.
+//! It is cached in the `meta` folder and refreshed in the background when it
+//! gets old, so opening the version picker stays fast and the launcher still
+//! works offline.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock, RwLock};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +20,66 @@ const VERSION_MANIFEST_URL: &str =
 
 /// File name the manifest is cached as inside the `meta` folder.
 const CACHE_FILE_NAME: &str = "version_manifest_v2.json";
+
+/// How long a downloaded manifest is considered fresh.
+const CACHE_TTL: Duration = Duration::from_secs(60 * 60);
+/// How long to wait before retrying a failed background refresh. This keeps
+/// an offline launcher from trying Mojang on every metadata request.
+const REFRESH_RETRY_DELAY: Duration = Duration::from_secs(5 * 60);
+
+/// The manifest kept in memory for the current app session.
+struct CachedManifest {
+    manifest: VersionManifest,
+    /// The instant after which the manifest needs refreshing.
+    fresh_until: Instant,
+}
+
+/// The in-memory manifest cache.
+fn memory_cache() -> &'static RwLock<Option<CachedManifest>> {
+    static CACHE: OnceLock<RwLock<Option<CachedManifest>>> = OnceLock::new();
+    CACHE.get_or_init(|| RwLock::new(None))
+}
+
+/// Serializes manifest downloads so two callers cannot fetch it at once.
+fn fetch_lock() -> &'static tokio::sync::Mutex<()> {
+    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
+}
+
+/// Whether one background refresh is already running.
+static REFRESHING: AtomicBool = AtomicBool::new(false);
+
+/// The last time a background refresh was started.
+fn last_refresh_attempt() -> &'static Mutex<Option<Instant>> {
+    static LAST_ATTEMPT: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
+    LAST_ATTEMPT.get_or_init(|| Mutex::new(None))
+}
+
+/// Whether a refresh may start now, updating the last-attempt time.
+fn claim_refresh_attempt(now: Instant) -> bool {
+    let mut last = last_refresh_attempt()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    refresh_attempt_allowed(&mut last, now)
+}
+
+/// Pure retry-delay check, separated so it can be tested without waiting.
+fn refresh_attempt_allowed(last_attempt: &mut Option<Instant>, now: Instant) -> bool {
+    if last_attempt.is_some_and(|previous| now.duration_since(previous) < REFRESH_RETRY_DELAY) {
+        return false;
+    }
+    *last_attempt = Some(now);
+    true
+}
+
+/// Resets the refresh flag even if a background task exits early.
+struct RefreshGuard;
+
+impl Drop for RefreshGuard {
+    fn drop(&mut self) {
+        REFRESHING.store(false, Ordering::SeqCst);
+    }
+}
 
 /// The `latest` block: the ids of the newest release and snapshot.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -43,6 +108,9 @@ pub struct ManifestVersion {
     pub time: String,
     /// When Mojang released this version (ISO 8601 string).
     pub release_time: String,
+    /// SHA-1 of the version JSON file, used to detect republished metadata.
+    #[serde(default)]
+    pub sha1: Option<String>,
 }
 
 /// The whole manifest document.
@@ -61,30 +129,184 @@ pub fn parse_manifest(text: &str) -> Result<VersionManifest, AppError> {
     Ok(serde_json::from_str(text)?)
 }
 
-/// Returns the version manifest: fresh from Mojang when online, otherwise
-/// the copy cached in the meta folder.
+/// Returns the version manifest, preferring the cached copy.
+///
+/// A fresh cache is returned immediately. An old cache is also returned
+/// immediately while one background task refreshes it. Only the very first
+/// run (with no cache at all) waits for Mojang.
 pub async fn fetch_version_manifest() -> Result<VersionManifest, AppError> {
-    // Try the network first; errors are logged and swallowed so the cached
-    // copy can still be used.
-    if let Some(text) = download_manifest_text().await {
-        if let Err(err) = cache_manifest_text(&text).await {
-            tracing::warn!("could not cache version manifest: {err}");
+    Ok(fetch_version_manifest_with_freshness().await?.0)
+}
+
+/// Returns the manifest and whether the returned copy is still fresh.
+pub(crate) async fn fetch_version_manifest_with_freshness()
+-> Result<(VersionManifest, bool), AppError> {
+    if let Some((cached, fresh)) = read_memory_manifest() {
+        if !fresh {
+            spawn_manifest_refresh();
         }
-        tracing::debug!("downloaded version manifest from Mojang");
-        return Ok(parse_manifest(&text)?);
+        return Ok((cached, fresh));
     }
 
-    // Network failed — fall back to the cached copy.
-    tracing::info!("Mojang unreachable; using cached version manifest");
-    let cached = tokio::fs::read_to_string(cache_file()?)
+    if let Some((cached, fresh)) = read_cached_manifest().await {
+        store_memory_manifest(cached.clone(), fresh);
+        if !fresh {
+            spawn_manifest_refresh();
+        }
+        return Ok((cached, fresh));
+    }
+
+    // There is no cache yet, so this first request has to use the network.
+    // The lock prevents another caller from starting the same download.
+    let _guard = fetch_lock().lock().await;
+    if let Some((cached, fresh)) = read_memory_manifest() {
+        return Ok((cached, fresh));
+    }
+    if let Some((cached, fresh)) = read_cached_manifest().await {
+        store_memory_manifest(cached.clone(), fresh);
+        if !fresh {
+            spawn_manifest_refresh();
+        }
+        return Ok((cached, fresh));
+    }
+
+    let text = download_manifest_text().await.ok_or_else(|| {
+        AppError::message(
+            "Could not reach Mojang and no cached version manifest \
+             exists yet (connect to the internet once)",
+        )
+    })?;
+    let manifest = parse_manifest(&text)?;
+    if let Err(err) = cache_manifest_text(&text).await {
+        tracing::warn!("could not cache version manifest: {err}");
+    }
+    store_memory_manifest(manifest.clone(), true);
+    tracing::debug!("downloaded version manifest from Mojang");
+    Ok((manifest, true))
+}
+
+/// Refreshes the manifest now, falling back to the cached copy when Mojang
+/// cannot be reached.
+pub async fn refresh_version_manifest() -> Result<VersionManifest, AppError> {
+    Ok(refresh_version_manifest_with_status().await?.0)
+}
+
+/// Refreshes the manifest and reports whether the returned copy came from
+/// Mojang. A `false` value means the network was unavailable and this is
+/// only an offline fallback.
+pub(crate) async fn refresh_version_manifest_with_status()
+-> Result<(VersionManifest, bool), AppError> {
+    let _guard = fetch_lock().lock().await;
+
+    // A background refresh may have completed while this caller waited.
+    if let Some((cached, true)) = read_memory_manifest() {
+        return Ok((cached, true));
+    }
+
+    if let Some(text) = download_manifest_text().await {
+        let manifest = parse_manifest(&text)?;
+        if let Err(err) = cache_manifest_text(&text).await {
+            tracing::warn!("could not refresh the version manifest cache: {err}");
+        }
+        store_memory_manifest(manifest.clone(), true);
+        tracing::debug!("refreshed the version manifest");
+        return Ok((manifest, true));
+    }
+
+    if let Some((cached, _)) = read_memory_manifest() {
+        tracing::info!("Mojang unreachable; using the cached version manifest");
+        return Ok((cached, false));
+    }
+    if let Some((cached, fresh)) = read_cached_manifest().await {
+        store_memory_manifest(cached.clone(), fresh);
+        return Ok((cached, false));
+    }
+
+    Err(AppError::message(
+        "Could not reach Mojang and no cached version manifest exists yet \
+         (connect to the internet once)",
+    ))
+}
+
+/// Reads the manifest kept in memory and whether it is still fresh.
+fn read_memory_manifest() -> Option<(VersionManifest, bool)> {
+    let cache = memory_cache()
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    cache.as_ref().map(|cached| {
+        let fresh = Instant::now() < cached.fresh_until;
+        (cached.manifest.clone(), fresh)
+    })
+}
+
+/// Stores the manifest in memory for the rest of this app session.
+fn store_memory_manifest(manifest: VersionManifest, fresh: bool) {
+    let now = Instant::now();
+    let fresh_until = if fresh { now + CACHE_TTL } else { now };
+    let mut cache = memory_cache()
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    *cache = Some(CachedManifest {
+        manifest,
+        fresh_until,
+    });
+}
+
+/// Reads and parses the disk cache, also reporting whether it is fresh.
+async fn read_cached_manifest() -> Option<(VersionManifest, bool)> {
+    let file = cache_file().ok()?;
+    let text = tokio::fs::read_to_string(&file).await.ok()?;
+    let manifest = match parse_manifest(&text) {
+        Ok(manifest) => manifest,
+        Err(error) => {
+            tracing::warn!("could not parse the cached version manifest: {error}");
+            return None;
+        }
+    };
+    let fresh = tokio::fs::metadata(&file)
         .await
-        .map_err(|_| {
-            AppError::message(
-                "Could not reach Mojang and no cached version manifest \
-                 exists yet (connect to the internet once)",
-            )
-        })?;
-    Ok(parse_manifest(&cached)?)
+        .ok()
+        .and_then(|metadata| metadata.modified().ok())
+        .map(|modified| manifest_cache_is_fresh(modified, SystemTime::now()))
+        .unwrap_or(false);
+    Some((manifest, fresh))
+}
+
+/// Whether a cache file is younger than the cache lifetime.
+fn manifest_cache_is_fresh(modified: SystemTime, now: SystemTime) -> bool {
+    now.duration_since(modified)
+        .map(|age| age < CACHE_TTL)
+        .unwrap_or(false)
+}
+
+/// Starts one background refresh without making the caller wait for it.
+fn spawn_manifest_refresh() {
+    if REFRESHING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if !claim_refresh_attempt(Instant::now()) {
+        REFRESHING.store(false, Ordering::SeqCst);
+        return;
+    }
+
+    tokio::spawn(async move {
+        let _refresh_guard = RefreshGuard;
+        let _guard = fetch_lock().lock().await;
+        if let Some(text) = download_manifest_text().await {
+            match parse_manifest(&text) {
+                Ok(manifest) => {
+                    if let Err(err) = cache_manifest_text(&text).await {
+                        tracing::warn!("could not refresh the version manifest cache: {err}");
+                    }
+                    store_memory_manifest(manifest, true);
+                    tracing::debug!("refreshed the version manifest in the background");
+                }
+                Err(error) => {
+                    tracing::warn!("Mojang sent an invalid version manifest: {error}");
+                }
+            }
+        }
+    });
 }
 
 /// Writes the given manifest text to the cache file in the meta folder.
@@ -147,9 +369,8 @@ pub(crate) async fn http_get_text(url: &str) -> Option<String> {
 mod tests {
     use super::*;
 
-    // A trimmed copy of the real manifest shape, including two fields Mojang
-    // sends that we do not store (sha1, complianceLevel) to prove that
-    // unknown fields are ignored.
+    // A trimmed copy of the real manifest shape. The complianceLevel field
+    // is intentionally not stored, proving that unknown fields are ignored.
     const SAMPLE_MANIFEST: &str = r#"{
         "latest": { "release": "1.21.4", "snapshot": "25w05a" },
         "versions": [
@@ -185,6 +406,7 @@ mod tests {
         assert_eq!(snapshot.id, "25w05a");
         assert_eq!(snapshot.version_type, "snapshot");
         assert_eq!(snapshot.release_time, "2025-01-29T12:00:00+00:00");
+        assert_eq!(snapshot.sha1.as_deref(), Some("6e0f7e8f"));
 
         let release = &manifest.versions[1];
         assert_eq!(release.id, "1.21.4");
@@ -193,6 +415,32 @@ mod tests {
             release.url,
             "https://piston-meta.mojang.com/v1/packages/bbb/1.21.4.json"
         );
+    }
+
+    #[test]
+    fn failed_refreshes_wait_before_retrying() {
+        let now = Instant::now();
+        let mut last_attempt = None;
+
+        assert!(refresh_attempt_allowed(&mut last_attempt, now));
+        assert!(!refresh_attempt_allowed(
+            &mut last_attempt,
+            now + Duration::from_secs(10)
+        ));
+        assert!(refresh_attempt_allowed(
+            &mut last_attempt,
+            now + REFRESH_RETRY_DELAY + Duration::from_secs(1)
+        ));
+    }
+
+    #[test]
+    fn cache_freshness_uses_the_file_age() {
+        let now = SystemTime::now();
+        assert!(manifest_cache_is_fresh(now - Duration::from_secs(60), now));
+        assert!(!manifest_cache_is_fresh(
+            now - CACHE_TTL - Duration::from_secs(1),
+            now
+        ));
     }
 
     #[test]

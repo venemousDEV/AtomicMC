@@ -140,6 +140,10 @@ export function InstanceCard({
           ? "group relative flex flex-col gap-3 rounded-lg border bg-card p-4 opacity-40"
           : "group relative flex flex-col gap-3 rounded-lg border bg-card p-4 transition-colors hover:border-accent"
       }
+      // The browser skips cards that are scrolled out of sight, so a page
+      // with many instances stays smooth. The placeholder size keeps the
+      // scrollbar from jumping while the real height is unknown.
+      style={{ contentVisibility: "auto", containIntrinsicSize: "0 220px" }}
     >
       <div className="flex items-start justify-between">
         {/* Built-in icon or the uploaded image; "" shows the placeholder. */}

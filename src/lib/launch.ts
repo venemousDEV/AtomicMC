@@ -12,6 +12,8 @@ export interface GameLogEvent {
 
 /** One stored log line (stream + text), as kept by the UI console. */
 export interface GameLogLine {
+  /** Stable id so trimming old lines does not reuse React keys. */
+  id: number;
   stream: "stdout" | "stderr";
   line: string;
 }

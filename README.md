@@ -1,114 +1,184 @@
 # AtomicMC
 
-A Minecraft: Java Edition launcher for Windows, built with **Tauri v2** (Rust backend) and **React + TypeScript** (frontend). Instances, versions, mod loaders (Fabric/Quilt), mods from Modrinth, worlds, screenshots — modeled on Prism Launcher.
+AtomicMC is a fast, local-first **Minecraft: Java Edition launcher for Windows 10 and 11**. It keeps each Minecraft setup in its own isolated instance and provides the tools needed to install versions, manage Java and mod loaders, browse Modrinth, organize worlds, and launch games without relying on a cloud account.
+
+AtomicMC is built with **Tauri v2**, a **Rust** backend, and a **React + TypeScript** frontend. It is currently under active development.
+
+> **Current platform:** Windows 10/11
+>
+> **Current account support:** Offline accounts
+>
+> **Current mod loaders:** Fabric and Quilt
+
+## Features
+
+### Instances and organization
+
+- Create any number of isolated Minecraft instances.
+- Edit, duplicate, delete, launch, and install versions for each instance.
+- Organize instances into named groups and move them between groups with drag and drop.
+- Give instances a built-in icon, a custom image, or no icon.
+- Add instance notes and automatically track the last-played time and total play time.
+- Configure memory allocation, Java runtime, JVM arguments, environment variables, and pre-launch/post-exit commands.
+
+### Minecraft versions and installation
+
+- Browse the complete Mojang version list, including releases, snapshots, and older versions.
+- Search and filter versions before creating an instance.
+- Install Minecraft with verified SHA-1 downloads.
+- Reuse shared libraries, assets, version metadata, and runtime files across instances.
+- Continue using cached metadata and files when Mojang cannot be reached.
+- Cancel long-running version, Java, and modpack installations.
+
+### Accounts and Java
+
+- Create and manage offline Minecraft accounts.
+- Select a default account used when launching instances.
+- Automatically detect installed Java runtimes and choose a compatible version.
+- Download a suitable Java runtime when no compatible local runtime is available.
+- Run Minecraft with the correct arguments for both modern and older version formats.
+
+### Mods, loaders, and modpacks
+
+- Install and launch Fabric and Quilt modded instances.
+- Search Modrinth by project type, loader, Minecraft version, category, or text.
+- Install mods and their required dependencies automatically.
+- Enable, disable, and remove installed mods and other Modrinth content.
+- Manage resource packs, shaders, plugins, and datapacks.
+- Import Modrinth `.mrpack` files and Prism-style modpacks.
+- Export instances as Modrinth `.mrpack` files or AtomicMC `.zip` archives.
+
+### Worlds and game utilities
+
+- Browse, open, back up, and delete saved worlds.
+- View screenshots in an in-app gallery and delete or open individual images.
+- Edit the multiplayer server list without leaving the launcher.
+- Enable or disable resource packs and shader packs.
+- Open instance folders and other validated game files from the interface.
+
+### Interface and performance
+
+- Use a clean dark or light theme with a configurable accent color.
+- Navigate long version, mod, Modrinth, screenshot, world, and game-log lists without rendering every row at once.
+- Collect live game output in batches so the launcher stays responsive while Minecraft is starting or generating logs.
+- Limit high-frequency progress updates while still showing stage changes and final totals.
+- Cache frequently used Mojang, loader, Modrinth, and Java metadata for faster repeat actions.
+- Keep the screenshot gallery light: only the visible pictures are loaded, and recent ones are remembered.
+- Use an internationalization system ready for additional languages; English is currently included.
+
+### Launcher updates
+
+- Check for new AtomicMC releases from inside the app.
+- Download, verify, install, and restart into an update without leaving the launcher.
+
+## Technology
+
+| Area | Technology |
+| --- | --- |
+| Desktop shell | Tauri v2 |
+| Backend | Rust, Tokio, Reqwest, Serde |
+| Frontend | React, TypeScript, Vite |
+| UI | Tailwind CSS, shadcn/ui, Radix UI, Lucide |
+| Storage | JSON files and folders on disk |
+| Virtualization | TanStack Virtual |
 
 ## Getting started
 
-Requirements: **Rust** (stable), **Node.js 20+**, and on Windows the
-[WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (preinstalled on Windows 11).
+### Requirements
+
+- Windows 10 or 11
+- [Rust](https://www.rust-lang.org/tools/install) stable toolchain
+- [Node.js](https://nodejs.org/) 20 or newer
+- [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (already installed on most Windows 11 systems)
+
+### Run in development
 
 ```powershell
 npm install
-npm run tauri dev      # run the launcher in development mode
-npm run tauri build    # build the Windows installer (NSIS)
+npm run tauri dev
 ```
 
-`cargo check` / `cargo test` run inside `src-tauri/`; `npm run build` type-checks and builds the frontend.
+The React development server and Rust backend start together.
 
-## Project layout
-
-```
-src/                  # React frontend (pages, components, lib wrappers, i18n)
-src-tauri/src/        # Rust backend (meta, download, install, instance, launch,
-                      #   auth, java, loaders, mods, packs, extras, config, paths)
-```
-
-All launcher data lives in `%APPDATA%\AtomicMC` (`config.json`, `accounts.json`, `instances/`, shared `meta/ libraries/ assets/ versions/ runtimes/` caches). No secrets are stored in code.
-
-## Themes, accent color, languages
-
-- **Theme (dark default / light)** and a **custom accent color** are picked on the Settings page and remembered in `localStorage` (`src/lib/theme.ts`); the accent overrides the `--primary`/`--ring` CSS variables in `src/index.css`.
-- **Languages** use a small custom i18n setup in `src/i18n/`:
-  - `en.ts` holds the complete English dictionary (the source of truth),
-  - `index.tsx` provides `<I18nProvider>` + `useI18n().t("key")` and remembers the language.
-- **To add a language:** create `src/i18n/<code>.ts` exporting `const <code>: Partial<Dictionary> = { ... }`, then register it in `dictionaries` and `LANGUAGES` in `src/i18n/index.tsx`. Missing keys fall back to English, so a translation can start incomplete. Components adopt it gradually — call `useI18n()` and replace hardcoded strings with `t()` keys.
-
-## Instance icons, notes and play time
-
-- Each instance can use a **built-in icon** (the set lives in `src/components/instances/InstanceIcon.tsx`), **no icon**, or an **uploaded image** (stored as `instances/<id>/icon.png|jpg|...` next to `instance.json`, max 2 MB, served to the UI as a base64 data URL).
-- Instances can carry free-form **notes** (edited in the settings dialog, shown on the card).
-- **Last played / total play time** are recorded by the launcher: "last played" when a game starts, session duration is added when it exits (`instance::record_play`). Times are launcher-managed — user edits to `instance.json` through the UI can't overwrite them.
-
-## Launcher auto-update (Tauri updater plugin)
-
-The launcher checks a JSON feed for newer releases, downloads the signed installer, verifies the signature, installs it and restarts. Users trigger it from **About → Check for updates**. Configuration lives in `src-tauri/tauri.conf.json`:
-
-```json
-"plugins": { "updater": { "endpoints": [...], "pubkey": "..." } }
-```
-
-### 1. Generate the signing keys (once)
-
-Tauri signs update packages with a minisign key pair. The **private key stays with you** (never commit it); the **public key goes into `tauri.conf.json`** so installed launchers can verify downloads.
+### Build the frontend
 
 ```powershell
-npm run tauri signer generate -w $HOME\.tauri\atomicmc.key
+npm run build
 ```
 
-- This writes the private key to `~/.tauri/atomicmc.key` (asking for an optional password) and prints + saves the public key as `~/.tauri/atomicmc.key.pub`.
-- Copy the **public key** (the base64 string inside `.pub`) into `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`, replacing the placeholder. Until that is done, update checks will fail with a signature error — that is expected.
-
-### 2. Build a release
-
-The build must be able to sign the updater artifacts, so the private key is passed through environment variables:
+### Run backend checks
 
 ```powershell
-$env:TAURI_SIGNING_PRIVATE_KEY = "$HOME\.tauri\atomicmc.key"   # path or file contents
-$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "your-key-password"  # empty string if none
+cd src-tauri
+cargo fmt --all -- --check
+cargo check
+cargo test
+```
+
+### Build the Windows installer
+
+```powershell
 npm run tauri build
 ```
 
-Because the bundle target is **NSIS** (Windows 10/11, per-user install), you get in `src-tauri/target/release/bundle/nsis/`:
+The NSIS installer is created under:
 
-- `AtomicMC_<version>_x64-setup.exe` — the installer users download,
-- `...setup.exe.sig` — the signature the updater verifies against the public key,
-- `...updater.zip` + `.sig` or the raw artifacts, depending on Tauri version — the updater package.
-
-Also make sure `version` in `src-tauri/tauri.conf.json` (and `Cargo.toml` / `package.json`) is bumped for the release — the updater compares versions.
-
-### 3. Publish the release on GitHub
-
-The feed URL in `tauri.conf.json` points at
-`https://github.com/venemousDEV/AtomicMC/releases/latest/download/latest.json` — GitHub redirects that to the `latest.json` asset of the newest release, so **updating means only publishing a new release**.
-
-1. Create a GitHub release tagged `v<version>` (e.g. `v0.2.0`), matching the version in `tauri.conf.json`.
-2. Upload as release assets:
-   - the NSIS `*-setup.exe` **and** its `*.sig` file,
-   - any updater package (`*updater.zip` / `.AppImage` style artifacts) **and** its `.sig`,
-   - a `latest.json` file describing the release (see below).
-3. Put the release notes into `latest.json`'s `notes` too (users see them in the launcher).
-
-`latest.json` looks like this (the `signature` value is the **contents** of the matching `.sig` file):
-
-```json
-{
-  "version": "0.2.0",
-  "pub_date": "2026-11-14T12:00:00Z",
-  "platforms": {
-    "windows-x86_64": {
-      "signature": "the contents of AtomicMC_0.2.0_x64-setup.exe.sig",
-      "url": "https://github.com/venemousDEV/AtomicMC/releases/download/v0.2.0/AtomicMC_0.2.0_x64-setup.exe"
-    }
-  }
-}
+```text
+src-tauri/target/release/bundle/nsis/
 ```
 
-The updater can also be driven by GitHub Actions with [`tauri-apps/tauri-action`](https://github.com/tauri-apps/tauri-action), which builds the installers, generates `latest.json` and creates the release automatically — it needs the same `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)` secrets.
+## Local data
 
-### Testing the updater locally
+Launcher data is stored under `%APPDATA%\AtomicMC` by default:
 
-Serve a fake feed by temporarily pointing `plugins.updater.endpoints` at a local `latest.json` (e.g. `http://127.0.0.1:8000/latest.json`) and run `python -m http.server` from the folder containing it, the signed installer and its `.sig`. Bump the local version above the running one to see the full download → install → restart flow.
+```text
+%APPDATA%\AtomicMC/
+├── config.json          # Global launcher defaults
+├── accounts.json        # Account metadata
+├── meta/                # Cached Mojang metadata
+├── libraries/           # Shared Minecraft libraries
+├── assets/              # Shared Minecraft assets
+├── versions/            # Cached version metadata and client jars
+├── runtimes/            # Downloaded Java runtimes
+└── instances/
+    └── <instance-id>/
+        ├── instance.json
+        └── minecraft/    # Saves, mods, resource packs, screenshots, ...
+```
+
+AtomicMC does not use a database. Instance and launcher files remain local to the machine, while Minecraft metadata, Java runtimes, mods, and modpacks are downloaded from their respective services when needed.
+
+## Project layout
+
+```text
+src/
+├── components/          # Reusable UI and instance dialogs
+├── hooks/               # Shared React hooks and external stores
+├── i18n/                # Translation dictionaries
+├── lib/                 # Typed Tauri command and event wrappers
+└── pages/               # Instances, accounts, settings, and about pages
+
+src-tauri/src/
+├── auth/                # Offline account support
+├── cache.rs             # Bounded in-memory TTL cache
+├── download/            # Parallel, verified download engine
+├── extras/              # Worlds, screenshots, servers, and packs
+├── instance/            # Instance model, groups, and icons
+├── java/                # Java detection and runtime downloads
+├── launch/              # Classpath, arguments, and process management
+├── loaders/             # Fabric and Quilt metadata
+├── meta/                # Mojang manifests and version metadata
+├── mods/                # Modrinth client and installed-mod management
+└── packs/               # Modpack import and export
+```
+
+## Current limitations
+
+- AtomicMC currently supports Windows only.
+- Microsoft account authentication is planned but not implemented yet.
+- Forge and NeoForge support are planned but not implemented yet.
+- Publishing automatic updates requires a valid Tauri updater public key and release configuration in `src-tauri/tauri.conf.json`.
 
 ## Roadmap
 
-Track what is done and what's next in `PROGRESS.md`.
+Development progress and planned work are tracked in [`PROGRESS.md`](PROGRESS.md).

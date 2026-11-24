@@ -11,7 +11,34 @@ export interface McVersion {
   releaseTime: string;
 }
 
-/** Calls the backend and returns every version from the Mojang manifest. */
-export async function listVersions(): Promise<McVersion[]> {
-  return invoke<McVersion[]>("list_versions");
+/** How long the frontend keeps the version list in memory. */
+const CACHE_TTL_MS = 5 * 60 * 1000;
+
+let cached: { versions: McVersion[]; expiresAt: number } | null = null;
+let inFlight: Promise<McVersion[]> | null = null;
+
+/**
+ * Calls the backend and returns every version from the Mojang manifest.
+ * Repeated calls share one in-flight request and reuse a short-lived cache.
+ */
+export function listVersions(forceRefresh = false): Promise<McVersion[]> {
+  if (!forceRefresh && cached !== null && cached.expiresAt > Date.now()) {
+    return Promise.resolve(cached.versions);
+  }
+  // Reuse an active request even for a forced refresh. Starting a second
+  // request could let an older response overwrite newer cached data.
+  if (inFlight !== null) {
+    return inFlight;
+  }
+
+  const request = invoke<McVersion[]>("list_versions")
+    .then((versions) => {
+      cached = { versions, expiresAt: Date.now() + CACHE_TTL_MS };
+      return versions;
+    })
+    .finally(() => {
+      if (inFlight === request) inFlight = null;
+    });
+  inFlight = request;
+  return request;
 }

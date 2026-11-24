@@ -7,6 +7,7 @@ import { Archive, FolderOpen, LoaderCircle, RefreshCw, Trash2 } from "lucide-rea
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { VirtualList } from "@/components/ui/virtual-list";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -134,9 +135,17 @@ export function WorldsPanel({ instance }: WorldsPanelProps) {
       )}
 
       {worlds !== null && worlds.length > 0 && (
-        <ul className="flex max-h-72 flex-col divide-y overflow-y-auto rounded-md border">
-          {worlds.map((world) => (
-            <li key={world.folder} className="flex items-center gap-3 p-2.5">
+        <VirtualList
+          items={worlds}
+          getItemKey={(world) => world.folder}
+          estimateSize={() => 60}
+          className="max-h-72 rounded-md border"
+          rowClassName="border-b border-border/50"
+          measure
+          ariaLabel="Worlds"
+        >
+          {(world) => (
+            <div className="flex items-center gap-3 p-2.5">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium" title={world.folder}>
                   {world.name}
@@ -180,9 +189,9 @@ export function WorldsPanel({ instance }: WorldsPanelProps) {
               >
                 <Trash2 />
               </Button>
-            </li>
-          ))}
-        </ul>
+            </div>
+          )}
+        </VirtualList>
       )}
 
       <AlertDialog

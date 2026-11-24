@@ -4,7 +4,7 @@
 // newest version matching the instance. Required dependencies are resolved
 // by the backend automatically.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Blocks, Check, Download, LoaderCircle, Search } from "lucide-react";
 import { toast } from "sonner";
 
@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { VirtualList } from "@/components/ui/virtual-list";
 import type { Instance } from "@/lib/instances";
 import { LOADERS, loaderLabel, type Loader } from "@/lib/loaders";
 import {
@@ -82,40 +83,59 @@ export function ModrinthBrowseDialog({
   const [error, setError] = useState<string | null>(null);
   /** The project currently being installed (spinner on its button). */
   const [installing, setInstalling] = useState<string | null>(null);
+  /** Identifies the newest search so slower old responses are ignored. */
+  const searchRequest = useRef(0);
 
   // Installed mods are matched by name: the jar metadata name we show in the
   // Mods list is what the search result titles use (e.g. "Sodium"). Not
   // bullet-proof for differently-named jars, but honest for the common case.
   const installedNames = new Set(installed.map((mod) => mod.name.toLowerCase()));
 
-  /** Runs one search with the current filters. */
-  const runSearch = useCallback(async () => {
+  /** Runs one search with the current filters and Minecraft version. */
+  const runSearch = useCallback(async (version: string) => {
+    const requestId = ++searchRequest.current;
     setLoading(true);
     setError(null);
+    setResults(null);
     try {
       const response = await searchMods({
         query: query.trim() === "" ? null : query.trim(),
         projectType: projectType === "" ? null : projectType,
         loader: loader === "" ? null : loader,
-        gameVersion: gameVersion.trim() === "" ? null : gameVersion.trim(),
+        gameVersion: version === "" ? null : version,
         category: category === "" ? null : category,
       });
-      setResults(response.hits);
+      if (requestId === searchRequest.current) setResults(response.hits);
     } catch (err: unknown) {
+      if (requestId !== searchRequest.current) return;
       setError(String(err));
       setResults(null);
     } finally {
-      setLoading(false);
+      if (requestId === searchRequest.current) setLoading(false);
     }
-  }, [query, projectType, loader, gameVersion, category]);
+  }, [query, projectType, loader, category]);
 
-  // Search when the dialog opens or a filter changes. The search box is
-  // intentionally excluded: typing applies through Search / Enter, so the
-  // API is not hit once per keystroke.
+  // Search when the dialog opens or a dropdown filter changes. Text fields
+  // are intentionally excluded: their values apply through Search / Enter, so
+  // typing does not create one Modrinth request per keystroke.
   useEffect(() => {
-    if (open) void runSearch();
+    if (!open) return;
+    void runSearch(gameVersion.trim());
+    // Ignore a response if this effect is replaced or the dialog closes.
+    return () => {
+      searchRequest.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, projectType, loader, gameVersion, category]);
+  }, [open, projectType, loader, category]);
+
+  /** Closes the dialog and ignores any search that is still running. */
+  function handleClose() {
+    searchRequest.current += 1;
+    setLoading(false);
+    setResults(null);
+    setError(null);
+    onClose();
+  }
 
   /** Installs a search result (newest matching version + dependencies). */
   async function handleInstall(hit: SearchHit) {
@@ -138,7 +158,7 @@ export function ModrinthBrowseDialog({
     <Dialog
       open={open}
       onOpenChange={(stillOpen) => {
-        if (!stillOpen) onClose();
+        if (!stillOpen) handleClose();
       }}
     >
       {/* `grid-cols-1` matters: DialogContent is a CSS grid whose implicit
@@ -164,11 +184,15 @@ export function ModrinthBrowseDialog({
                 placeholder="Search Modrinth…"
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") void runSearch();
+                  if (event.key === "Enter") void runSearch(gameVersion.trim());
                 }}
               />
             </div>
-            <Button variant="outline" onClick={() => void runSearch()} disabled={loading}>
+            <Button
+              variant="outline"
+              onClick={() => void runSearch(gameVersion.trim())}
+              disabled={loading}
+            >
               {loading ? <LoaderCircle className="animate-spin" /> : <Search />}
               Search
             </Button>
@@ -229,6 +253,9 @@ export function ModrinthBrowseDialog({
                 id="modrinth-game-version"
                 value={gameVersion}
                 onChange={(event) => setGameVersion(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") void runSearch(gameVersion.trim());
+                }}
                 placeholder="1.21.4"
               />
             </div>
@@ -254,55 +281,63 @@ export function ModrinthBrowseDialog({
           )}
 
           {results !== null && results.length > 0 && (
-            <ul className="flex max-h-80 flex-col divide-y overflow-y-auto rounded-md border">
-              {results.map((hit) => {
+            <VirtualList
+              items={results}
+              getItemKey={(hit) => hit.project_id}
+              estimateSize={() => 64}
+              className="max-h-80 rounded-md border"
+              rowClassName="border-b border-border/50"
+              measure
+              ariaLabel="Modrinth search results"
+            >
+              {(hit) => {
                 const isInstalled = installedNames.has(hit.title.toLowerCase());
                 return (
-                <li key={hit.project_id} className="flex items-center gap-3 p-2.5">
-                  {hit.icon_url !== null ? (
-                    <img
-                      src={hit.icon_url}
-                      alt=""
-                      className="size-10 rounded-md object-cover"
-                    />
-                  ) : (
-                    <div className="text-muted-foreground flex size-10 items-center justify-center rounded-md bg-muted">
-                      <Blocks className="size-5" />
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">
-                      {hit.title}
-                      <span className="text-muted-foreground font-normal">
-                        {" "}
-                        · {hit.author ?? "unknown author"} · {formatDownloads(hit.downloads)}{" "}
-                        downloads
-                      </span>
-                    </p>
-                    <p className="text-muted-foreground truncate text-xs">{hit.description}</p>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant={isInstalled ? "secondary" : "default"}
-                    onClick={() => void handleInstall(hit)}
-                    disabled={installing !== null || isInstalled}
-                    aria-label={
-                      isInstalled ? `${hit.title} is already installed` : `Install ${hit.title}`
-                    }
-                  >
-                    {installing === hit.project_id ? (
-                      <LoaderCircle className="animate-spin" />
-                    ) : isInstalled ? (
-                      <Check />
+                  <div className="flex items-center gap-3 p-2.5">
+                    {hit.icon_url !== null ? (
+                      <img
+                        src={hit.icon_url}
+                        alt=""
+                        className="size-10 rounded-md object-cover"
+                      />
                     ) : (
-                      <Download />
+                      <div className="text-muted-foreground flex size-10 items-center justify-center rounded-md bg-muted">
+                        <Blocks className="size-5" />
+                      </div>
                     )}
-                    {isInstalled ? "Installed" : "Install"}
-                  </Button>
-                </li>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">
+                        {hit.title}
+                        <span className="text-muted-foreground font-normal">
+                          {" "}
+                          · {hit.author ?? "unknown author"} · {formatDownloads(hit.downloads)}{" "}
+                          downloads
+                        </span>
+                      </p>
+                      <p className="text-muted-foreground truncate text-xs">{hit.description}</p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant={isInstalled ? "secondary" : "default"}
+                      onClick={() => void handleInstall(hit)}
+                      disabled={installing !== null || isInstalled}
+                      aria-label={
+                        isInstalled ? `${hit.title} is already installed` : `Install ${hit.title}`
+                      }
+                    >
+                      {installing === hit.project_id ? (
+                        <LoaderCircle className="animate-spin" />
+                      ) : isInstalled ? (
+                        <Check />
+                      ) : (
+                        <Download />
+                      )}
+                      {isInstalled ? "Installed" : "Install"}
+                    </Button>
+                  </div>
                 );
-              })}
-            </ul>
+              }}
+            </VirtualList>
           )}
         </div>
       </DialogContent>

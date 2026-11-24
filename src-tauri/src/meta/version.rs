@@ -8,7 +8,11 @@
 //! - new versions (>= 1.13): `arguments` = `{ game: [...], jvm: [...] }`,
 //!   where entries can carry conditional `rules`.
 
+use std::sync::OnceLock;
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
+use sha1::{Digest, Sha1};
 
 use super::{manifest, rule};
 
@@ -206,25 +210,81 @@ pub fn parse_version_json(text: &str) -> Result<Version, crate::error::AppError>
     Ok(serde_json::from_str(text)?)
 }
 
-/// Fetches and parses the per-version JSON for one version id:
-/// manifest -> entry URL -> download -> parse, with a cached copy in the
-/// `versions` folder as offline fallback.
+/// Fetches and parses the per-version JSON for one version id.
+///
+/// The manifest's SHA-1 tells us whether a cached JSON file is current.
+/// Mojang has republished some version ids, so a changed hash invalidates
+/// the cached file. The old file is kept only as an offline fallback.
 pub async fn fetch_version_by_id(version_id: &str) -> Result<Version, crate::error::AppError> {
-    let fetched = manifest::fetch_version_manifest().await?;
-    let entry = fetched
+    if !is_safe_version_id(version_id) {
+        return Err(crate::error::AppError::message(format!(
+            "'{version_id}' is not a valid Minecraft version id"
+        )));
+    }
+
+    let (mut fetched, manifest_is_fresh) =
+        manifest::fetch_version_manifest_with_freshness().await?;
+    let mut entry = fetched
         .versions
         .iter()
         .find(|version| version.id == version_id)
-        .ok_or_else(|| {
-            crate::error::AppError::message(format!(
-                "Version '{version_id}' was not found in the Mojang version list"
-            ))
-        })?;
+        .cloned();
+
+    // A stale manifest may not contain a newly published version. Refresh
+    // once before reporting that the id does not exist.
+    if entry.is_none() && !manifest_is_fresh {
+        let (refreshed, refresh_succeeded) =
+            manifest::refresh_version_manifest_with_status().await?;
+        if refresh_succeeded {
+            fetched = refreshed;
+            entry = fetched
+                .versions
+                .iter()
+                .find(|version| version.id == version_id)
+                .cloned();
+        } else {
+            return Err(crate::error::AppError::message(format!(
+                "The cached Minecraft version list is stale and Mojang could not be reached, \
+                 so version '{version_id}' cannot be checked (connect to the internet once)"
+            )));
+        }
+    }
+
+    let entry = entry.ok_or_else(|| {
+        crate::error::AppError::message(format!(
+            "Version '{version_id}' was not found in the Mojang version list"
+        ))
+    })?;
+    let expected_sha1 = entry.sha1.as_deref();
+    let cache_key = version_id.to_string();
+
+    if let Some(cached) = memory_cache().get(&cache_key)
+        && cached_version_is_current(&cached, expected_sha1)
+    {
+        return Ok(cached.version);
+    }
+    memory_cache().remove(&cache_key);
 
     let cache_file = version_cache_file(version_id)?;
+    let cached_fallback = read_cached_version(&cache_file, version_id).await;
+    if let Some(cached) = &cached_fallback
+        && cached_version_is_current(cached, expected_sha1)
+    {
+        memory_cache().insert(cache_key, cached.clone());
+        return Ok(cached.version.clone());
+    }
 
     if let Some(text) = manifest::http_get_text(&entry.url).await {
-        // Newest data always wins; refresh the cache and return it.
+        let downloaded_sha1 = sha1_hex(text.as_bytes());
+        if let Some(expected) = expected_sha1
+            && !downloaded_sha1.eq_ignore_ascii_case(expected)
+        {
+            return Err(crate::error::AppError::message(format!(
+                "SHA-1 mismatch for version '{version_id}': expected {expected}, got {downloaded_sha1}"
+            )));
+        }
+
+        let version = parse_version_json(&text)?;
         // The folder for this version may not exist yet (it is normally
         // created by the install), so it is created here.
         if let Some(folder) = cache_file.parent()
@@ -235,23 +295,105 @@ pub async fn fetch_version_by_id(version_id: &str) -> Result<Version, crate::err
         if let Err(err) = tokio::fs::write(&cache_file, &text).await {
             tracing::warn!("could not cache version JSON: {err}");
         }
+        memory_cache().insert(
+            cache_key,
+            CachedVersion {
+                version: version.clone(),
+                sha1: Some(downloaded_sha1),
+            },
+        );
         tracing::debug!("downloaded version JSON for {version_id}");
-        return Ok(parse_version_json(&text)?);
+        return Ok(version);
     }
 
-    // Network failed - serve the cached copy from the last successful run.
-    tracing::info!("network unreachable; using cached version JSON for {version_id}");
-    let cached = tokio::fs::read_to_string(&cache_file).await.map_err(|_| {
-        crate::error::AppError::message(format!(
-            "Could not reach Mojang and no cached JSON exists yet \
-                 for version '{version_id}' (connect to the internet once)"
-        ))
-    })?;
-    Ok(parse_version_json(&cached)?)
+    if let Some(cached) = cached_fallback {
+        tracing::warn!("Mojang could not be reached; using the older cached JSON for {version_id}");
+        return Ok(cached.version);
+    }
+
+    Err(crate::error::AppError::message(format!(
+        "Could not reach Mojang and no cached JSON exists yet \
+         for version '{version_id}' (connect to the internet once)"
+    )))
 }
 
-/// Cache path: `versions/<id>/<id>.json`, freshly created per call.
+/// One version JSON in the session cache, together with its file hash.
+#[derive(Debug, Clone)]
+struct CachedVersion {
+    version: Version,
+    sha1: Option<String>,
+}
+
+/// Whether a cached version still matches the hash in the current manifest.
+fn cached_version_is_current(cached: &CachedVersion, expected_sha1: Option<&str>) -> bool {
+    match expected_sha1 {
+        None => true,
+        Some(expected) => cached
+            .sha1
+            .as_deref()
+            .is_some_and(|actual| actual.eq_ignore_ascii_case(expected)),
+    }
+}
+
+/// Reads and parses the disk cache. The hash is kept even when the manifest
+/// hash differs, so this copy can still be used if Mojang is offline.
+async fn read_cached_version(
+    cache_file: &std::path::Path,
+    version_id: &str,
+) -> Option<CachedVersion> {
+    let bytes = match tokio::fs::read(cache_file).await {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            tracing::debug!("could not read the cached JSON for {version_id}: {error}");
+            return None;
+        }
+    };
+    let sha1 = sha1_hex(&bytes);
+    let text = match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(_) => {
+            tracing::warn!("the cached JSON for {version_id} is not valid UTF-8");
+            return None;
+        }
+    };
+    match parse_version_json(&text) {
+        Ok(version) => Some(CachedVersion {
+            version,
+            sha1: Some(sha1),
+        }),
+        Err(error) => {
+            tracing::warn!("could not parse the cached JSON for {version_id}: {error}");
+            None
+        }
+    }
+}
+
+/// Returns the lowercase SHA-1 of some bytes.
+fn sha1_hex(bytes: &[u8]) -> String {
+    Sha1::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// The version JSON cache used during this app session.
+fn memory_cache() -> &'static crate::cache::TtlCache<String, CachedVersion> {
+    static CACHE: OnceLock<crate::cache::TtlCache<String, CachedVersion>> = OnceLock::new();
+    CACHE.get_or_init(|| crate::cache::TtlCache::new(Duration::from_secs(24 * 60 * 60), 32))
+}
+
+/// Whether a version id is a plain folder name and cannot escape the cache.
+fn is_safe_version_id(version_id: &str) -> bool {
+    !version_id.is_empty() && !version_id.contains("..") && !version_id.contains(['/', '\\', ':'])
+}
+
+/// Cache path: `versions/<id>/<id>.json`.
 fn version_cache_file(version_id: &str) -> Result<std::path::PathBuf, crate::error::AppError> {
+    if !is_safe_version_id(version_id) {
+        return Err(crate::error::AppError::message(format!(
+            "'{version_id}' is not a valid Minecraft version id"
+        )));
+    }
     Ok(crate::paths::versions_dir()?
         .join(version_id)
         .join(format!("{version_id}.json")))
@@ -448,6 +590,32 @@ mod tests {
             natives_windows.sha1,
             "b84d5102b9dbfabfeb5e43c7e2828d98a7fc80e0"
         );
+    }
+
+    #[test]
+    fn a_republished_version_invalidates_the_old_cached_hash() {
+        let cached = CachedVersion {
+            version: parse_version_json(&fixture("1.21.4")).expect("fixture should parse"),
+            sha1: Some("old-hash".to_string()),
+        };
+
+        assert!(!cached_version_is_current(&cached, Some("new-hash")));
+        assert!(cached_version_is_current(&cached, Some("old-hash")));
+        assert!(cached_version_is_current(&cached, None));
+    }
+
+    #[test]
+    fn computes_the_sha1_used_by_the_version_manifest() {
+        assert_eq!(sha1_hex(b"abc"), "a9993e364706816aba3e25717850c26c9cd0d89d");
+    }
+
+    #[test]
+    fn version_ids_cannot_escape_the_cache_folder() {
+        assert!(is_safe_version_id("1.21.4"));
+        assert!(is_safe_version_id("25w05a"));
+        for bad in ["", "..", "../escape", "a/b", "a\\b", "C:version"] {
+            assert!(!is_safe_version_id(bad), "'{bad}' must be refused");
+        }
     }
 
     #[test]
