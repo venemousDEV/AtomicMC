@@ -1,54 +1,60 @@
-// Instances page: a grid of instance cards backed by the real instance
-// commands. Handles the three states every async view needs (AGENTS.md):
-// loading, error and success, plus dialogs to create / edit / duplicate /
-// delete instances. It also runs games: Play / Kill, the "Running" state and
-// the live log console fed by "game-log" / "game-exited" events.
+// Instances page: grouped instance cards or a framed list, backed by the
+// real instance commands. It keeps the existing play, install, group, export,
+// duplicate, rename, settings and delete behavior while following the shared
+// components and layout from DESIGN.md.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FolderPlus, Import, LoaderCircle, Plus, RotateCw } from "lucide-react";
+import { FolderInput, FolderPlus, LayoutGrid, List, Plus, Search } from "lucide-react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
+import { useNavigate } from "react-router";
 import { toast } from "sonner";
 
+import { EmptyState } from "@/components/EmptyState";
+import { ErrorState } from "@/components/ErrorState";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
+import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
-import { CreateInstanceDialog } from "@/components/instances/CreateInstanceDialog";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DeleteConfirmDialog } from "@/components/instances/DeleteConfirmDialog";
 import { DeleteGroupDialog } from "@/components/instances/DeleteGroupDialog";
-import { GameLogDialog } from "@/components/instances/GameLogDialog";
-import { ImportPackDialog } from "@/components/instances/ImportPackDialog";
 import { InstanceCard } from "@/components/instances/InstanceCard";
 import { InstanceGroupSection } from "@/components/instances/InstanceGroupSection";
-import { InstanceSettingsDialog } from "@/components/instances/InstanceSettingsDialog";
+import {
+  InstanceListView,
+  type InstanceSection,
+} from "@/components/instances/InstanceListView";
 import { InstallProgressDialog } from "@/components/instances/InstallProgressDialog";
 import { NewGroupDialog } from "@/components/instances/NewGroupDialog";
 import { RenameGroupDialog } from "@/components/instances/RenameGroupDialog";
+import { formatLoaderName } from "@/components/instances/instanceFormat";
 import { listGroups, setInstanceGroup } from "@/lib/groups";
 import {
   duplicateInstance,
   listInstances,
+  openInstancePath,
+  updateInstance,
   type Instance,
 } from "@/lib/instances";
 import { isVersionInstalled } from "@/lib/install";
-import { exportInstanceMrpack, exportInstanceZip } from "@/lib/packs";
 import {
   killInstance,
   launchInstance,
   listRunningInstances,
   onGameExited,
 } from "@/lib/launch";
-import { useI18n } from "@/i18n";
+import { exportInstanceMrpack, exportInstanceZip } from "@/lib/packs";
 import { clearGameLogs, useHasGameLogs } from "@/hooks/useGameLogs";
 
 /** localStorage key that remembers which group sections are collapsed. */
 const COLLAPSED_KEY = "atomicmc.collapsedGroups";
+/** localStorage key that remembers grid or list view. */
+const VIEW_KEY = "atomicmc.instancesView";
 /** Section key of the built-in "ungrouped" section (not a real group). */
 const UNGROUPED_KEY = "__ungrouped";
 
-/** One rendered group section: a name (null = "ungrouped") and its cards. */
-interface Section {
-  key: string;
-  name: string | null;
-  instances: Instance[];
-}
+/** The two layouts offered by the page header. */
+type ViewMode = "grid" | "list";
 
 /** Reads the collapsed-sections list from localStorage (best effort). */
 function loadCollapsedSections(): string[] {
@@ -61,14 +67,27 @@ function loadCollapsedSections(): string[] {
   }
 }
 
-/** Shows all game instances in a grid, or loading / error / empty states. */
+/** Reads the saved view mode; grid is the default. */
+function loadViewMode(): ViewMode {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid";
+  } catch {
+    return "grid";
+  }
+}
+
+/** Shows all game instances in grid or list view. */
 export default function InstancesPage() {
+  const navigate = useNavigate();
   const [instances, setInstances] = useState<Instance[]>([]);
   // Known group names, in the order the registry saved them.
   const [groups, setGroups] = useState<string[]>([]);
-  // Section keys ("__ungrouped" or a group name) that are folded up;
-  // persisted in localStorage so the page reopens as it was left.
+  // Section keys ("__ungrouped" or a group name) that are folded up.
   const [collapsed, setCollapsed] = useState<string[]>(loadCollapsedSections);
+  // Grid is the default; the choice is remembered between visits.
+  const [viewMode, setViewMode] = useState<ViewMode>(loadViewMode);
+  // Search text shown in the page header.
+  const [query, setQuery] = useState("");
   // Version id → whether its client jar is already installed.
   const [installedVersions, setInstalledVersions] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
@@ -77,24 +96,25 @@ export default function InstancesPage() {
   const [runningIds, setRunningIds] = useState<string[]>([]);
   // Id of the instance currently being started (install + spawn).
   const [launchingId, setLaunchingId] = useState<string | null>(null);
-  // Ids that have received game output. The store updates this snapshot
-  // only when a log starts or is cleared, so live output does not rerender
-  // the whole instance-card grid.
+  // Live log state is kept outside this page's normal render path.
   const hasLogs = useHasGameLogs();
-  // Instance whose log console is open, if any.
-  const [logTarget, setLogTarget] = useState<Instance | null>(null);
   // Install / launch-before-play whose progress dialog is open.
   const [prepareTarget, setPrepareTarget] = useState<{
     instance: Instance;
     mode: "install" | "launch";
   } | null>(null);
-  // Id of the card currently being dragged between groups.
+  // Id of the card or row currently being dragged between groups.
   const [draggingId, setDraggingId] = useState<string | null>(null);
   // Open group dialog: none, new, or rename/delete of a specific group.
   const [groupDialog, setGroupDialog] = useState<
     { kind: "new" } | { kind: "rename"; name: string } | { kind: "delete"; name: string } | null
   >(null);
-  const { t } = useI18n();
+  // Instance waiting for delete confirmation.
+  const [deleting, setDeleting] = useState<Instance | null>(null);
+  // Id of the instance whose duplicate/export action is running.
+  const [busyId, setBusyId] = useState<string | null>(null);
+  // Id of the instance whose name is being renamed in place.
+  const [renamingId, setRenamingId] = useState<string | null>(null);
 
   // One place to reload the list — used on mount and after every change.
   const load = useCallback(async () => {
@@ -126,8 +146,7 @@ export default function InstancesPage() {
     void load();
   }, [load]);
 
-  // Live game exit events clear the Running state. Log lines are handled by
-  // `useGameLogs`, which batches them separately.
+  // Live game exit events clear the Running state.
   useEffect(() => {
     let disposed = false;
     let unlistenExit: UnlistenFn | undefined;
@@ -146,8 +165,8 @@ export default function InstancesPage() {
         if (disposed) stopListening();
         else unlistenExit = stopListening;
       })
-      .catch((error: unknown) => {
-        console.error("Could not subscribe to game exit events", error);
+      .catch((reason: unknown) => {
+        console.error("Could not subscribe to game exit events", reason);
       });
 
     return () => {
@@ -156,13 +175,15 @@ export default function InstancesPage() {
     };
   }, []);
 
-  const [createOpen, setCreateOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
-  // Chosen card actions; the corresponding dialog is open while not null.
-  const [editing, setEditing] = useState<Instance | null>(null);
-  const [deleting, setDeleting] = useState<Instance | null>(null);
-  // Id of the card whose duplicate/delete is running (spinner in its menu).
-  const [busyId, setBusyId] = useState<string | null>(null);
+  /** Changes the view and remembers it for the next visit. */
+  function changeViewMode(next: ViewMode) {
+    setViewMode(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Storage may be unavailable; the current view still works.
+    }
+  }
 
   /** Copies an instance; the copy is named "<name> copy". */
   async function handleDuplicate(instance: Instance) {
@@ -171,7 +192,7 @@ export default function InstancesPage() {
       const copy = await duplicateInstance(instance.id, `${instance.name} copy`);
       toast.success(`Duplicated “${instance.name}”`);
       await load();
-      setEditing(copy);
+      navigate(`/instances/${encodeURIComponent(copy.id)}/settings`);
     } catch (err: unknown) {
       toast.error("Failed to duplicate the instance", { description: String(err) });
     } finally {
@@ -202,8 +223,6 @@ export default function InstancesPage() {
     clearGameLogs(instance.id);
 
     if (installedVersions[instance.mcVersion] !== true) {
-      // The progress dialog runs the launch (install + spawn) and shows the
-      // download progress from "install-progress" events.
       setPrepareTarget({ instance, mode: "launch" });
       return;
     }
@@ -214,8 +233,7 @@ export default function InstancesPage() {
       setRunningIds((previous) =>
         previous.includes(instance.id) ? previous : [...previous, instance.id],
       );
-      // Show the live output right away.
-      setLogTarget(instance);
+      navigate(`/instances/${encodeURIComponent(instance.id)}/logs`);
     } catch (err: unknown) {
       toast.error("Could not start Minecraft", { description: String(err) });
     } finally {
@@ -233,6 +251,37 @@ export default function InstancesPage() {
     }
   }
 
+  /** Opens the instance's game directory in Windows Explorer. */
+  async function handleOpenFolder(instance: Instance) {
+    try {
+      await openInstancePath(instance.id, "minecraft");
+    } catch (err: unknown) {
+      toast.error("Could not open the instance folder", { description: String(err) });
+    }
+  }
+
+  /** Saves a name entered directly on a card or list row. */
+  async function handleRenameSave(instance: Instance, name: string): Promise<boolean> {
+    const trimmed = name.trim();
+    if (trimmed === "") {
+      toast.error("Enter an instance name");
+      return false;
+    }
+    if (trimmed === instance.name) return true;
+
+    try {
+      const updated = await updateInstance({ ...instance, name: trimmed });
+      setInstances((previous) =>
+        previous.map((candidate) => (candidate.id === updated.id ? updated : candidate)),
+      );
+      toast.success(`Renamed “${instance.name}” to “${updated.name}”`);
+      return true;
+    } catch (err: unknown) {
+      toast.error("Could not rename the instance", { description: String(err) });
+      return false;
+    }
+  }
+
   /** Called by the progress dialog when install/launch finished. */
   function handlePrepareFinished() {
     if (prepareTarget?.mode === "launch") {
@@ -240,10 +289,9 @@ export default function InstancesPage() {
       setRunningIds((previous) =>
         previous.includes(started.id) ? previous : [...previous, started.id],
       );
-      setLogTarget(started);
+      navigate(`/instances/${encodeURIComponent(started.id)}/logs`);
       setPrepareTarget(null);
     }
-    // Refresh "installed" flags either way.
     void load();
   }
 
@@ -262,18 +310,11 @@ export default function InstancesPage() {
     });
   }
 
-  /** Moves the dragged card into `group` (null = ungrouped), in the backend. */
-  async function handleDropInstance(group: string | null) {
-    const id = draggingId;
-    setDraggingId(null);
-    if (id === null) return;
-    const instance = instances.find((candidate) => candidate.id === id);
-    // Already there? Then the drop is a no-op.
-    if (!instance || instance.group === group) return;
+  /** Moves one instance to a group and updates the page immediately. */
+  async function moveInstanceToGroup(instance: Instance, group: string | null) {
+    if (instance.group === group) return;
     try {
-      const updated = await setInstanceGroup(id, group);
-      // Update just this instance in place; the section layout derives
-      // from the instance list, so no full reload is needed.
+      const updated = await setInstanceGroup(instance.id, group);
       setInstances((previous) =>
         previous.map((candidate) => (candidate.id === updated.id ? updated : candidate)),
       );
@@ -287,22 +328,48 @@ export default function InstancesPage() {
     }
   }
 
-  /** Builds the group sections: registered groups first (saved order), then
-   * groups only used by instances (typed in the settings dialog), sorted;
-   * the built-in "ungrouped" section comes last and is only shown when
-   * groups exist or something is actually ungrouped. */
-  const sections = useMemo<Section[]>(() => {
-    const result: Section[] = groups.map((name) => ({
+  /** Moves the dragged card or row into `group` (null = ungrouped). */
+  async function handleDropInstance(group: string | null) {
+    const id = draggingId;
+    setDraggingId(null);
+    if (id === null) return;
+    const instance = instances.find((candidate) => candidate.id === id);
+    if (!instance) return;
+    await moveInstanceToGroup(instance, group);
+  }
+
+  /** Keeps only instances matching the header search box. */
+  const filteredInstances = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (needle === "") return instances;
+
+    return instances.filter((instance) => {
+      const haystack = [
+        instance.name,
+        instance.mcVersion,
+        instance.loader,
+        formatLoaderName(instance.loader),
+        instance.group ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(needle);
+    });
+  }, [instances, query]);
+
+  /** Builds group sections: registered groups first, then ungrouped last. */
+  const sections = useMemo<InstanceSection[]>(() => {
+    const result: InstanceSection[] = groups.map((name) => ({
       key: name,
       name,
       instances: [],
     }));
     const byName = new Map(result.map((section) => [section.name as string, section]));
-    const extra: Section[] = [];
-    const extraByName = new Map<string, Section>();
-    const ungrouped: Section = { key: UNGROUPED_KEY, name: null, instances: [] };
+    const extra: InstanceSection[] = [];
+    const extraByName = new Map<string, InstanceSection>();
+    const ungrouped: InstanceSection = { key: UNGROUPED_KEY, name: null, instances: [] };
 
-    for (const instance of instances) {
+    for (const instance of filteredInstances) {
       if (instance.group === null) {
         ungrouped.instances.push(instance);
         continue;
@@ -322,33 +389,48 @@ export default function InstancesPage() {
       result.push(...extra, ungrouped);
     }
     return result;
-  }, [groups, instances]);
+  }, [groups, filteredInstances]);
 
-  /** The card grid shared by every section and the no-groups layout. */
+  /** The list always has one table, even when no real groups exist. */
+  const listSections =
+    sections.length > 0
+      ? sections
+      : [{ key: UNGROUPED_KEY, name: null, instances: filteredInstances }];
+
+  /** Shared grid renderer used for the ungrouped layout and each group. */
   function renderCards(list: Instance[]) {
     return (
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
         {list.map((instance) => (
           <InstanceCard
             key={instance.id}
             instance={instance}
+            groups={groups}
             busy={busyId === instance.id}
             installed={installedVersions[instance.mcVersion] === true}
             running={runningIds.includes(instance.id)}
             launching={launchingId === instance.id}
             hasLog={hasLogs.has(instance.id)}
             dragging={draggingId === instance.id}
+            renaming={renamingId === instance.id}
             onDragStart={(target) => setDraggingId(target.id)}
             onDragEnd={() => setDraggingId(null)}
-            onEdit={setEditing}
+            onSettings={(target) => navigate(`/instances/${encodeURIComponent(target.id)}/settings`)}
             onDelete={setDeleting}
             onDuplicate={(target) => void handleDuplicate(target)}
-            onExportMrpack={(target) => void handleExport(target, "mrpack")}
-            onExportZip={(target) => void handleExport(target, "zip")}
+            onRename={(target) => setRenamingId(target.id)}
+            onOpenFolder={(target) => void handleOpenFolder(target)}
+            onMoveToGroup={(target, group) => void moveInstanceToGroup(target, group)}
+            onExport={(target, kind) => void handleExport(target, kind)}
             onInstall={(target) => setPrepareTarget({ instance: target, mode: "install" })}
             onPlay={(target) => void handlePlay(target)}
             onKill={(target) => void handleKill(target)}
-            onShowLog={setLogTarget}
+            onShowLog={(target) =>
+              navigate(`/instances/${encodeURIComponent(target.id)}/logs`)
+            }
+            onRenameStart={(target) => setRenamingId(target.id)}
+            onRenameCancel={() => setRenamingId(null)}
+            onRenameSave={(target, name) => handleRenameSave(target, name)}
           />
         ))}
       </div>
@@ -356,99 +438,192 @@ export default function InstancesPage() {
   }
 
   return (
-    <div>
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-xl font-semibold">{t("instances.title")}</h1>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => setGroupDialog({ kind: "new" })}>
-            <FolderPlus />
-            {t("instances.newGroup")}
-          </Button>
-          <Button variant="outline" onClick={() => setImportOpen(true)}>
-            <Import />
-            {t("instances.import")}
-          </Button>
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus />
-            {t("instances.createInstance")}
-          </Button>
-        </div>
-      </div>
+    <div className="flex min-h-full min-w-0 flex-col">
+      <PageHeader
+        title="Instances"
+        actions={
+          <>
+            <form
+              role="search"
+              onSubmit={(event) => event.preventDefault()}
+              className="relative w-56"
+            >
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search instances"
+                aria-label="Search instances"
+                disabled={loading || error !== null || instances.length === 0}
+                className="h-8 pl-9"
+              />
+            </form>
 
-      {error && (
-        <div className="mb-6 rounded-lg border border-dashed p-6 text-center">
-          <p className="text-destructive text-sm">{t("instances.couldNotLoad")}: {error}</p>
-          <Button variant="outline" size="sm" className="mt-2" onClick={() => void load()}>
-            <RotateCw />
-            {t("common.retry")}
-          </Button>
-        </div>
-      )}
+            <Tabs
+              value={viewMode}
+              onValueChange={(value) => {
+                if (value === "grid" || value === "list") changeViewMode(value);
+              }}
+              className="block"
+            >
+              <TabsList aria-label="Instance view">
+                <TabsTrigger value="grid" aria-label="Grid view">
+                  <LayoutGrid />
+                </TabsTrigger>
+                <TabsTrigger value="list" aria-label="List view">
+                  <List />
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
 
-      {loading ? (
-        <div className="flex items-center justify-center gap-2 rounded-lg border border-dashed py-24 text-muted-foreground text-sm">
-          <LoaderCircle className="size-4 animate-spin" />
-          {t("instances.loading")}
-        </div>
-      ) : instances.length === 0 && groups.length === 0 && !error ? (
-        <div className="flex flex-col items-center justify-center gap-4 rounded-lg border border-dashed py-24">
-          <p className="text-muted-foreground text-sm">{t("instances.empty")}</p>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={() => setGroupDialog({ kind: "new" })}>
-              <FolderPlus />
-              {t("instances.newGroup")}
-            </Button>
-            <Button variant="outline" onClick={() => setImportOpen(true)}>
-              <Import />
-              {t("instances.import")}
-            </Button>
-            <Button onClick={() => setCreateOpen(true)}>
+            <Button type="button" onClick={() => navigate("/instances/new")}>
               <Plus />
-              {t("instances.createInstance")}
+              Create instance
+            </Button>
+          </>
+        }
+      />
+
+      {error !== null ? (
+        <ErrorState
+          message="Couldn't load instances"
+          onRetry={() => void load()}
+          className="min-h-[320px]"
+        />
+      ) : loading ? (
+        <LoadingSkeleton
+          variant={viewMode === "grid" ? "cards" : "rows"}
+          count={viewMode === "grid" ? 6 : 7}
+        />
+      ) : instances.length === 0 ? (
+        <>
+          <div className="mb-3 flex items-center justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setGroupDialog({ kind: "new" })}
+            >
+              <FolderPlus />
+              New group
             </Button>
           </div>
-        </div>
-      ) : groups.length === 0 ? (
-        // No groups yet: one plain grid, like before groups existed.
-        renderCards(instances)
+          <EmptyState
+            title="No instances yet"
+            action={{ label: "Create instance", onClick: () => navigate("/instances/new") }}
+            secondaryAction={{
+              label: "Import modpack",
+              onClick: () => navigate("/instances/new?source=import"),
+            }}
+            className="min-h-[320px]"
+          />
+        </>
+      ) : filteredInstances.length === 0 ? (
+        <EmptyState
+          title="No matching instances"
+          description={`No instances match “${query.trim()}”.`}
+          action={{ label: "Clear search", onClick: () => setQuery("") }}
+          className="min-h-[320px]"
+        />
       ) : (
-        // Collapsible group sections; the whole section is a drop target.
-        <div className="flex flex-col gap-4">
-          {sections.map((section) => (
-            <InstanceGroupSection
-              key={section.key}
-              name={section.name}
-              count={section.instances.length}
-              collapsed={collapsed.includes(section.key)}
-              dragActive={draggingId !== null}
-              onToggle={() => toggleCollapsed(section.key)}
-              onDropInstance={(group) => void handleDropInstance(group)}
-              onRename={
-                section.name === null ? undefined : () => setGroupDialog({ kind: "rename", name: section.name! })
-              }
-              onDelete={
-                section.name === null ? undefined : () => setGroupDialog({ kind: "delete", name: section.name! })
-              }
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setGroupDialog({ kind: "new" })}
             >
-              {section.instances.length === 0 ? (
-                <p className="py-8 text-center text-muted-foreground text-sm">
-                  {t("instances.emptyGroup")}
-                </p>
-              ) : (
-                renderCards(section.instances)
-              )}
-            </InstanceGroupSection>
-          ))}
+              <FolderPlus />
+              New group
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => navigate("/instances/new?source=import")}
+            >
+              <FolderInput />
+              Import modpack
+            </Button>
+          </div>
+
+          {viewMode === "grid" ? (
+            groups.length === 0 ? (
+              renderCards(filteredInstances)
+            ) : (
+              <div className="flex min-w-0 flex-col gap-6">
+                {sections.map((section) => (
+                  <InstanceGroupSection
+                    key={section.key}
+                    name={section.name}
+                    count={section.instances.length}
+                    collapsed={collapsed.includes(section.key)}
+                    dragActive={draggingId !== null}
+                    onToggle={() => toggleCollapsed(section.key)}
+                    onDropInstance={(group) => void handleDropInstance(group)}
+                    onRename={
+                      section.name === null
+                        ? undefined
+                        : () => setGroupDialog({ kind: "rename", name: section.name! })
+                    }
+                    onDelete={
+                      section.name === null
+                        ? undefined
+                        : () => setGroupDialog({ kind: "delete", name: section.name! })
+                    }
+                  >
+                    {section.instances.length === 0 ? (
+                      <p className="rounded-md border border-dashed border-border py-8 text-center text-[12px] text-muted-foreground">
+                        No instances in this group
+                      </p>
+                    ) : (
+                      renderCards(section.instances)
+                    )}
+                  </InstanceGroupSection>
+                ))}
+              </div>
+            )
+          ) : (
+            <InstanceListView
+              sections={listSections}
+              showGroupHeaders={groups.length > 0}
+              collapsed={collapsed}
+              groups={groups}
+              dragActive={draggingId !== null}
+              draggingId={draggingId}
+              installedVersions={installedVersions}
+              runningIds={runningIds}
+              launchingId={launchingId}
+              busyId={busyId}
+              renamingId={renamingId}
+              onToggleGroup={toggleCollapsed}
+              onDropInstance={(group) => void handleDropInstance(group)}
+              onRenameGroup={(name) => setGroupDialog({ kind: "rename", name })}
+              onDeleteGroup={(name) => setGroupDialog({ kind: "delete", name })}
+              onSettings={(target) => navigate(`/instances/${encodeURIComponent(target.id)}/settings`)}
+              onDelete={setDeleting}
+              onDuplicate={(instance) => void handleDuplicate(instance)}
+              onRename={(instance) => setRenamingId(instance.id)}
+              onOpenFolder={(instance) => void handleOpenFolder(instance)}
+              onMoveToGroup={(instance, group) => void moveInstanceToGroup(instance, group)}
+              onExport={(instance, kind) => void handleExport(instance, kind)}
+              onInstall={(instance) =>
+                setPrepareTarget({ instance, mode: "install" })
+              }
+              onPlay={(instance) => void handlePlay(instance)}
+              onKill={(instance) => void handleKill(instance)}
+              onDragStart={(instance) => setDraggingId(instance.id)}
+              onDragEnd={() => setDraggingId(null)}
+              onRenameStart={(instance) => setRenamingId(instance.id)}
+              onRenameCancel={() => setRenamingId(null)}
+              onRenameSave={(instance, name) => handleRenameSave(instance, name)}
+            />
+          )}
         </div>
       )}
 
-      <CreateInstanceDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={() => void load()} />
-      <ImportPackDialog
-        open={importOpen}
-        onOpenChange={setImportOpen}
-        onImported={() => void load()}
-      />
-      <InstanceSettingsDialog instance={editing} onClose={() => setEditing(null)} onSaved={() => void load()} />
       <DeleteConfirmDialog
         instance={deleting}
         onClose={() => setDeleting(null)}
@@ -488,13 +663,6 @@ export default function InstancesPage() {
         }
         onClose={() => setPrepareTarget(null)}
         onInstalled={handlePrepareFinished}
-      />
-
-      <GameLogDialog
-        open={logTarget !== null}
-        instanceName={logTarget?.name ?? ""}
-        instanceId={logTarget?.id ?? null}
-        onClose={() => setLogTarget(null)}
       />
     </div>
   );

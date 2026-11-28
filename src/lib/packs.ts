@@ -7,7 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { Instance } from "./instances";
 
-/** File filters for the import dialog (the two formats we can import). */
+/** File filters for the new-instance import flow (the formats we support). */
 const IMPORT_FILTERS = [
   { name: "Modpack or instance archive", extensions: ["mrpack", "zip"] },
 ];

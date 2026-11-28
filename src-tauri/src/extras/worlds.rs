@@ -4,6 +4,7 @@
 //! Worlds live in `minecraft/saves/<folder>/`, each folder containing a
 //! `level.dat` (gzip-compressed NBT with the world's display name).
 
+use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -27,6 +28,18 @@ pub struct World {
     pub size: u64,
     /// When the world was last played (ms since epoch), from `level.dat`.
     pub last_played: Option<i64>,
+    /// Game mode of the world ("Survival", "Creative", ...), when known.
+    pub game_mode: Option<String>,
+}
+
+/// What `level.dat` says about a world.
+struct LevelMeta {
+    /// Display name of the world.
+    name: String,
+    /// Last played time (ms since epoch).
+    last_played: Option<i64>,
+    /// Game mode ("Survival", "Creative", ...), when the file says it.
+    game_mode: Option<String>,
 }
 
 /// The `saves/` folder of one instance.
@@ -58,18 +71,24 @@ fn gzip_decompress(bytes: &[u8]) -> Vec<u8> {
     output
 }
 
-/// Reads a world's display name and last-played time from raw `level.dat`
-/// bytes. Any missing or unreadable field falls back (folder name, no time).
-fn level_dat_meta(bytes: &[u8], fallback: &str) -> (String, Option<i64>) {
+/// Reads a world's display name, last-played time and game mode from raw
+/// `level.dat` bytes. Any missing or unreadable field falls back (folder
+/// name, no time, no game mode).
+fn level_dat_meta(bytes: &[u8], fallback: &str) -> LevelMeta {
+    let fallback_meta = LevelMeta {
+        name: fallback.to_string(),
+        last_played: None,
+        game_mode: None,
+    };
     let decompressed = gzip_decompress(bytes);
     let Ok(root) = fastnbt::from_bytes::<Value>(&decompressed) else {
-        return (fallback.to_string(), None);
+        return fallback_meta;
     };
     let Value::Compound(root_fields) = &root else {
-        return (fallback.to_string(), None);
+        return fallback_meta;
     };
     let Some(Value::Compound(data)) = root_fields.get("Data") else {
-        return (fallback.to_string(), None);
+        return fallback_meta;
     };
     let name = data
         .get("LevelName")
@@ -77,7 +96,37 @@ fn level_dat_meta(bytes: &[u8], fallback: &str) -> (String, Option<i64>) {
         .unwrap_or(fallback)
         .to_string();
     let last_played = data.get("LastPlayed").and_then(|value| value.as_i64());
-    (name, last_played)
+    let game_mode = game_mode_name(data);
+    LevelMeta {
+        name,
+        last_played,
+        game_mode,
+    }
+}
+
+/// The game mode of a world, read from the `Data` compound of `level.dat`.
+///
+/// Vanilla stores the mode as a number (`GameType`) and a separate `hardcore`
+/// flag. Older files may miss both, in which case the mode is unknown.
+fn game_mode_name(data: &HashMap<String, Value>) -> Option<String> {
+    // "hardcore" is a byte: 1 means the world is a hardcore world.
+    let hardcore = data
+        .get("hardcore")
+        .and_then(|value| value.as_i64())
+        .unwrap_or(0)
+        != 0;
+    if hardcore {
+        return Some("Hardcore".to_string());
+    }
+    let game_type = data.get("GameType").and_then(|value| value.as_i64())?;
+    let name = match game_type {
+        0 => "Survival",
+        1 => "Creative",
+        2 => "Adventure",
+        3 => "Spectator",
+        _ => return None,
+    };
+    Some(name.to_string())
 }
 
 /// Lists the worlds of one instance, sorted by display name. Folders without
@@ -109,13 +158,14 @@ pub async fn list(instances_dir: &Path, id: &str) -> Result<Vec<World>, AppError
                 Vec::new()
             }
         };
-        let (name, last_played) = level_dat_meta(&bytes, &folder);
+        let meta = level_dat_meta(&bytes, &folder);
         let size = dir_size(&entry.path()).await;
         worlds.push(World {
             folder,
-            name,
+            name: meta.name,
             size,
-            last_played,
+            last_played: meta.last_played,
+            game_mode: meta.game_mode,
         });
     }
     worlds.sort_by_key(|world| world.name.to_lowercase());
@@ -205,6 +255,27 @@ fn collect_files(world: &Path) -> Result<Vec<(String, PathBuf)>, AppError> {
     Ok(files)
 }
 
+/// Returns the world's `icon.png` as a `data:` URL, or an empty string when
+/// the world has no icon. The game saves a small square picture per world.
+pub async fn read_icon(
+    instances_dir: &Path,
+    id: &str,
+    world_folder: &str,
+) -> Result<String, AppError> {
+    instance::validate_id(id)?;
+    validate_name(world_folder)?;
+    let path = saves_dir(instances_dir, id)
+        .join(world_folder)
+        .join("icon.png");
+    let Ok(bytes) = fs::read(&path).await else {
+        // No icon is normal, so this is not an error.
+        return Ok(String::new());
+    };
+    use base64::Engine as _;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    Ok(format!("data:image/png;base64,{encoded}"))
+}
+
 /// Deletes a world folder for good.
 pub async fn delete(instances_dir: &Path, id: &str, world_folder: &str) -> Result<(), AppError> {
     instance::validate_id(id)?;
@@ -242,11 +313,23 @@ mod tests {
 
     /// Builds a valid gzipped `level.dat` with the given world name.
     fn test_level_dat(name: &str) -> Vec<u8> {
-        let data = Value::Compound(HashMap::from([
+        test_level_dat_with_mode(name, None, false)
+    }
+
+    /// Builds a gzipped `level.dat` with a game mode (`0` = survival,
+    /// `1` = creative, ...) and an optional hardcore flag.
+    fn test_level_dat_with_mode(name: &str, game_type: Option<i32>, hardcore: bool) -> Vec<u8> {
+        let mut data = HashMap::from([
             ("LevelName".to_string(), Value::String(name.to_string())),
             ("LastPlayed".to_string(), Value::Long(1_234)),
-        ]));
-        let root = Value::Compound(HashMap::from([("Data".to_string(), data)]));
+        ]);
+        if let Some(game_type) = game_type {
+            data.insert("GameType".to_string(), Value::Int(game_type));
+        }
+        if hardcore {
+            data.insert("hardcore".to_string(), Value::Byte(1));
+        }
+        let root = Value::Compound(HashMap::from([("Data".to_string(), Value::Compound(data))]));
         let nbt = fastnbt::to_bytes(&root).expect("NBT should serialize");
         let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
         std::io::Write::write_all(&mut gz, &nbt).expect("gzip write should work");
@@ -336,6 +419,69 @@ mod tests {
         let (_temp, instances, id) = temp_instance().await;
         assert!(backup(&instances, &id, "Nope").await.is_err());
         assert!(backup(&instances, &id, "../evil").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn list_reads_the_game_mode_of_a_world() {
+        let (_temp, instances, id) = temp_instance().await;
+        let world = saves_dir(&instances, &id).join("Creative");
+        fs::create_dir_all(&world).await.unwrap();
+        fs::write(
+            world.join("level.dat"),
+            test_level_dat_with_mode("Creative World", Some(1), false),
+        )
+        .await
+        .unwrap();
+
+        let worlds = list(&instances, &id).await.expect("list should succeed");
+        assert_eq!(worlds[0].game_mode.as_deref(), Some("Creative"));
+    }
+
+    #[tokio::test]
+    async fn hardcore_worlds_are_named_hardcore() {
+        let (_temp, instances, id) = temp_instance().await;
+        let world = saves_dir(&instances, &id).join("Hard");
+        fs::create_dir_all(&world).await.unwrap();
+        fs::write(
+            world.join("level.dat"),
+            test_level_dat_with_mode("Hard World", Some(0), true),
+        )
+        .await
+        .unwrap();
+
+        let worlds = list(&instances, &id).await.expect("list should succeed");
+        assert_eq!(worlds[0].game_mode.as_deref(), Some("Hardcore"));
+    }
+
+    #[tokio::test]
+    async fn a_world_without_a_game_type_has_no_game_mode() {
+        let (_temp, instances, id) = temp_instance().await;
+        create_world(&instances, &id, "Plain", "Plain")
+            .await
+            .expect("world should be created");
+
+        let worlds = list(&instances, &id).await.expect("list should succeed");
+        assert_eq!(worlds[0].game_mode, None);
+    }
+
+    #[tokio::test]
+    async fn read_icon_returns_the_world_picture_or_nothing() {
+        let (_temp, instances, id) = temp_instance().await;
+        create_world(&instances, &id, "WithIcon", "With Icon")
+            .await
+            .expect("world should be created");
+        // A world without an icon gives an empty string, not an error.
+        assert_eq!(
+            read_icon(&instances, &id, "WithIcon").await.unwrap(),
+            String::new()
+        );
+
+        let world = saves_dir(&instances, &id).join("WithIcon");
+        fs::write(world.join("icon.png"), b"pngbytes")
+            .await
+            .unwrap();
+        let url = read_icon(&instances, &id, "WithIcon").await.unwrap();
+        assert!(url.starts_with("data:image/png;base64,"));
     }
 
     #[tokio::test]

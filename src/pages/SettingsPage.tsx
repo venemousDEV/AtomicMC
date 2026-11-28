@@ -1,7 +1,7 @@
 // Settings page: appearance (theme and language — applied and remembered
 // immediately) and the global defaults every new instance starts
 // with (memory, extra JVM arguments). Per-instance settings live in the
-// instance settings dialog on the Instances page.
+// instance Settings page reached from the Instances page.
 
 import { useEffect, useState } from "react";
 import { Check, LoaderCircle, RotateCw, Save } from "lucide-react";

@@ -3,7 +3,8 @@
 // Navigation uses react-router.
 
 import { useEffect, useState } from "react";
-import { Outlet } from "react-router";
+import { Outlet, useLocation } from "react-router";
+import { cn } from "cn";
 
 import { Sidebar } from "@/components/shell/Sidebar";
 import { TitleBar } from "@/components/shell/TitleBar";
@@ -23,6 +24,11 @@ import {
 export default function AppLayout() {
   const [theme, setTheme] = useState<Theme>(() => getStoredTheme());
   const [defaultAccount, setDefaultAccount] = useState<Account | null>(null);
+  // The current route; used to fade the page content in on every change.
+  const location = useLocation();
+  // Instance workspaces own their full-height header and scrolling content.
+  const pathParts = location.pathname.split("/").filter(Boolean);
+  const isWorkspacePage = pathParts[0] === "instances" && pathParts.length >= 2;
 
   // Keep the sidebar in sync with Settings and Windows theme changes.
   useEffect(() => {
@@ -63,9 +69,25 @@ export default function AppLayout() {
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <Sidebar defaultAccount={defaultAccount} theme={theme} onThemeChange={changeTheme} />
 
-        {/* The page area scrolls on its own, with the 24px page padding. */}
-        <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-6">
-          <Outlet />
+        {/* Normal pages scroll with the standard 24px page padding. Instance
+            workspaces manage their header and inner scroll areas instead. */}
+        <main
+          className={cn(
+            "min-w-0 flex-1",
+            isWorkspacePage
+              ? "overflow-hidden"
+              : "overflow-x-hidden overflow-y-auto p-6",
+          )}
+        >
+          {/* Route changes fade the page content in (150ms, opacity only).
+              Instance tabs keep one page instance alive so their local state
+              is not lost when only the URL changes. */}
+          <div
+            key={isWorkspacePage ? `workspace:${pathParts[1] ?? ""}` : location.pathname}
+            className={cn("page-fade", isWorkspacePage && "flex h-full min-h-0 flex-col")}
+          >
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

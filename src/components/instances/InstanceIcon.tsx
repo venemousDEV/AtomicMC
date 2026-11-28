@@ -43,24 +43,24 @@ export interface BuiltInIcon {
 
 /** The built-in set shown in the icon picker and on the cards. */
 export const BUILT_IN_ICONS: ReadonlyArray<BuiltInIcon> = [
-  { key: "blocks", name: "Blocks", Icon: Blocks, color: "text-emerald-500" },
-  { key: "grass", name: "Grass", Icon: Sprout, color: "text-lime-600" },
-  { key: "tree", name: "Tree", Icon: TreePine, color: "text-green-600" },
-  { key: "pickaxe", name: "Mining", Icon: Pickaxe, color: "text-slate-400" },
-  { key: "swords", name: "Combat", Icon: Swords, color: "text-red-500" },
-  { key: "tnt", name: "TNT", Icon: Bomb, color: "text-orange-500" },
-  { key: "gem", name: "Diamonds", Icon: Gem, color: "text-cyan-400" },
-  { key: "heart", name: "Health", Icon: Heart, color: "text-rose-500" },
-  { key: "creeper", name: "Creeper", Icon: Ghost, color: "text-emerald-400" },
-  { key: "skeleton", name: "Skeleton", Icon: Skull, color: "text-neutral-300" },
-  { key: "endermite", name: "Bugs", Icon: Bug, color: "text-purple-400" },
-  { key: "flame", name: "Nether", Icon: Flame, color: "text-orange-400" },
-  { key: "end", name: "The End", Icon: Globe, color: "text-violet-400" },
-  { key: "mountain", name: "Mountains", Icon: Mountain, color: "text-stone-400" },
-  { key: "ocean", name: "Ocean", Icon: Fish, color: "text-sky-500" },
-  { key: "farm", name: "Farming", Icon: Egg, color: "text-amber-500" },
-  { key: "rocket", name: "Elytra", Icon: Rocket, color: "text-indigo-400" },
-  { key: "crown", name: "Hardcore", Icon: Crown, color: "text-yellow-500" },
+  { key: "blocks", name: "Blocks", Icon: Blocks, color: "text-link" },
+  { key: "grass", name: "Grass", Icon: Sprout, color: "text-link" },
+  { key: "tree", name: "Tree", Icon: TreePine, color: "text-muted-foreground" },
+  { key: "pickaxe", name: "Mining", Icon: Pickaxe, color: "text-muted-foreground" },
+  { key: "swords", name: "Combat", Icon: Swords, color: "text-destructive-text" },
+  { key: "tnt", name: "TNT", Icon: Bomb, color: "text-destructive-text" },
+  { key: "gem", name: "Diamonds", Icon: Gem, color: "text-link" },
+  { key: "heart", name: "Health", Icon: Heart, color: "text-destructive-text" },
+  { key: "creeper", name: "Creeper", Icon: Ghost, color: "text-link" },
+  { key: "skeleton", name: "Skeleton", Icon: Skull, color: "text-muted-foreground" },
+  { key: "endermite", name: "Bugs", Icon: Bug, color: "text-link" },
+  { key: "flame", name: "Nether", Icon: Flame, color: "text-link" },
+  { key: "end", name: "The End", Icon: Globe, color: "text-link" },
+  { key: "mountain", name: "Mountains", Icon: Mountain, color: "text-muted-foreground" },
+  { key: "ocean", name: "Ocean", Icon: Fish, color: "text-link" },
+  { key: "farm", name: "Farming", Icon: Egg, color: "text-link" },
+  { key: "rocket", name: "Elytra", Icon: Rocket, color: "text-muted-foreground" },
+  { key: "crown", name: "Hardcore", Icon: Crown, color: "text-link" },
 ];
 
 /** Finds a built-in icon by its storage key (null when unknown). */
@@ -72,9 +72,14 @@ export function findBuiltInIcon(key: string): BuiltInIcon | null {
 // re-rendering the grid does not re-read the file for every card.
 const customIconCache = new Map<string, string>();
 
-/** Drops a cached custom icon (called after it was changed or removed). */
+// Open viewers listen for icon changes, so a card or header that is already
+// on screen shows the new picture instead of the old cached one.
+const customIconListeners = new Map<string, Set<() => void>>();
+
+/** Drops a cached custom icon and asks open viewers to load the new one. */
 export function invalidateCustomIconCache(instanceId: string): void {
   customIconCache.delete(instanceId);
+  customIconListeners.get(instanceId)?.forEach((listener) => listener());
 }
 
 /**
@@ -85,6 +90,21 @@ export function useCustomIconUrl(instanceId: string, enabled: boolean): string |
   const [url, setUrl] = useState<string | null>(() =>
     enabled ? (customIconCache.get(instanceId) ?? null) : null,
   );
+  // Bumped when the icon changes, so the picture is read again.
+  const [reloadKey, setReloadKey] = useState(0);
+
+  // Watch for icon changes while this component is on screen.
+  useEffect(() => {
+    if (!enabled) return;
+    const listeners = customIconListeners.get(instanceId) ?? new Set<() => void>();
+    const listener = () => setReloadKey((current) => current + 1);
+    listeners.add(listener);
+    customIconListeners.set(instanceId, listeners);
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size === 0) customIconListeners.delete(instanceId);
+    };
+  }, [instanceId, enabled]);
 
   useEffect(() => {
     if (!enabled) {
@@ -110,7 +130,7 @@ export function useCustomIconUrl(instanceId: string, enabled: boolean): string |
     return () => {
       cancelled = true;
     };
-  }, [instanceId, enabled]);
+  }, [instanceId, enabled, reloadKey]);
 
   return url;
 }

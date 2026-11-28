@@ -191,7 +191,7 @@ export function InstallProgressDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {done ? (
-              <CircleCheck className="size-5 text-emerald-500" />
+              <CircleCheck className="size-5 text-link" />
             ) : error ? (
               <CircleAlert className="size-5 text-destructive" />
             ) : null}
@@ -222,8 +222,9 @@ export function InstallProgressDialog({
             {/* The progress bar itself. */}
             <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
               <div
-                className="h-full rounded-full bg-primary transition-[width] duration-200"
-                style={{ width: `${percent}%` }}
+                // The fill grows with scaleX, never with the width.
+                className="progress-fill h-full w-full rounded-full bg-primary"
+                style={{ transform: `scaleX(${percent / 100})` }}
                 role="progressbar"
                 aria-valuenow={percent}
                 aria-valuemin={0}

@@ -15,6 +15,7 @@ function Tabs({
   )
 }
 
+// The track is a segmented-control surface with a control-border edge.
 function TabsList({
   className,
   ...props
@@ -23,8 +24,9 @@ function TabsList({
     <TabsPrimitive.List
       data-slot="tabs-list"
       className={cn(
-        "bg-muted text-muted-foreground inline-flex h-9 w-fit items-center justify-center rounded-lg p-[3px]",
-        className,
+        "inline-flex h-9 w-fit items-center justify-center rounded-md border border-control-border p-0.5",
+        "bg-surface-variant text-muted-foreground dark:bg-surface-container",
+        className
       )}
       {...props}
     />
@@ -39,8 +41,17 @@ function TabsTrigger({
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "data-[state=active]:bg-background data-[state=active]:text-foreground focus-visible:border-ring focus-visible:ring-ring/50 text-muted-foreground inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap transition-[color,box-shadow] focus-visible:ring-[3px] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 data-[state=active]:shadow-sm [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        className,
+        "relative inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-sm px-3",
+        "text-[13px] font-bold leading-[18px] whitespace-nowrap",
+        "text-muted-foreground transition-state",
+        "outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "disabled:pointer-events-none disabled:opacity-50",
+        // Selected fill plus an inset 3px indicator bar, so selection is not
+        // communicated by fill color alone.
+        "data-[state=active]:bg-selected data-[state=active]:text-selected-foreground",
+        "data-[state=active]:shadow-[inset_0_-3px_0_var(--indicator)]",
+        "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        className
       )}
       {...props}
     />

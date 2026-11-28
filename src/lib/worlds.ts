@@ -14,6 +14,8 @@ export interface World {
   size: number;
   /** Last played time (ms since epoch) or null when unknown. */
   lastPlayed: number | null;
+  /** Game mode of the world ("Survival", "Creative", ...) or null. */
+  gameMode: string | null;
 }
 
 /** Lists the worlds of one instance, sorted by name. */
@@ -29,6 +31,11 @@ export function backupWorld(instanceId: string, worldFolder: string): Promise<st
 /** Deletes a world folder for good. */
 export function deleteWorld(instanceId: string, worldFolder: string): Promise<void> {
   return invoke<void>("delete_world", { instanceId, worldFolder });
+}
+
+/** Returns a world's icon.png as a data: URL (empty when it has no icon). */
+export function readWorldIcon(instanceId: string, worldFolder: string): Promise<string> {
+  return invoke<string>("read_world_icon", { instanceId, worldFolder });
 }
 
 /** Formats a byte count as KB/MB for the world list. */

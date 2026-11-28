@@ -187,12 +187,14 @@ function UpdatesSection() {
           {/* Simple progress bar; width is unknown until the server reports a total. */}
           <div className="h-2 w-full overflow-hidden rounded bg-muted">
             <div
-              className="h-full bg-primary transition-all"
+              // The fill grows with scaleX, never with the width.
+              className="progress-fill h-full w-full bg-primary"
               style={{
-                width:
+                transform: `scaleX(${
                   total !== null && total > 0
-                    ? `${Math.min(100, (received / total) * 100).toFixed(1)}%`
-                    : "10%",
+                    ? Math.min(1, received / total).toFixed(3)
+                    : "0.1"
+                })`,
               }}
             />
           </div>

@@ -42,3 +42,15 @@ export function setShaderPackEnabled(
 ): Promise<void> {
   return invoke<void>("set_shader_pack_enabled", { instanceId, filename, enabled });
 }
+
+/**
+ * Deletes a pack (file or folder) for good and clears its options.txt entry.
+ * `kind` is the project type: "resourcepack" or "shader".
+ */
+export function removePack(
+  instanceId: string,
+  kind: "resourcepack" | "shader",
+  filename: string,
+): Promise<void> {
+  return invoke<void>("remove_pack", { instanceId, kind, filename });
+}

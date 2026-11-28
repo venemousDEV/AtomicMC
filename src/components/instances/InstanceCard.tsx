@@ -1,108 +1,86 @@
-// One tile in the instances grid: placeholder icon, name, Minecraft version
-// and when it was last played. Right-clicking the card (or using the "..."
-// button) opens Edit / Duplicate / Delete. The footer plays the game, shows
-// a Running state with Kill / Log while it runs, and offers Install when the
-// version is not downloaded yet.
+// One tile in the instances grid. It follows the calm card layout from
+// DESIGN.md and shares its actions menu with the list view.
 
 import { useState } from "react";
-import {
-  Copy,
-  Download,
-  FileArchive,
-  LoaderCircle,
-  MoreVertical,
-  PackageOpen,
-  Pencil,
-  Play,
-  ScrollText,
-  Square,
-  Trash2,
-} from "lucide-react";
+import { Clock3, Download, LoaderCircle, Play, ScrollText, Square } from "lucide-react";
+import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { StatusBadge } from "@/components/StatusBadge";
+import { InlineInstanceName } from "@/components/instances/InlineInstanceName";
+import { InstanceActionsMenu } from "@/components/instances/InstanceActionsMenu";
 import { InstanceIcon } from "@/components/instances/InstanceIcon";
+import {
+  formatLastPlayed,
+  formatLoaderName,
+  formatPlayTime,
+} from "@/components/instances/instanceFormat";
 import type { Instance } from "@/lib/instances";
 
-/** Human-friendly "last played" text from an epoch-milliseconds timestamp. */
-export function formatLastPlayed(timestamp: number | null): string {
-  if (timestamp === null) return "Never played";
-  const date = new Date(timestamp);
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-  if (timestamp >= startOfToday.getTime()) {
-    return `Today, ${date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
-  }
-  const startOfYesterday = startOfToday.getTime() - 24 * 60 * 60 * 1000;
-  if (timestamp >= startOfYesterday) return "Yesterday";
-  return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-}
-
-/**
- * Human-friendly total play time from seconds ("3h 25m", "45m").
- * Empty for 0 so never-played cards stay clean.
- */
-export function formatPlayTime(seconds: number): string {
-  if (seconds <= 0) return "";
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  if (hours > 0) return `${hours}h ${minutes}m played`;
-  if (minutes > 0) return `${minutes}m played`;
-  return "Under a minute played";
-}
-
 interface InstanceCardProps {
+  /** The instance shown by this card. */
   instance: Instance;
-  /** Called when the user picks "Edit" in the menu. */
-  onEdit: (instance: Instance) => void;
-  /** Called when the user picks "Delete" in the menu (confirm happens next). */
+  /** All group names available in the move-to-group menu. */
+  groups: string[];
+  /** Called when the user chooses "Settings". */
+  onSettings: (instance: Instance) => void;
+  /** Called when the user chooses "Delete". */
   onDelete: (instance: Instance) => void;
-  /** Called when the user picks "Duplicate" in the menu. */
+  /** Called when the user chooses "Duplicate". */
   onDuplicate: (instance: Instance) => void;
-  /** Called when the user picks "Export as .mrpack" in the menu. */
-  onExportMrpack: (instance: Instance) => void;
-  /** Called when the user picks "Export as .zip" in the menu. */
-  onExportZip: (instance: Instance) => void;
-  /** Called when the user presses "Install" for a missing version. */
+  /** Called when the user chooses "Rename". */
+  onRename: (instance: Instance) => void;
+  /** Called when the user chooses "Open folder". */
+  onOpenFolder: (instance: Instance) => void;
+  /** Called when the user chooses a destination in "Move to group". */
+  onMoveToGroup: (instance: Instance, group: string | null) => void;
+  /** Called when the user chooses an export format. */
+  onExport: (instance: Instance, kind: "mrpack" | "zip") => void;
+  /** Called when the user presses "Install" for missing files. */
   onInstall: (instance: Instance) => void;
   /** Called when the user presses "Play". */
   onPlay: (instance: Instance) => void;
-  /** Called when the user presses "Kill" while the game runs. */
+  /** Called when the user presses "Stop". */
   onKill: (instance: Instance) => void;
-  /** Called when the user wants to see this instance's log. */
+  /** Called when the user chooses "Show logs". */
   onShowLog: (instance: Instance) => void;
   /** Called when the user starts dragging this card between groups. */
   onDragStart: (instance: Instance) => void;
-  /** Called when a drag of this card ended (dropped or cancelled). */
+  /** Called when a drag of this card ended. */
   onDragEnd: () => void;
-  /** Whether this instance's Minecraft version is already installed. */
+  /** Whether this instance's Minecraft files are already installed. */
   installed: boolean;
-  /** Whether the game of this instance is running right now. */
+  /** Whether the game is running right now. */
   running: boolean;
-  /** True while the game is starting (install + spawn in progress). */
+  /** True while the game is starting. */
   launching: boolean;
   /** Whether any log lines were collected for this instance. */
   hasLog: boolean;
-  /** True while a duplicate/delete on exactly this instance is running. */
+  /** True while an action on this instance is running. */
   busy: boolean;
-  /** True while this card is the one being dragged (dims it). */
+  /** True while this card is being dragged. */
   dragging: boolean;
+  /** Whether this card's name is being edited in place. */
+  renaming: boolean;
+  /** Starts inline renaming. */
+  onRenameStart: (instance: Instance) => void;
+  /** Cancels inline renaming. */
+  onRenameCancel: () => void;
+  /** Saves an inline rename and reports whether it succeeded. */
+  onRenameSave: (instance: Instance, name: string) => Promise<boolean>;
 }
 
-/** One instance tile; the menu opens from right-click or the "..." button. */
+/** One instance tile; the menu opens from right-click or the three-dot button. */
 export function InstanceCard({
   instance,
-  onEdit,
+  groups,
+  onSettings,
   onDelete,
   onDuplicate,
-  onExportMrpack,
-  onExportZip,
+  onRename,
+  onOpenFolder,
+  onMoveToGroup,
+  onExport,
   onInstall,
   onPlay,
   onKill,
@@ -115,136 +93,160 @@ export function InstanceCard({
   hasLog,
   busy,
   dragging,
+  renaming,
+  onRenameStart,
+  onRenameCancel,
+  onRenameSave,
 }: InstanceCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <div
-      // Right-click opens the same menu as the "..." button.
+    <article
       onContextMenu={(event) => {
         event.preventDefault();
         setMenuOpen(true);
       }}
-      // Cards can be dragged onto a group section to move the instance.
-      draggable
+      draggable={!renaming}
       onDragStart={(event) => {
-        // The id travels in the payload for browsers that want it; the page
-        // also tracks it in state (dragover cannot read the payload).
         event.dataTransfer.setData("text/plain", instance.id);
         event.dataTransfer.effectAllowed = "move";
         onDragStart(instance);
       }}
       onDragEnd={onDragEnd}
-      className={
-        dragging
-          ? "group relative flex flex-col gap-3 rounded-lg border bg-card p-4 opacity-40"
-          : "group relative flex flex-col gap-3 rounded-lg border bg-card p-4 transition-colors hover:border-accent"
-      }
-      // The browser skips cards that are scrolled out of sight, so a page
-      // with many instances stays smooth. The placeholder size keeps the
-      // scrollbar from jumping while the real height is unknown.
-      style={{ contentVisibility: "auto", containIntrinsicSize: "0 220px" }}
+      className={cn(
+        "group relative flex min-h-[158px] flex-col justify-between rounded-md border border-border bg-surface-container p-4 transition-state",
+        "hover:border-link/40",
+        dragging && "opacity-40",
+      )}
+      // Off-screen cards cost no layout or paint until they approach the view.
+      style={{ contentVisibility: "auto", containIntrinsicSize: "0 158px" }}
     >
-      <div className="flex items-start justify-between">
-        {/* Built-in icon or the uploaded image; "" shows the placeholder. */}
-        <InstanceIcon icon={instance.icon} instanceId={instance.id} />
+      <div>
+        <div className="flex min-w-0 items-start gap-3">
+          <InstanceIcon
+            icon={instance.icon}
+            instanceId={instance.id}
+            boxClassName="size-10 shrink-0"
+            glyphClassName="size-5"
+          />
 
-        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Actions for ${instance.name}`}
-              className="opacity-60 group-hover:opacity-100"
-            >
-              {busy ? <LoaderCircle className="animate-spin" /> : <MoreVertical />}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => onEdit(instance)}>
-              <Pencil />
-              Settings…
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onDuplicate(instance)} disabled={busy}>
-              <Copy />
-              Duplicate
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onExportMrpack(instance)} disabled={busy}>
-              <PackageOpen />
-              Export as .mrpack
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onExportZip(instance)} disabled={busy}>
-              <FileArchive />
-              Export as .zip
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={() => onDelete(instance)} disabled={busy}>
-              <Trash2 />
-              Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+          <div className="min-w-0 flex-1">
+            <InlineInstanceName
+              value={instance.name}
+              editing={renaming}
+              onStartRename={() => onRenameStart(instance)}
+              onCancelRename={onRenameCancel}
+              onSave={(name) => onRenameSave(instance, name)}
+            />
+            <p className="mt-0.5 truncate text-[12px] leading-4 text-muted-foreground">
+              {instance.mcVersion} - {formatLoaderName(instance.loader)}
+            </p>
+          </div>
 
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-medium" title={instance.notes || instance.name}>
-          {instance.name}
-        </p>
-        <p className="text-muted-foreground text-sm">Minecraft {instance.mcVersion}</p>
-        <p className="text-muted-foreground text-xs">{formatLastPlayed(instance.lastPlayed)}</p>
+          {running && <StatusBadge status="running" className="shrink-0" />}
+        </div>
+
+        <div className="mt-3 flex items-center gap-1.5 text-[12px] leading-4 text-muted-foreground">
+          <Clock3 className="size-3.5 shrink-0" />
+          <span className="truncate">{formatLastPlayed(instance.lastPlayed)}</span>
+        </div>
         {instance.playTime > 0 && (
-          <p className="text-muted-foreground text-xs">{formatPlayTime(instance.playTime)}</p>
+          <p className="mt-1 text-[12px] leading-4 text-muted-foreground">
+            {formatPlayTime(instance.playTime)}
+          </p>
         )}
         {instance.notes.trim() !== "" && (
-          // Two lines max; the full text is in the settings dialog (and as
-          // this line's tooltip).
-          <p className="mt-1 line-clamp-2 text-muted-foreground text-xs" title={instance.notes}>
+          <p
+            className="mt-1 line-clamp-2 text-[12px] leading-4 text-muted-foreground"
+            title={instance.notes}
+          >
             {instance.notes}
           </p>
         )}
       </div>
 
-      {running ? (
-        // While the game runs: show it, and offer the log and Kill.
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-500 text-xs">
-            <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
-            Running
-          </span>
-          <Button size="sm" variant="outline" onClick={() => onShowLog(instance)}>
-            <ScrollText />
-            Log
-          </Button>
-          <Button size="sm" variant="destructive" onClick={() => onKill(instance)}>
-            <Square />
-            Kill
-          </Button>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={() => onPlay(instance)} disabled={busy || launching}>
-            {launching ? <LoaderCircle className="animate-spin" /> : <Play />}
-            {launching ? "Starting…" : "Play"}
-          </Button>
-          {!installed && (
+      <footer className="mt-4 flex items-center justify-between gap-2 border-t border-outline-variant pt-3">
+        <div className="flex min-w-0 items-center gap-1.5">
+          {running ? (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                onClick={() => onKill(instance)}
+                disabled={busy}
+              >
+                <Square />
+                Stop
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => onShowLog(instance)}
+              >
+                <ScrollText />
+                Show logs
+              </Button>
+            </>
+          ) : launching ? (
+            <Button type="button" size="sm" disabled>
+              <LoaderCircle className="animate-spin" />
+              Starting…
+            </Button>
+          ) : !installed ? (
             <Button
+              type="button"
               size="sm"
-              variant="outline"
               onClick={() => onInstall(instance)}
-              disabled={busy || launching}
+              disabled={busy}
             >
               <Download />
               Install
             </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => onPlay(instance)}
+              disabled={busy}
+            >
+              <Play />
+              Play
+            </Button>
           )}
-          {hasLog && (
-            <Button size="sm" variant="ghost" onClick={() => onShowLog(instance)}>
-              Log
+
+          {!running && hasLog && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => onShowLog(instance)}
+            >
+              <ScrollText />
+              Show logs
             </Button>
           )}
         </div>
-      )}
-    </div>
+
+        <InstanceActionsMenu
+          instance={instance}
+          groups={groups}
+          running={running}
+          installed={installed}
+          busy={busy || renaming}
+          open={menuOpen}
+          onOpenChange={setMenuOpen}
+          onPlay={onPlay}
+          onOpenFolder={onOpenFolder}
+          onDuplicate={onDuplicate}
+          onRename={onRename}
+          onMoveToGroup={onMoveToGroup}
+          onExport={onExport}
+          onSettings={onSettings}
+          onDelete={onDelete}
+        />
+      </footer>
+    </article>
   );
 }
-

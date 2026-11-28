@@ -1,8 +1,9 @@
-// Top-level routing: the app layout wraps all four pages.
-// HashRouter is used instead of BrowserRouter because Tauri serves the
+// Top-level routing: the app layout wraps the main pages and instance tabs.
+// A hash data router is used instead of BrowserRouter because Tauri serves the
 // frontend from a custom protocol where `#/route` style URLs are safest.
 
-import { HashRouter, Route, Routes } from "react-router";
+import { lazy, Suspense } from "react";
+import { createHashRouter, Navigate, RouterProvider, useParams } from "react-router";
 
 import { Toaster } from "@/components/ui/sonner";
 import { I18nProvider } from "@/i18n";
@@ -11,22 +12,60 @@ import InstancesPage from "@/pages/InstancesPage";
 import AccountsPage from "@/pages/AccountsPage";
 import SettingsPage from "@/pages/SettingsPage";
 import AboutPage from "@/pages/AboutPage";
+import InstancePage from "@/pages/InstancePage";
+import NewInstancePage from "@/pages/NewInstancePage";
+import BrowseModsPage from "@/pages/BrowseModsPage";
+
+// Development-only component gallery. The dynamic import is folded away in
+// production builds, and the route is never added there.
+const DevComponentsPage = import.meta.env.DEV
+  ? lazy(() => import("@/pages/DevComponentsPage"))
+  : null;
+
+function DevComponentsRoute() {
+  if (DevComponentsPage === null) return null;
+  return (
+    <Suspense
+      fallback={<p className="p-6 text-[13px] text-muted-foreground">Loading gallery...</p>}
+    >
+      <DevComponentsPage />
+    </Suspense>
+  );
+}
+
+/** Sends /instances/:id to the Overview tab of that instance. */
+function InstanceDefaultRoute() {
+  const { id = "" } = useParams<{ id: string }>();
+  return <Navigate to={`/instances/${encodeURIComponent(id)}/overview`} replace />;
+}
+
+// The data router also lets forms block navigation when they have unsaved
+// changes. Hash URLs keep working the same way in the Tauri webview.
+const router = createHashRouter([
+  {
+    element: <AppLayout />,
+    children: [
+      { index: true, element: <InstancesPage /> },
+      { path: "instances/new", element: <NewInstancePage /> },
+      { path: "instances/:id", element: <InstanceDefaultRoute /> },
+      { path: "instances/:id/mods/browse", element: <BrowseModsPage /> },
+      { path: "instances/:id/:tab", element: <InstancePage /> },
+      { path: "accounts", element: <AccountsPage /> },
+      { path: "settings", element: <SettingsPage /> },
+      { path: "about", element: <AboutPage /> },
+      ...(import.meta.env.DEV
+        ? [{ path: "dev/components", element: <DevComponentsRoute /> }]
+        : []),
+    ],
+  },
+]);
 
 export default function App() {
   return (
     <I18nProvider>
-      <HashRouter>
-        <Routes>
-          <Route element={<AppLayout />}>
-            <Route index element={<InstancesPage />} />
-            <Route path="accounts" element={<AccountsPage />} />
-            <Route path="settings" element={<SettingsPage />} />
-            <Route path="about" element={<AboutPage />} />
-          </Route>
-        </Routes>
-        {/* Toast notifications, shown bottom-right on top of everything. */}
-        <Toaster position="bottom-right" richColors={false} />
-      </HashRouter>
+      <RouterProvider router={router} />
+      {/* Toast notifications, shown bottom-right on top of everything. */}
+      <Toaster position="bottom-right" richColors={false} />
     </I18nProvider>
   );
 }

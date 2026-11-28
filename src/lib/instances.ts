@@ -18,7 +18,7 @@ export interface Instance {
   /** The loader's version, or null for vanilla. */
   loaderVersion: string | null;
   javaPath: string | null;
-  /** Free-form user notes shown in the settings dialog. */
+  /** Free-form user notes shown on the instance card and Overview page. */
   notes: string;
   memoryMin: number;
   memoryMax: number;

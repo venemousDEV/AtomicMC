@@ -2,8 +2,8 @@
 // of lines while starting, so updating React once per line would make the
 // whole launcher sluggish.
 //
-// The store is deliberately separate from the Instances page: only the log
-// dialog subscribes to changing line arrays. The page subscribes to a
+// The store is deliberately separate from the Instances page: only the open
+// log panel subscribes to changing line arrays. The page subscribes to a
 // separate "has any log" snapshot, which changes only when the first line
 // arrives. This keeps the instance-card grid still while a game is running.
 
@@ -147,6 +147,12 @@ export function useHasGameLogs(): ReadonlySet<string> {
 
 /** Subscribes to one instance's changing log lines. */
 export function useGameLogLines(instanceId: string | null): GameLogLine[] {
+  // The Logs tab can be opened directly, so make sure the app-wide event
+  // subscription is running even when the Instances page is not mounted.
+  useEffect(() => {
+    ensureSubscription();
+  }, []);
+
   const getSnapshot = useCallback(
     () => getGameLogLines(instanceId),
     [instanceId],

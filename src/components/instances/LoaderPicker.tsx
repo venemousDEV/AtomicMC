@@ -1,18 +1,28 @@
 // Loader picker: a select for the mod loader (None/Fabric/Quilt) plus, when
-// one is chosen, a select for its version. The version list is fetched from
-// the loader's meta API for the instance's Minecraft version and shows a
-// loading / error state while doing so. Shared by the create and settings
-// dialogs.
+// one is chosen, a select for its version. The list comes from the loader's
+// meta API for the selected Minecraft version.
 
 import { useEffect, useState } from "react";
+import { RotateCw } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   listLoaderVersions,
   LOADERS,
   loaderLabel,
   type Loader,
 } from "@/lib/loaders";
+
+/** Placeholder value used because Radix reserves an empty string. */
+const NO_VERSION = "__no_version__";
 
 interface LoaderPickerProps {
   /** The currently chosen loader. */
@@ -25,27 +35,30 @@ interface LoaderPickerProps {
   onLoaderChange: (loader: Loader) => void;
   /** Called when the user picks another loader version. */
   onVersionChange: (version: string) => void;
+  /** Message shown under the version field when it is not filled in yet. */
+  versionError?: string;
+  /** Shows the two fields side by side on the new-instance page. */
+  layout?: "stacked" | "inline";
 }
 
-/** Tailwind classes shared by both selects (no shadcn select component). */
-const selectClass =
-  "border-input focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-md border bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50";
-
-/** The mod loader + version pickers, as two labelled selects. */
+/** Mod loader and loader-version dropdowns. */
 export function LoaderPicker({
   loader,
   loaderVersion,
   mcVersion,
   onLoaderChange,
   onVersionChange,
+  versionError,
+  layout = "stacked",
 }: LoaderPickerProps) {
   const [versions, setVersions] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  // Reload the version list whenever the loader or the Minecraft version
-  // changes (vanilla needs no list at all; no Minecraft version chosen yet
-  // means there is nothing to ask the meta API for).
+  // Reload whenever the loader, Minecraft version or Retry button changes.
+  // Vanilla needs no list, and no Minecraft version means there is nothing to
+  // ask the meta API for yet.
   useEffect(() => {
     if (loader === "none" || mcVersion.trim() === "") {
       setVersions(null);
@@ -69,58 +82,94 @@ export function LoaderPicker({
     return () => {
       cancelled = true;
     };
-  }, [loader, mcVersion]);
+  }, [loader, mcVersion, reloadKey]);
+
+  const versionPlaceholder =
+    loading
+      ? "Loading versions…"
+      : error !== null
+        ? "Could not load versions"
+        : versions !== null && versions.length === 0
+          ? `No ${loaderLabel(loader)} version for ${mcVersion}`
+          : "Choose a version…";
 
   return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor="loader-select">Mod loader</Label>
-      <select
-        id="loader-select"
-        className={selectClass}
-        value={loader}
-        onChange={(event) => {
-          onLoaderChange(event.target.value as Loader);
-          onVersionChange("");
-        }}
-      >
-        {LOADERS.map((name) => (
-          <option key={name} value={name}>
-            {loaderLabel(name)}
-          </option>
-        ))}
-      </select>
+    <div className={layout === "inline" ? "grid grid-cols-2 gap-4" : "flex flex-col gap-2"}>
+      <div className="flex min-w-0 flex-col gap-2">
+        <Label htmlFor="loader-select">Mod loader</Label>
+        <Select
+          value={loader}
+          onValueChange={(value) => {
+            onLoaderChange(value as Loader);
+            onVersionChange("");
+          }}
+        >
+          <SelectTrigger id="loader-select" aria-label="Mod loader">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {LOADERS.map((name) => (
+              <SelectItem key={name} value={name}>
+                {loaderLabel(name)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
       {loader !== "none" && (
-        <div className="flex flex-col gap-2">
+        <div className="flex min-w-0 flex-col gap-2">
           <Label htmlFor="loader-version-select">
             {loaderLabel(loader)} version
           </Label>
-          <select
-            id="loader-version-select"
-            className={selectClass}
-            value={loaderVersion}
+          <Select
+            value={loaderVersion || NO_VERSION}
             disabled={loading || error !== null || versions === null}
-            onChange={(event) => onVersionChange(event.target.value)}
+            onValueChange={(value) => onVersionChange(value === NO_VERSION ? "" : value)}
           >
-            <option value="">
-              {loading
-                ? "Loading versions…"
-                : error !== null
-                  ? "Could not load versions"
-                  : versions !== null && versions.length === 0
-                    ? `No ${loaderLabel(loader)} version for ${mcVersion}`
-                    : "Choose a version…"}
-            </option>
-            {versions?.map((version) => (
-              <option key={version} value={version}>
-                {version}
-              </option>
-            ))}
-          </select>
-          {error !== null && (
-            <p className="text-destructive text-xs">
-              Loading failed: {error}
+            <SelectTrigger
+              id="loader-version-select"
+              aria-label={`${loaderLabel(loader)} version`}
+              aria-invalid={error !== null || versionError !== undefined}
+              aria-describedby={
+                versionError !== undefined ? "loader-version-error" : undefined
+              }
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_VERSION}>{versionPlaceholder}</SelectItem>
+              {versions?.map((version) => (
+                <SelectItem key={version} value={version}>
+                  {version}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {versionError !== undefined && (
+            <p
+              id="loader-version-error"
+              role="alert"
+              className="text-[12px] leading-4 text-destructive-text"
+            >
+              {versionError}
             </p>
+          )}
+          {error !== null && (
+            <div className="flex flex-col items-start gap-1">
+              <p className="text-[12px] leading-4 text-destructive-text">
+                Could not load loader versions. {error}
+              </p>
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
+                onClick={() => setReloadKey((current) => current + 1)}
+              >
+                <RotateCw />
+                Retry
+              </Button>
+            </div>
           )}
         </div>
       )}

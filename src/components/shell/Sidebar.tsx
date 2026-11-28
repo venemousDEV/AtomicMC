@@ -13,7 +13,7 @@ import {
   Sun,
   Users,
 } from "lucide-react";
-import { Link, NavLink } from "react-router";
+import { Link, NavLink, useLocation } from "react-router";
 import { cn } from "cn";
 
 import { AccountAvatar } from "@/components/shell/AccountAvatar";
@@ -32,7 +32,8 @@ import { isTheme } from "@/lib/theme";
 import { useI18n, type MessageKey } from "@/i18n";
 
 // One entry per page shown in the sidebar; add new pages here.
-// `end` makes "/" active only on the Instances page itself.
+// `end` keeps "/" from matching unrelated paths. Instance routes are handled
+// separately below so Instances stays selected while an instance is open.
 const NAV_ITEMS: ReadonlyArray<{
   to: string;
   labelKey: MessageKey;
@@ -55,6 +56,7 @@ interface SidebarProps {
 /** The app's left navigation column (220px). */
 export function Sidebar({ defaultAccount, theme, onThemeChange }: SidebarProps) {
   const { t } = useI18n();
+  const location = useLocation();
   const themeOptions: ReadonlyArray<{ value: Theme; label: string; Icon: typeof Monitor }> = [
     { value: "system", label: t("sidebar.theme.system"), Icon: Monitor },
     { value: "light", label: t("sidebar.theme.light"), Icon: Sun },
@@ -77,30 +79,39 @@ export function Sidebar({ defaultAccount, theme, onThemeChange }: SidebarProps) 
             end={end}
             // `NavLink` knows the current URL; react-router passes `isActive`
             // so the active entry can be highlighted.
-            className={({ isActive }) =>
-              cn(
+            className={({ isActive }) => {
+              const selected =
+                isActive ||
+                (to === "/" && location.pathname.startsWith("/instances/"));
+              return cn(
                 "relative flex items-center gap-3 rounded-md px-3 py-2 font-bold text-[15px] leading-5",
-                "transition-colors duration-[120ms] ease-out",
-                isActive
-                  ? // Selected: fill + link text + the 3px left indicator bar,
-                    // so selection never relies on color alone (DESIGN.md).
-                    "bg-selected text-link"
+                "transition-state",
+                selected
+                  ? // Selected: fill + readable selected text + the 3px left
+                    // indicator bar, so selection never relies on color alone
+                    // (DESIGN.md).
+                    "bg-selected text-selected-foreground"
                   : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
-              )
-            }
+              );
+            }}
           >
-            {({ isActive }) => (
-              <>
-                {isActive && (
-                  <span
-                    aria-hidden
-                    className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-[2px] bg-indicator"
-                  />
-                )}
-                <Icon className="size-4 shrink-0" aria-hidden />
-                {t(labelKey)}
-              </>
-            )}
+            {({ isActive }) => {
+              const selected =
+                isActive ||
+                (to === "/" && location.pathname.startsWith("/instances/"));
+              return (
+                <>
+                  {selected && (
+                    <span
+                      aria-hidden
+                      className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-[2px] bg-indicator"
+                    />
+                  )}
+                  <Icon className="size-4 shrink-0" aria-hidden />
+                  {t(labelKey)}
+                </>
+              );
+            }}
           </NavLink>
         ))}
       </nav>
@@ -112,7 +123,7 @@ export function Sidebar({ defaultAccount, theme, onThemeChange }: SidebarProps) 
           to="/accounts"
           className={cn(
             "group flex items-center gap-2.5 rounded-md p-2",
-            "transition-colors duration-[120ms] ease-out hover:bg-accent/50",
+            "transition-state hover:bg-accent/50",
           )}
         >
           <AccountAvatar username={defaultAccount?.username ?? null} />
@@ -125,7 +136,7 @@ export function Sidebar({ defaultAccount, theme, onThemeChange }: SidebarProps) 
             </p>
           </div>
           <ChevronsUpDown
-            className="size-3.5 shrink-0 text-muted-foreground/60 transition-colors group-hover:text-muted-foreground"
+            className="size-3.5 shrink-0 text-muted-foreground/60 transition-state group-hover:text-muted-foreground"
             aria-hidden
           />
         </Link>

@@ -216,6 +216,82 @@ pub async fn set_resource_pack_enabled(
     Ok(())
 }
 
+/// Deletes a resource or shader pack (file or folder) and clears the
+/// options.txt entry that pointed at it, so the game does not keep listing a
+/// pack that is gone.
+///
+/// `kind` is the project type of the pack: `"resourcepack"` or `"shader"`.
+pub async fn remove_pack(
+    instances_dir: &Path,
+    id: &str,
+    kind: &str,
+    filename: &str,
+) -> Result<(), AppError> {
+    instance::validate_id(id)?;
+    validate_name(filename)?;
+    let folder = match kind {
+        "resourcepack" => "resourcepacks",
+        "shader" => "shaderpacks",
+        other => {
+            return Err(AppError::message(format!(
+                "'{other}' is not a resource pack or a shader pack"
+            )));
+        }
+    };
+    let path = packs_dir(instances_dir, id, folder).join(filename);
+    // The file type decides the options.txt entry (files and folders are
+    // listed differently) and how it is deleted.
+    let is_dir = fs::metadata(&path)
+        .await
+        .map(|metadata| metadata.is_dir())
+        .map_err(|_| {
+            AppError::message(format!(
+                "'{filename}' was not found in {folder}/ of this instance"
+            ))
+        })?;
+    if is_dir {
+        fs::remove_dir_all(&path).await?;
+    } else {
+        fs::remove_file(&path).await?;
+    }
+    clear_pack_option(instances_dir, id, kind, filename, is_dir).await?;
+    tracing::info!("Removed {folder}/{filename}");
+    Ok(())
+}
+
+/// Removes the options.txt entry of a pack that was just deleted.
+async fn clear_pack_option(
+    instances_dir: &Path,
+    id: &str,
+    kind: &str,
+    filename: &str,
+    is_dir: bool,
+) -> Result<(), AppError> {
+    let mut options = read_options(instances_dir, id).await?;
+    if kind == "resourcepack" {
+        let entry = pack_entry(filename, is_dir);
+        let mut packs = resource_pack_list(&options);
+        let before = packs.len();
+        packs.retain(|pack| pack != &entry);
+        // Only write options.txt back when an entry really pointed at the
+        // pack that was deleted.
+        if packs.len() == before {
+            return Ok(());
+        }
+        set_option(
+            &mut options,
+            "resourcePacks",
+            serde_json::to_string(&packs)?,
+        );
+    } else if option_value(&options, "shaderPack").trim() == filename {
+        set_option(&mut options, "shaderPack", String::new());
+    } else {
+        // Nothing in options.txt pointed at this pack.
+        return Ok(());
+    }
+    save_options(instances_dir, id, &options).await
+}
+
 /// Lists the shader packs of one instance. The `shaderPack` option holds the
 /// one selected pack's file name (empty or missing = none enabled).
 pub async fn shader_packs(instances_dir: &Path, id: &str) -> Result<Vec<GamePack>, AppError> {
@@ -439,5 +515,75 @@ mod tests {
         assert!(packs.iter().all(|pack| !pack.enabled));
         let options = read_options(&instances, &id).await.unwrap();
         assert_eq!(option_value(&options, "shaderPack"), "");
+    }
+
+    #[tokio::test]
+    async fn removing_a_resource_pack_deletes_it_and_clears_its_entry() {
+        let (_temp, instances, id) =
+            temp_instance_with_options("resourcePacks:[\"vanilla\",\"file/A.zip\"]\n").await;
+        let dir = packs_dir(&instances, &id, "resourcepacks");
+        fs::create_dir_all(&dir).await.unwrap();
+        fs::write(dir.join("A.zip"), b"zip").await.unwrap();
+
+        remove_pack(&instances, &id, "resourcepack", "A.zip")
+            .await
+            .expect("remove should succeed");
+        assert!(!dir.join("A.zip").exists());
+        // The pack is gone, so options.txt must not list it any more.
+        let options = read_options(&instances, &id).await.unwrap();
+        assert_eq!(option_value(&options, "resourcePacks"), "[\"vanilla\"]");
+    }
+
+    #[tokio::test]
+    async fn removing_a_shader_pack_clears_the_selected_pack() {
+        let (_temp, instances, id) = temp_instance_with_options("shaderPack:S.zip\n").await;
+        let dir = packs_dir(&instances, &id, "shaderpacks");
+        fs::create_dir_all(&dir).await.unwrap();
+        fs::write(dir.join("S.zip"), b"zip").await.unwrap();
+
+        remove_pack(&instances, &id, "shader", "S.zip")
+            .await
+            .expect("remove should succeed");
+        assert!(!dir.join("S.zip").exists());
+        let options = read_options(&instances, &id).await.unwrap();
+        assert_eq!(option_value(&options, "shaderPack"), "");
+    }
+
+    #[tokio::test]
+    async fn removing_a_pack_folder_removes_the_whole_folder() {
+        let (_temp, instances, id) =
+            temp_instance_with_options("resourcePacks:[\"folder/B\"]\n").await;
+        let dir = packs_dir(&instances, &id, "resourcepacks");
+        fs::create_dir_all(dir.join("B")).await.unwrap();
+        fs::write(dir.join("B").join("pack.mcmeta"), "{}")
+            .await
+            .unwrap();
+
+        remove_pack(&instances, &id, "resourcepack", "B")
+            .await
+            .expect("remove should succeed");
+        assert!(!dir.join("B").exists());
+        let options = read_options(&instances, &id).await.unwrap();
+        assert_eq!(option_value(&options, "resourcePacks"), "[]");
+    }
+
+    #[tokio::test]
+    async fn removing_a_pack_rejects_unknown_names_and_kinds() {
+        let (_temp, instances, id) = temp_instance_with_options("").await;
+        assert!(
+            remove_pack(&instances, &id, "resourcepack", "../evil")
+                .await
+                .is_err()
+        );
+        assert!(
+            remove_pack(&instances, &id, "resourcepack", "missing.zip")
+                .await
+                .is_err()
+        );
+        assert!(
+            remove_pack(&instances, &id, "mod", "whatever.zip")
+                .await
+                .is_err()
+        );
     }
 }

@@ -49,14 +49,15 @@ export function DeleteConfirmDialog({ instance, onClose, onDeleted }: DeleteConf
     <AlertDialog open={instance !== null} onOpenChange={(open) => !open && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete “{instance?.name}”?</AlertDialogTitle>
+          <AlertDialogTitle>Delete instance '{instance?.name}'?</AlertDialogTitle>
           <AlertDialogDescription>
-            This permanently removes the instance folder, including saves, mods
-            and settings. This action cannot be undone.
+            Its worlds, mods, and settings will be removed permanently.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel autoFocus disabled={deleting}>
+            Cancel
+          </AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             disabled={deleting}
@@ -72,7 +73,7 @@ export function DeleteConfirmDialog({ instance, onClose, onDeleted }: DeleteConf
                 Deleting…
               </>
             ) : (
-              "Delete"
+              "Delete instance"
             )}
           </AlertDialogAction>
         </AlertDialogFooter>

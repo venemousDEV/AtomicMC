@@ -555,6 +555,16 @@ pub async fn delete_world(instance_id: String, world_folder: String) -> Result<(
     extras::worlds::delete(&instances_dir, &instance_id, &world_folder).await
 }
 
+/// The world's `icon.png` as a `data:` URL (empty when the world has none).
+#[tauri::command]
+pub async fn read_world_icon(
+    instance_id: String,
+    world_folder: String,
+) -> Result<String, AppError> {
+    let instances_dir = paths::instances_dir()?;
+    extras::worlds::read_icon(&instances_dir, &instance_id, &world_folder).await
+}
+
 /// The screenshots of one instance (`minecraft/screenshots`), newest first.
 #[tauri::command]
 pub async fn list_screenshots(
@@ -635,6 +645,17 @@ pub async fn set_shader_pack_enabled(
 ) -> Result<(), AppError> {
     let instances_dir = paths::instances_dir()?;
     extras::packs::set_shader_pack_enabled(&instances_dir, &instance_id, &filename, enabled).await
+}
+
+/// Deletes a resource pack or shader pack (file or folder) for good.
+#[tauri::command]
+pub async fn remove_pack(
+    instance_id: String,
+    kind: String,
+    filename: String,
+) -> Result<(), AppError> {
+    let instances_dir = paths::instances_dir()?;
+    extras::packs::remove_pack(&instances_dir, &instance_id, &kind, &filename).await
 }
 
 /// Opens a folder or file inside an instance's folder with the OS file

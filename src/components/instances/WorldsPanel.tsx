@@ -1,12 +1,26 @@
-// The "Worlds" tab of the instance settings dialog: lists the worlds in the
-// instance's saves folder with their name, size and last-played time, plus
-// backup, open-folder and delete actions.
+// The "Worlds" tab of the instance page: lists the worlds in the instance's
+// saves folder with their picture, name, game mode, last-played time and
+// size, plus backup, open-folder and delete actions.
 
 import { useCallback, useEffect, useState } from "react";
-import { Archive, FolderOpen, LoaderCircle, RefreshCw, Trash2 } from "lucide-react";
+import {
+  Archive,
+  FolderOpen,
+  FolderSymlink,
+  Globe,
+  LoaderCircle,
+  Play,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 
+import { EmptyState } from "@/components/EmptyState";
+import { ErrorState } from "@/components/ErrorState";
+import { FramedTable } from "@/components/instances/FramedTable";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { VirtualList } from "@/components/ui/virtual-list";
 import {
   AlertDialog,
@@ -24,40 +38,50 @@ import {
   deleteWorld,
   formatWorldSize,
   listWorlds,
+  readWorldIcon,
   type World,
 } from "@/lib/worlds";
+import { cn } from "cn";
+
+/** The column template shared by the header and every row. */
+const TABLE_COLUMNS = "grid-cols-[40px_minmax(0,1fr)_90px_110px_80px_130px]";
 
 interface WorldsPanelProps {
   /** The instance whose worlds are listed. */
   instance: Instance;
+  /** Starts the game (used by the empty state's Play button). */
+  onPlay: () => void;
+  /** Whether the game is currently starting. */
+  playing: boolean;
 }
 
 /** The worlds tab: one row per world with its actions. */
-export function WorldsPanel({ instance }: WorldsPanelProps) {
+export function WorldsPanel({ instance, onPlay, playing }: WorldsPanelProps) {
   const [worlds, setWorlds] = useState<World[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [reloading, setReloading] = useState(false);
+  const [query, setQuery] = useState("");
   /** The world whose backup/delete is currently running. */
   const [busyFolder, setBusyFolder] = useState<string | null>(null);
   /** The world the delete confirmation dialog is open for. */
   const [deleting, setDeleting] = useState<World | null>(null);
 
-  /** Reloads the world list (after backups and deletes). */
-  const refresh = useCallback(async () => {
-    setReloading(true);
-    try {
-      setWorlds(await listWorlds(instance.id));
+  /** Reloads the world list (after deletes). */
+  const refresh = useCallback(
+    async (showSkeleton = false) => {
+      if (showSkeleton) setWorlds(null);
       setError(null);
-    } catch (err: unknown) {
-      setError(String(err));
-    } finally {
-      setReloading(false);
-    }
-  }, [instance.id]);
+      try {
+        setWorlds(await listWorlds(instance.id));
+      } catch (err: unknown) {
+        setError(String(err));
+      }
+    },
+    [instance.id],
+  );
 
   // Load once when the tab is shown.
   useEffect(() => {
-    void refresh();
+    void refresh(true);
   }, [refresh]);
 
   /** Zips the world into the instance's backups folder. */
@@ -72,6 +96,26 @@ export function WorldsPanel({ instance }: WorldsPanelProps) {
       toast.error(`Could not back up ${world.name}`, { description: String(err) });
     } finally {
       setBusyFolder(null);
+    }
+  }
+
+  /** Opens the saves folder in the file manager. */
+  async function handleOpenSavesFolder() {
+    try {
+      await openInstancePath(instance.id, "minecraft/saves");
+    } catch (err: unknown) {
+      toast.error("Could not open the saves folder", { description: String(err) });
+    }
+  }
+
+  /** Opens one world's folder in the file manager. */
+  async function handleOpenWorldFolder(world: World) {
+    try {
+      await openInstancePath(instance.id, `minecraft/saves/${world.folder}`);
+    } catch (err: unknown) {
+      toast.error(`Could not open the folder of ${world.name}`, {
+        description: String(err),
+      });
     }
   }
 
@@ -90,124 +134,191 @@ export function WorldsPanel({ instance }: WorldsPanelProps) {
     }
   }
 
+  const needle = query.trim().toLowerCase();
+  const filteredWorlds = (worlds ?? []).filter(
+    (world) =>
+      needle === "" ||
+      world.name.toLowerCase().includes(needle) ||
+      world.folder.toLowerCase().includes(needle),
+  );
+
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-muted-foreground text-xs">
-          Backups are saved in the instance&apos;s <code>backups/</code> folder.
-        </p>
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => void openInstancePath(instance.id, "minecraft/saves")}
-            aria-label="Open the saves folder"
-          >
-            <FolderOpen />
-            Open folder
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => void refresh()}
-            disabled={reloading}
-            aria-label="Refresh the world list"
-          >
-            {reloading ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
-            Refresh
-          </Button>
+    <div className="flex h-full min-h-0 flex-col gap-4">
+      {/* Header row: filter box + the saves folder action. */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+        <div className="relative w-64 max-w-full">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+          />
+          <Input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Filter worlds..."
+            aria-label="Filter worlds"
+            className="pl-8"
+            disabled={worlds !== null && worlds.length === 0}
+          />
         </div>
+
+        <Button variant="secondary" onClick={() => void handleOpenSavesFolder()}>
+          <FolderSymlink />
+          Open saves folder
+        </Button>
       </div>
 
-      {error !== null && (
-        <div className="flex flex-col items-start gap-2 rounded-md border border-destructive/40 p-3">
-          <p className="text-destructive text-sm">Loading the worlds failed: {error}</p>
-          <Button size="sm" variant="outline" onClick={() => void refresh()}>
-            Retry
-          </Button>
-        </div>
-      )}
-
-      {worlds !== null && error === null && worlds.length === 0 && (
-        <p className="text-muted-foreground rounded-md border border-dashed p-6 text-center text-sm">
-          No worlds yet. They appear here after you start a game in this instance.
-        </p>
-      )}
-
-      {worlds !== null && worlds.length > 0 && (
-        <VirtualList
-          items={worlds}
-          getItemKey={(world) => world.folder}
-          estimateSize={() => 60}
-          className="max-h-72 rounded-md border"
-          rowClassName="border-b border-border/50"
-          measure
-          ariaLabel="Worlds"
-        >
-          {(world) => (
-            <div className="flex items-center gap-3 p-2.5">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium" title={world.folder}>
-                  {world.name}
-                </p>
-                <p className="text-muted-foreground truncate text-xs">
-                  {formatWorldSize(world.size)}
-                  {world.lastPlayed !== null &&
-                    ` · last played ${new Date(world.lastPlayed).toLocaleString()}`}
-                </p>
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void handleBackup(world)}
-                disabled={busyFolder === world.folder}
-                aria-label={`Back up ${world.name}`}
-              >
-                {busyFolder === world.folder ? (
-                  <LoaderCircle className="animate-spin" />
-                ) : (
-                  <Archive />
+      {/* The one framed table: header stays, the body swaps by state. */}
+      <FramedTable
+        template={TABLE_COLUMNS}
+        headers={[
+          { label: "" },
+          { label: "World" },
+          { label: "Mode" },
+          { label: "Last Played" },
+          { label: "Size" },
+          { label: "Actions", className: "pr-2 text-right" },
+        ]}
+      >
+        {error !== null ? (
+          <ErrorState
+            message={`Could not load the worlds. ${error}`}
+            onRetry={() => void refresh(true)}
+            className="m-4 flex-1 border-0"
+          />
+        ) : worlds === null ? (
+          <WorldsTableSkeleton />
+        ) : worlds.length === 0 ? (
+          <EmptyState
+            title="No worlds yet"
+            description="Launch the game to create one."
+            action={{
+              label: "Play",
+              icon: playing ? <LoaderCircle className="animate-spin" /> : <Play />,
+              onClick: onPlay,
+              disabled: playing,
+            }}
+            className="m-4 flex-1 border-0"
+          />
+        ) : filteredWorlds.length === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+            <p className="text-[13px] leading-[18px] text-muted-foreground">
+              No worlds match “{query.trim()}”.
+            </p>
+            <Button size="sm" variant="secondary" onClick={() => setQuery("")}>
+              Clear search
+            </Button>
+          </div>
+        ) : (
+          <VirtualList
+            items={filteredWorlds}
+            getItemKey={(world) => world.folder}
+            estimateSize={() => 64}
+            className="min-h-0 flex-1"
+            rowClassName="border-b border-outline-variant last:border-b-0"
+            measure
+            ariaLabel="Worlds"
+          >
+            {(world) => (
+              <div
+                className={cn(
+                  "grid items-center px-4 py-3 transition-state hover:bg-surface-container-high/40",
+                  TABLE_COLUMNS,
                 )}
-                Backup
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() =>
-                  void openInstancePath(instance.id, `minecraft/saves/${world.folder}`)
-                }
-                aria-label={`Open the folder of ${world.name}`}
               >
-                <FolderOpen />
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-destructive hover:text-destructive"
-                onClick={() => setDeleting(world)}
-                aria-label={`Delete ${world.name}`}
-              >
-                <Trash2 />
-              </Button>
-            </div>
-          )}
-        </VirtualList>
-      )}
+                <WorldIcon instanceId={instance.id} world={world} />
+
+                <div className="min-w-0 pr-3">
+                  <p className="truncate text-[13px] font-bold leading-[18px] text-foreground">
+                    {world.name}
+                  </p>
+                  <p
+                    className="truncate font-mono text-[11px] leading-4 text-muted-foreground"
+                    title={world.folder}
+                  >
+                    saves/{world.folder}/
+                  </p>
+                </div>
+
+                <div>
+                  {world.gameMode !== null ? (
+                    <Badge variant="outline" className={gameModeBadge(world.gameMode)}>
+                      {world.gameMode}
+                    </Badge>
+                  ) : (
+                    <span className="text-[12px] leading-4 text-muted-foreground">—</span>
+                  )}
+                </div>
+
+                <span className="truncate pr-2 text-[12px] leading-4 text-muted-foreground tabular-nums">
+                  {formatLastPlayed(world.lastPlayed)}
+                </span>
+                <span className="truncate pr-2 text-[12px] leading-4 text-muted-foreground tabular-nums">
+                  {formatWorldSize(world.size)}
+                </span>
+
+                <div className="flex items-center justify-end gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => void handleBackup(world)}
+                    disabled={busyFolder === world.folder}
+                    aria-label={`Back up ${world.name}`}
+                    title="Back up world"
+                  >
+                    {busyFolder === world.folder ? (
+                      <LoaderCircle className="animate-spin" />
+                    ) : (
+                      <Archive />
+                    )}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => void handleOpenWorldFolder(world)}
+                    aria-label={`Open the folder of ${world.name}`}
+                    title="Open world folder"
+                  >
+                    <FolderOpen />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="text-destructive-text hover:bg-destructive hover:text-destructive-foreground"
+                    onClick={() => setDeleting(world)}
+                    aria-label={`Delete ${world.name}`}
+                    title="Delete world"
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </VirtualList>
+        )}
+      </FramedTable>
 
       <AlertDialog
         open={deleting !== null}
-        onOpenChange={(open) => !open && setDeleting(null)}
+        onOpenChange={(open) => {
+          if (!open && busyFolder === null) setDeleting(null);
+        }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete “{deleting?.name}”?</AlertDialogTitle>
+            <AlertDialogTitle>Delete world '{deleting?.name}'?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently removes the world folder from this instance.
-              This action cannot be undone — make a backup first if unsure.
+              This permanently removes the world folder from this instance. This action cannot be
+              undone — make a backup first if unsure.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={busyFolder !== null}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel autoFocus disabled={busyFolder !== null}>
+              Cancel
+            </AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               disabled={busyFolder !== null}
@@ -229,6 +340,112 @@ export function WorldsPanel({ instance }: WorldsPanelProps) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+  );
+}
+
+/**
+ * The game-mode badge colors: Survival is the accent color, Creative (and
+ * the other neutral modes) is a plain surface, Hardcore is destructive.
+ */
+function gameModeBadge(gameMode: string): string {
+  if (gameMode === "Hardcore") {
+    return "border-destructive-text/40 bg-destructive/20 text-destructive-text";
+  }
+  if (gameMode === "Survival") {
+    return "border-link/40 bg-link/15 text-link";
+  }
+  return "border-border bg-surface-variant text-foreground";
+}
+
+/** The world's own picture (icon.png), or a neutral globe placeholder. */
+function WorldIcon({ instanceId, world }: { instanceId: string; world: World }) {
+  const [icon, setIcon] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    readWorldIcon(instanceId, world.folder)
+      .then((url) => {
+        if (!cancelled && url !== "") setIcon(url);
+      })
+      .catch(() => {
+        // A missing or unreadable icon just shows the placeholder.
+        if (!cancelled) setIcon(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [instanceId, world.folder]);
+
+  if (icon === null) {
+    return (
+      <div className="flex size-8 items-center justify-center rounded-md border border-border bg-surface-variant text-muted-foreground">
+        <Globe className="size-4" aria-hidden />
+      </div>
+    );
+  }
+  return (
+    <img
+      src={icon}
+      alt=""
+      className="size-8 rounded-md border border-border object-cover"
+      loading="lazy"
+    />
+  );
+}
+
+/** The "last played" column: a short "time ago" text or a date. */
+function formatLastPlayed(lastPlayed: number | null): string {
+  if (lastPlayed === null) return "Never";
+  const elapsed = Date.now() - lastPlayed;
+  const minute = 60 * 1000;
+  const hour = 60 * minute;
+  const day = 24 * hour;
+  if (elapsed < minute) return "Just now";
+  if (elapsed < hour) {
+    const minutes = Math.floor(elapsed / minute);
+    return `${minutes} min ago`;
+  }
+  if (elapsed < day) {
+    const hours = Math.floor(elapsed / hour);
+    return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  }
+  if (elapsed < 7 * day) {
+    const days = Math.floor(elapsed / day);
+    return `${days} day${days === 1 ? "" : "s"} ago`;
+  }
+  return new Date(lastPlayed).toLocaleDateString();
+}
+
+/** Skeleton rows shaped like the world table, shown while the list loads. */
+function WorldsTableSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-live="polite"
+      className="flex min-h-0 flex-1 flex-col divide-y divide-outline-variant overflow-hidden"
+    >
+      <span className="sr-only">Loading worlds</span>
+      {Array.from({ length: 6 }).map((_, index) => (
+        <div
+          key={index}
+          className="grid grid-cols-[40px_minmax(0,1fr)_90px_110px_80px_130px] items-center px-4 py-3"
+        >
+          <div className="skeleton size-8 animate-pulse rounded-md bg-surface-variant" />
+          <div className="flex min-w-0 flex-col gap-1.5 pr-3">
+            <div className="skeleton h-3.5 w-32 max-w-full animate-pulse rounded bg-surface-variant" />
+            <div className="skeleton h-2.5 w-40 max-w-full animate-pulse rounded bg-surface-variant" />
+          </div>
+          <div className="skeleton h-4 w-16 animate-pulse rounded-full bg-surface-variant" />
+          <div className="skeleton h-3 w-20 animate-pulse rounded bg-surface-variant" />
+          <div className="skeleton h-3 w-12 animate-pulse rounded bg-surface-variant" />
+          <div className="skeleton ml-auto flex gap-1">
+            <div className="skeleton size-6 animate-pulse rounded bg-surface-variant" />
+            <div className="skeleton size-6 animate-pulse rounded bg-surface-variant" />
+            <div className="skeleton size-6 animate-pulse rounded bg-surface-variant" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

@@ -131,7 +131,7 @@ function WindowControlButton({
       className={cn(
         // 40x40px: the full title-bar height, above the 32x32px minimum.
         "inline-flex size-10 items-center justify-center text-muted-foreground",
-        "transition-colors duration-[120ms] ease-out",
+        "transition-state",
         "hover:bg-accent hover:text-foreground",
         // Focus ring is drawn inside the button so the window edge cannot clip it.
         "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none",

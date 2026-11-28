@@ -11,6 +11,27 @@
   --radius: 0.75rem;
   --glass-opacity: 85%;
 
+  /* --- Motion tokens (DESIGN.md section 8) ---
+     Every animation and transition in the app reads these variables, so the
+     speeds can be changed (or switched off) in one place. */
+  /* State changes: hovers, focus rings, selected borders. */
+  --motion-state-duration: 120ms;
+  --motion-state-ease: ease-out;
+  /* Surfaces (dialogs, menus, toasts, panels) entering. */
+  --motion-surface-enter-duration: 200ms;
+  --motion-surface-enter-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Surfaces leaving again: opacity only. */
+  --motion-surface-exit-duration: 120ms;
+  --motion-surface-exit-ease: ease-out;
+  /* Page changes: the main content area fades in. */
+  --motion-page-duration: 150ms;
+  /* Loading: a slow skeleton pulse and a simple spinner rotation. */
+  --motion-skeleton-duration: 1500ms;
+  --motion-spinner-duration: 800ms;
+
+  /* Dialog scrim: light theme uses 20% primary, dark theme uses 75% surface. */
+  --scrim: color-mix(in srgb, var(--primary) 20%, transparent);
+
   --background: #FFFFFF;
   --foreground: #1B365D;
   --card: #F2FAFD;
@@ -38,12 +59,15 @@
   --control-border: #6B88A6;
   --destructive-text: #B42323;
   --selected: #D7EFF8;
+  --selected-foreground: #005A9C;
   --indicator: #005A9C;
   --link: #005A9C;
 }
 
 .dark {
   --glass-opacity: 70%;
+
+  --scrim: color-mix(in srgb, var(--background) 75%, transparent);
 
   --background: #0A1424;
   --foreground: #FFFFFF;
@@ -72,6 +96,7 @@
   --control-border: #5B7FA8;
   --destructive-text: #FF8A8A;
   --selected: #005A9C;
+  --selected-foreground: #FFFFFF;
   --indicator: #60C1E5;
   --link: #60C1E5;
 }
@@ -113,6 +138,7 @@
   --color-control-border: var(--control-border);
   --color-destructive-text: var(--destructive-text);
   --color-selected: var(--selected);
+  --color-selected-foreground: var(--selected-foreground);
   --color-indicator: var(--indicator);
   --color-link: var(--link);
 }
@@ -137,14 +163,146 @@
   outline-offset: 2px;
 }
 
-/* Ready for the sidebar, dialogs and docked panels in later UI tasks. */
+/* The sidebar surface: a translucent surface-variant panel. */
 .glass {
   background-color: color-mix(in srgb, var(--surface-variant) var(--glass-opacity), transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
 
-/* Hook for the future Reduce animations setting. */
+/* Dialog and slide-over surface: 95% surface over a blurred scrim. */
+.glass-panel {
+  background-color: color-mix(in srgb, var(--background) 95%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* Dialog scrim: dimmed and lightly blurred, never a plain black overlay. */
+.scrim {
+  background-color: var(--scrim);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+/* --- Motion helpers -------------------------------------------------------
+   These small classes keep the component files readable: they point the
+   shadcn/ui animation utilities at the motion tokens above. */
+
+/* State changes: only paint and transform change, never the layout. */
+.transition-state {
+  transition-property: color, background-color, border-color, opacity, transform;
+  transition-duration: var(--motion-state-duration);
+  transition-timing-function: var(--motion-state-ease);
+  transition-delay: 0ms;
+}
+
+/* Surfaces that enter and leave (dialogs, menus, toasts, panels). */
+.motion-surface {
+  animation-duration: var(--motion-surface-enter-duration);
+  animation-timing-function: var(--motion-surface-enter-ease);
+}
+
+/* Leaving surfaces fade out only, a little faster. */
+.motion-surface[data-state="closed"] {
+  animation-duration: var(--motion-surface-exit-duration);
+  animation-timing-function: var(--motion-surface-exit-ease);
+}
+
+/* Progress fills grow with a transform, never with the width. */
+.progress-fill {
+  transform-origin: left;
+  transition-property: transform;
+  transition-duration: var(--motion-state-duration);
+  transition-timing-function: linear;
+  transition-delay: 0ms;
+}
+
+/* Skeletons pulse slowly (about 1.5s). */
+.skeleton {
+  animation-duration: var(--motion-skeleton-duration);
+}
+
+/* Spinners use a simple, fast rotation. */
+.animate-spin {
+  animation-duration: var(--motion-spinner-duration);
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+/* Route changes fade the page content in; nothing slides between pages. */
+.page-fade {
+  animation: page-fade var(--motion-page-duration) ease-out both;
+}
+
+@keyframes page-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* --- Toasts (sonner) -----------------------------------------------------
+   Sonner animates the toasts itself, so its transitions are pointed at the
+   same tokens: 200ms in with an 8px rise, 120ms out with opacity only. */
+.toaster [data-sonner-toast] {
+  transition-property: opacity, transform;
+  transition-duration: var(--motion-surface-enter-duration);
+  transition-timing-function: var(--motion-surface-enter-ease);
+  transition-delay: 0ms;
+}
+
+.toaster [data-sonner-toast] > * {
+  transition-property: opacity;
+  transition-duration: var(--motion-surface-enter-duration);
+  transition-timing-function: var(--motion-surface-enter-ease);
+}
+
+/* Toasts start 8px below their final spot and rise into place. The rule only
+   applies before the toast is mounted, so it can still move to its slot. */
+.toaster [data-sonner-toast]:not([data-mounted="true"])[data-y-position="bottom"] {
+  --y: translateY(8px);
+}
+
+/* Leaving: the toast fades out where it is, it does not slide away. */
+.toaster [data-sonner-toast][data-removed="true"]:not([data-swiped="true"]) {
+  opacity: 0;
+  transition-property: opacity !important;
+  transition-duration: var(--motion-surface-exit-duration) !important;
+  transition-timing-function: var(--motion-surface-exit-ease) !important;
+}
+
+.toaster [data-sonner-toast][data-removed="true"]:not([data-swiped="true"]) > * {
+  transition-duration: var(--motion-surface-exit-duration) !important;
+  transition-timing-function: var(--motion-surface-exit-ease) !important;
+}
+
+/* Keep the stacked position while the toast fades. */
+.toaster [data-sonner-toast][data-removed="true"][data-front="true"][data-swipe-out="false"] {
+  --y: translateY(0);
+}
+
+.toaster [data-sonner-toast][data-removed="true"][data-front="false"][data-swipe-out="false"][data-expanded="true"] {
+  --y: translateY(calc(var(--lift) * var(--offset)));
+}
+
+.toaster [data-sonner-toast][data-removed="true"][data-front="false"][data-swipe-out="false"][data-expanded="false"] {
+  --y: translateY(calc(var(--lift-amount) * var(--toasts-before)));
+}
+
+/* --- Reduce animations ----------------------------------------------------
+   When "Reduce animations" is on, every duration becomes 0ms and the blurred
+   surfaces turn solid (DESIGN.md section 5). */
+html[data-reduce-motion="true"] {
+  --motion-state-duration: 0ms;
+  --motion-surface-enter-duration: 0ms;
+  --motion-surface-exit-duration: 0ms;
+  --motion-page-duration: 0ms;
+  --motion-skeleton-duration: 0ms;
+}
+
 html[data-reduce-motion="true"] *,
 html[data-reduce-motion="true"] *::before,
 html[data-reduce-motion="true"] *::after {
@@ -154,14 +312,44 @@ html[data-reduce-motion="true"] *::after {
   animation-delay: 0ms !important;
 }
 
+/* Spinners keep turning: they show that work is still going on. */
+html[data-reduce-motion="true"] .animate-spin,
+html[data-reduce-motion="true"] .animate-spin::before,
+html[data-reduce-motion="true"] .animate-spin::after {
+  animation-duration: var(--motion-spinner-duration) !important;
+  animation-delay: 0ms !important;
+  animation-timing-function: linear !important;
+  animation-iteration-count: infinite !important;
+}
+
 html[data-reduce-motion="true"] .glass {
   background-color: var(--surface-variant);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 
+html[data-reduce-motion="true"] .glass-panel {
+  background-color: var(--background);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-reduce-motion="true"] .scrim {
+  background-color: color-mix(in srgb, var(--background) 85%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 /* Also respect the operating system's reduced-motion preference. */
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-state-duration: 0ms;
+    --motion-surface-enter-duration: 0ms;
+    --motion-surface-exit-duration: 0ms;
+    --motion-page-duration: 0ms;
+    --motion-skeleton-duration: 0ms;
+  }
+
   html *,
   html *::before,
   html *::after {
@@ -171,8 +359,30 @@ html[data-reduce-motion="true"] .glass {
     animation-delay: 0ms !important;
   }
 
+  /* Spinners keep turning here as well. */
+  html .animate-spin,
+  html .animate-spin::before,
+  html .animate-spin::after {
+    animation-duration: var(--motion-spinner-duration) !important;
+    animation-delay: 0ms !important;
+    animation-timing-function: linear !important;
+    animation-iteration-count: infinite !important;
+  }
+
   .glass {
     background-color: var(--surface-variant);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .glass-panel {
+    background-color: var(--background);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .scrim {
+    background-color: color-mix(in srgb, var(--background) 85%, transparent);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }

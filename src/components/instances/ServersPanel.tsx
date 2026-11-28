@@ -1,220 +1,348 @@
-// The "Servers" tab of the instance settings dialog: shows and edits the
-// instance's multiplayer server list (servers.dat). Rows are name + address
-// inputs; changes only reach the disk when "Save changes" is pressed.
+// The "Servers" tab of the instance page: shows and edits the instance's
+// multiplayer server list (servers.dat). The backend does not ping servers,
+// so the list shows only the name, address and stored icon.
 
 import { useCallback, useEffect, useState } from "react";
-import { FolderOpen, LoaderCircle, Plus, RefreshCw, Trash2 } from "lucide-react";
+import {
+  LoaderCircle,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Server as ServerIconGlyph,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "cn";
 
+import { EmptyState } from "@/components/EmptyState";
+import { ErrorState } from "@/components/ErrorState";
+import { FramedTable } from "@/components/instances/FramedTable";
+import { ServerFormSlideOver } from "@/components/instances/ServerFormSlideOver";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { openInstancePath, type Instance } from "@/lib/instances";
+import { VirtualList } from "@/components/ui/virtual-list";
+import type { Instance } from "@/lib/instances";
 import { listServers, saveServers, type GameServer } from "@/lib/servers";
+
+/** The column template shared by the table header and every row. */
+const TABLE_COLUMNS = "grid-cols-[40px_minmax(0,1fr)_160px]";
 
 interface ServersPanelProps {
   /** The instance whose server list is edited. */
   instance: Instance;
 }
 
-/** An editable row: icon (if any), name, address and a remove button. */
-function ServerRow({
-  server,
-  index,
-  onChange,
-  onRemove,
-}: {
-  server: GameServer;
-  index: number;
-  onChange: (index: number, server: GameServer) => void;
-  onRemove: (index: number) => void;
-}) {
-  return (
-    <li className="flex items-center gap-2 p-2.5">
-      {server.icon !== "" && (
-        <img
-          src={`data:image/png;base64,${server.icon}`}
-          alt=""
-          className="h-8 w-8 shrink-0"
-        />
-      )}
-      <Input
-        value={server.name}
-        onChange={(event) => onChange(index, { ...server, name: event.target.value })}
-        placeholder="Server name"
-        maxLength={32}
-        aria-label={`Name of server ${index + 1}`}
-        className="flex-1"
-      />
-      <Input
-        value={server.ip}
-        onChange={(event) => onChange(index, { ...server, ip: event.target.value })}
-        placeholder="mc.example.com:25565"
-        maxLength={128}
-        aria-label={`Address of server ${index + 1}`}
-        className="flex-1 font-mono"
-      />
-      <Button
-        size="sm"
-        variant="ghost"
-        className="text-destructive hover:text-destructive"
-        onClick={() => onRemove(index)}
-        aria-label={`Remove server ${index + 1}`}
-      >
-        <Trash2 />
-      </Button>
-    </li>
-  );
-}
-
-/** The servers tab: editable server rows plus add/remove/save. */
+/** The servers tab: a framed list with add, edit and remove actions. */
 export function ServersPanel({ instance }: ServersPanelProps) {
-  const [rows, setRows] = useState<GameServer[] | null>(null);
+  const [servers, setServers] = useState<GameServer[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [reloading, setReloading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  /** True while the local rows differ from the file on disk. */
-  const [dirty, setDirty] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  /** Whether the add/edit slide-over is open. */
+  const [formOpen, setFormOpen] = useState(false);
+  /** The index of the server being edited; null when adding a server. */
+  const [editIndex, setEditIndex] = useState<number | null>(null);
+  /** The index of the server waiting for remove confirmation. */
+  const [removeIndex, setRemoveIndex] = useState<number | null>(null);
+  const [removing, setRemoving] = useState(false);
 
-  /** Loads the server list from servers.dat (discards local edits). */
-  const refresh = useCallback(async () => {
-    setReloading(true);
-    try {
-      setRows(await listServers(instance.id));
-      setDirty(false);
+  /** Loads the server list from servers.dat. */
+  const refresh = useCallback(
+    async (showSkeleton = false) => {
+      if (showSkeleton) setServers(null);
       setError(null);
-    } catch (err: unknown) {
-      setError(String(err));
-    } finally {
-      setReloading(false);
-    }
-  }, [instance.id]);
+      setRefreshing(true);
+      try {
+        setServers(await listServers(instance.id));
+      } catch (err: unknown) {
+        setError(String(err));
+      } finally {
+        setRefreshing(false);
+      }
+    },
+    [instance.id],
+  );
 
   // Load once when the tab is shown.
   useEffect(() => {
-    void refresh();
+    void refresh(true);
   }, [refresh]);
 
-  /** Applies a row edit and marks the list as changed. */
-  function updateRow(index: number, server: GameServer) {
-    setRows((current) =>
-      current === null
-        ? current
-        : current.map((row, i) => (i === index ? server : row)),
-    );
-    setDirty(true);
+  /** Opens the blank add form. */
+  function openAddForm() {
+    setEditIndex(null);
+    setFormOpen(true);
   }
 
-  /** Removes a row and marks the list as changed. */
-  function removeRow(index: number) {
-    setRows((current) =>
-      current === null ? current : current.filter((_, i) => i !== index),
-    );
-    setDirty(true);
+  /** Opens the form for one server. */
+  function openEditForm(index: number) {
+    setEditIndex(index);
+    setFormOpen(true);
   }
 
-  /** Adds an empty row at the end. */
-  function addRow() {
-    setRows((current) =>
-      current === null
-        ? current
-        : [...current, { name: "", ip: "", icon: "" }],
-    );
-    setDirty(true);
+  /** Closes the add/edit form. */
+  function closeForm() {
+    setFormOpen(false);
+    setEditIndex(null);
   }
 
-  /** Writes the edited list back to servers.dat. */
-  async function handleSave() {
-    if (rows === null || saving) return;
-    if (rows.some((row) => row.name.trim() === "" || row.ip.trim() === "")) {
-      toast.error("Every server needs a name and an address");
-      return;
-    }
-    setSaving(true);
+  /** Adds or edits a server and writes the whole list to servers.dat. */
+  async function handleSaveServer(server: GameServer): Promise<boolean> {
+    if (servers === null) return false;
+
+    const nextServers =
+      editIndex === null
+        ? [...servers, server]
+        : servers.map((current, index) => (index === editIndex ? server : current));
+
     try {
-      await saveServers(instance.id, rows);
-      toast.success("Saved the server list");
-      setDirty(false);
+      await saveServers(instance.id, nextServers);
+      setServers(nextServers);
+      toast.success(editIndex === null ? `Added server “${server.name}”` : `Saved server “${server.name}”`);
+      return true;
     } catch (err: unknown) {
-      toast.error("Could not save the server list", { description: String(err) });
-    } finally {
-      setSaving(false);
+      toast.error(editIndex === null ? "Could not add the server" : "Could not save the server", {
+        description: String(err),
+      });
+      return false;
     }
   }
+
+  /** Removes a server after the confirmation dialog was accepted. */
+  async function handleRemove() {
+    if (removeIndex === null || servers === null) return;
+    const target = servers[removeIndex];
+    const nextServers = servers.filter((_, index) => index !== removeIndex);
+
+    setRemoving(true);
+    try {
+      await saveServers(instance.id, nextServers);
+      setServers(nextServers);
+      setRemoveIndex(null);
+      toast.success(`Removed server “${target.name}”`);
+    } catch (err: unknown) {
+      toast.error(`Could not remove ${target.name}`, { description: String(err) });
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  const editingServer = editIndex === null ? null : (servers?.[editIndex] ?? null);
+  const removeTarget = removeIndex === null ? null : (servers?.[removeIndex] ?? null);
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-muted-foreground text-xs">
-          Stored in the instance&apos;s <code>servers.dat</code>.
-        </p>
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => void openInstancePath(instance.id, "minecraft")}
-            aria-label="Open the game folder"
-          >
-            <FolderOpen />
-            Open folder
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => void refresh()}
-            disabled={reloading}
-            aria-label="Reload the server list"
-          >
-            {reloading ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
-            Reload
-          </Button>
-        </div>
-      </div>
-
-      {error !== null && (
-        <div className="flex flex-col items-start gap-2 rounded-md border border-destructive/40 p-3">
-          <p className="text-destructive text-sm">Loading the servers failed: {error}</p>
-          <Button size="sm" variant="outline" onClick={() => void refresh()}>
-            Retry
-          </Button>
-        </div>
-      )}
-
-      {rows !== null && error === null && rows.length === 0 && (
-        <p className="text-muted-foreground rounded-md border border-dashed p-6 text-center text-sm">
-          No servers yet. Use “Add server” to add one.
-        </p>
-      )}
-
-      {rows !== null && rows.length > 0 && (
-        <ul className="flex max-h-72 flex-col divide-y overflow-y-auto rounded-md border">
-          {rows.map((row, index) => (
-            <ServerRow
-              key={index}
-              server={row}
-              index={index}
-              onChange={updateRow}
-              onRemove={removeRow}
-            />
-          ))}
-        </ul>
-      )}
-
-      <div className="flex gap-2">
-        <Button size="sm" variant="outline" onClick={addRow} disabled={rows === null}>
-          <Plus />
-          Add server
-        </Button>
-        <Button size="sm" onClick={() => void handleSave()} disabled={rows === null || !dirty || saving}>
-          {saving ? (
-            <>
-              <LoaderCircle className="animate-spin" />
-              Saving…
-            </>
-          ) : (
-            "Save changes"
+    <div className="flex h-full min-h-0 flex-col gap-4">
+      {/* Header row: the list title and its primary add action. */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <h2 className="text-[15px] font-bold leading-5 text-foreground">Multiplayer Servers</h2>
+          {servers !== null && (
+            <span className="text-[12px] leading-4 text-muted-foreground tabular-nums">
+              {servers.length} configured
+            </span>
           )}
-        </Button>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => void refresh()}
+            disabled={refreshing}
+            aria-label="Reload the server list"
+            title="Reload the server list"
+          >
+            <RefreshCw className={refreshing ? "animate-spin" : undefined} />
+          </Button>
+          <Button type="button" onClick={openAddForm} disabled={servers === null}>
+            <Plus />
+            Add server
+          </Button>
+        </div>
       </div>
+
+      {/* The one framed list: its body swaps by state. */}
+      <FramedTable
+        template={TABLE_COLUMNS}
+        headers={[
+          { label: "" },
+          { label: "Server" },
+          { label: "Actions", className: "pr-2 text-right" },
+        ]}
+      >
+        {error !== null ? (
+          <ErrorState
+            message={`Could not load the servers. ${error}`}
+            onRetry={() => void refresh(true)}
+            className="m-4 flex-1 border-0"
+          />
+        ) : servers === null ? (
+          <div
+            aria-busy="true"
+            aria-live="polite"
+            className="flex min-h-0 flex-1 flex-col divide-y divide-outline-variant"
+          >
+            <span className="sr-only">Loading servers</span>
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div
+                key={index}
+                className="grid grid-cols-[40px_minmax(0,1fr)_160px] items-center px-4 py-3"
+              >
+                <div className="skeleton size-10 animate-pulse rounded-md bg-surface-variant" />
+                <div className="flex min-w-0 items-center gap-2 pr-3">
+                  <div className="skeleton h-3.5 w-28 max-w-full animate-pulse rounded bg-surface-variant" />
+                  <div className="skeleton h-3.5 w-36 max-w-full animate-pulse rounded bg-surface-variant" />
+                </div>
+                <div className="skeleton ml-auto h-8 w-28 animate-pulse rounded-md bg-surface-variant" />
+              </div>
+            ))}
+          </div>
+        ) : servers.length === 0 ? (
+          <EmptyState
+            title="No servers yet"
+            description="Add a server to this instance's multiplayer list."
+            action={{ label: "Add server", onClick: openAddForm }}
+            className="m-4 flex-1 border-0"
+          />
+        ) : (
+          <VirtualList
+            items={servers}
+            getItemKey={(server, index) => `${index}:${server.name}:${server.ip}`}
+            estimateSize={() => 64}
+            className="min-h-0 flex-1"
+            rowClassName="border-b border-outline-variant last:border-b-0"
+            measure
+            ariaLabel="Multiplayer servers"
+          >
+            {(server, index) => (
+              <div
+                className={cn(
+                  "grid items-center px-4 py-3 transition-state hover:bg-surface-container-high/40",
+                  TABLE_COLUMNS,
+                )}
+              >
+                {server.icon !== "" ? (
+                  <img
+                    src={`data:image/png;base64,${server.icon}`}
+                    alt=""
+                    className="size-10 shrink-0 rounded-md border border-border bg-surface-container object-cover"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div
+                    className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-surface-container-high text-muted-foreground"
+                    aria-hidden
+                  >
+                    <ServerIconGlyph className="size-5" strokeWidth={1.75} />
+                  </div>
+                )}
+
+                <div className="flex min-w-0 items-center gap-2 pr-3">
+                  <p
+                    className="max-w-[55%] truncate text-[13px] font-bold leading-[18px] text-foreground"
+                    title={server.name}
+                  >
+                    {server.name}
+                  </p>
+                  <p
+                    className="min-w-0 flex-1 truncate font-mono text-[11px] leading-4 text-muted-foreground"
+                    title={server.ip}
+                  >
+                    {server.ip}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-end gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => openEditForm(index)}
+                    aria-label={`Edit ${server.name}`}
+                  >
+                    <Pencil />
+                    Edit
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive-text hover:bg-destructive hover:text-destructive-foreground"
+                    onClick={() => setRemoveIndex(index)}
+                    aria-label={`Remove ${server.name}`}
+                  >
+                    <Trash2 />
+                    Remove
+                  </Button>
+                </div>
+              </div>
+            )}
+          </VirtualList>
+        )}
+
+        <div className="flex shrink-0 items-center justify-end border-t border-outline-variant bg-surface-variant/30 px-4 py-2 text-[12px] leading-4 text-muted-foreground">
+          Server list synchronized with <code className="ml-1 font-mono text-[11px] text-link">servers.dat</code>
+        </div>
+      </FramedTable>
+
+      <ServerFormSlideOver
+        open={formOpen}
+        onOpenChange={(open) => {
+          if (open) setFormOpen(true);
+          else closeForm();
+        }}
+        server={editingServer}
+        onSave={handleSaveServer}
+      />
+
+      <AlertDialog
+        open={removeTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !removing) setRemoveIndex(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove server '{removeTarget?.name}'?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes the server from this instance's multiplayer list. This action cannot be
+              undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel autoFocus disabled={removing}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={removing}
+              onClick={(event) => {
+                // Keep the dialog open until the removal finished or failed.
+                event.preventDefault();
+                void handleRemove();
+              }}
+            >
+              {removing ? (
+                <>
+                  <LoaderCircle className="animate-spin" />
+                  Removing…
+                </>
+              ) : (
+                "Remove server"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

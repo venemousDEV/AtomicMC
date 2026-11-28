@@ -139,6 +139,7 @@ pub fn run() {
             commands::list_worlds,
             commands::backup_world,
             commands::delete_world,
+            commands::read_world_icon,
             commands::list_screenshots,
             commands::read_screenshot,
             commands::delete_screenshot,
@@ -148,6 +149,7 @@ pub fn run() {
             commands::set_resource_pack_enabled,
             commands::list_shader_packs,
             commands::set_shader_pack_enabled,
+            commands::remove_pack,
             commands::open_instance_path,
             commands::check_for_update,
             commands::download_and_install_update
