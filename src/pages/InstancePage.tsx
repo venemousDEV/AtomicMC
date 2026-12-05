@@ -18,7 +18,7 @@ import {
   isInstanceTab,
   type InstanceTab,
 } from "@/components/instances/InstanceTabNav";
-import { InstallProgressDialog } from "@/components/instances/InstallProgressDialog";
+import { useInstallProgress } from "@/components/instances/InstallProgressProvider";
 import { ModsPanel } from "@/components/instances/ModsPanel";
 import { PacksPanel } from "@/components/instances/PacksPanel";
 import { ScreenshotsPanel } from "@/components/instances/ScreenshotsPanel";
@@ -43,9 +43,6 @@ import {
 } from "@/lib/launch";
 import { exportInstanceMrpack, exportInstanceZip } from "@/lib/packs";
 
-/** Header actions that can show a progress spinner. */
-type HeaderAction = "play" | "stop" | null;
-
 /** Shows one instance and the content selected by the route. */
 export default function InstancePage() {
   const { id = "", tab } = useParams<{ id: string; tab?: string }>();
@@ -55,10 +52,20 @@ export default function InstancePage() {
   const [running, setRunning] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [headerAction, setHeaderAction] = useState<HeaderAction>(null);
+  const [stopping, setStopping] = useState(false);
   const [quickActionBusy, setQuickActionBusy] = useState(false);
-  const [installOpen, setInstallOpen] = useState(false);
+  const { job, startJob } = useInstallProgress();
 
+  const starting =
+    job !== null &&
+    job.error === null &&
+    job.request.mode === "launch" &&
+    job.request.instanceId === id;
+  const installing =
+    job !== null &&
+    job.error === null &&
+    job.request.mode === "install" &&
+    job.request.instanceId === id;
   const activeTab: InstanceTab = isInstanceTab(tab) ? tab : "overview";
 
   // An unknown tab falls back to Overview without leaving the current URL in
@@ -163,29 +170,33 @@ export default function InstancePage() {
   }
 
   /** Starts the game with the default account. */
-  async function handlePlay() {
-    if (instance === null || headerAction !== null) return;
-    setHeaderAction("play");
-    clearGameLogs(instance.id);
-    try {
-      await launchInstance(instance.id, null);
-      setRunning(true);
-      void getInstance(instance.id)
-        .then((updated) => setInstance(updated))
-        .catch((err: unknown) => {
-          console.error("Could not refresh the instance after launch", err);
-        });
-    } catch (err: unknown) {
-      toast.error("Could not start Minecraft", { description: String(err) });
-    } finally {
-      setHeaderAction(null);
-    }
+  function handlePlay() {
+    if (instance === null || starting || stopping) return;
+    startJob({
+      versionId: instance.mcVersion,
+      instanceId: instance.id,
+      instanceName: instance.name,
+      mode: "launch",
+      start: async () => {
+        clearGameLogs(instance.id);
+        await launchInstance(instance.id, null);
+      },
+      onComplete: () => {
+        setInstalled(true);
+        setRunning(true);
+        void getInstance(instance.id)
+          .then((updated) => setInstance(updated))
+          .catch((err: unknown) => {
+            console.error("Could not refresh the instance after launch", err);
+          });
+      },
+    });
   }
 
   /** Stops the running game. */
   async function handleStop() {
-    if (instance === null || headerAction !== null) return;
-    setHeaderAction("stop");
+    if (instance === null || stopping) return;
+    setStopping(true);
     try {
       await killInstance(instance.id);
       setRunning(false);
@@ -193,7 +204,7 @@ export default function InstancePage() {
     } catch (err: unknown) {
       toast.error("Could not stop the game", { description: String(err) });
     } finally {
-      setHeaderAction(null);
+      setStopping(false);
     }
   }
 
@@ -273,12 +284,20 @@ export default function InstancePage() {
         instance={instance}
         installed={installed}
         running={running}
-        busy={headerAction !== null || installOpen}
+        busy={starting || installing || stopping}
         onBack={() => navigate("/")}
         onRename={handleRename}
-        onPlay={() => void handlePlay()}
+        onPlay={handlePlay}
         onStop={() => void handleStop()}
-        onInstall={() => setInstallOpen(true)}
+        onInstall={() => {
+          startJob({
+            versionId: instance.mcVersion,
+            instanceId: instance.id,
+            instanceName: instance.name,
+            mode: "install",
+            onComplete: () => setInstalled(true),
+          });
+        }}
         onOpenFolder={() => void handleOpenFolder()}
       />
 
@@ -311,8 +330,8 @@ export default function InstancePage() {
           {activeTab === "worlds" && (
             <WorldsPanel
               instance={instance}
-              onPlay={() => void handlePlay()}
-              playing={headerAction === "play"}
+              onPlay={handlePlay}
+              playing={starting}
             />
           )}
           {activeTab === "screenshots" && <ScreenshotsPanel instance={instance} />}
@@ -321,8 +340,8 @@ export default function InstancePage() {
             <GameLogPanel
               instanceId={instance.id}
               running={running}
-              starting={headerAction === "play"}
-              onPlay={() => void handlePlay()}
+              starting={starting}
+              onPlay={handlePlay}
             />
           )}
           {activeTab === "settings" && (
@@ -331,13 +350,6 @@ export default function InstancePage() {
         </section>
       </div>
 
-      <InstallProgressDialog
-        versionId={installOpen ? instance.mcVersion : null}
-        instanceName={instance.name}
-        mode="install"
-        onClose={() => setInstallOpen(false)}
-        onInstalled={() => setInstalled(true)}
-      />
     </div>
   );
 }

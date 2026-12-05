@@ -8,6 +8,8 @@ import { cn } from "cn";
 
 import { Sidebar } from "@/components/shell/Sidebar";
 import { TitleBar } from "@/components/shell/TitleBar";
+import { InstallProgressPanel } from "@/components/instances/InstallProgressPanel";
+import { InstallProgressProvider } from "@/components/instances/InstallProgressProvider";
 import {
   ACCOUNTS_CHANGED_EVENT,
   listAccounts,
@@ -62,34 +64,39 @@ export default function AppLayout() {
   }
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background">
-      {/* Fixed 40px title bar; it never scrolls. */}
-      <TitleBar />
+    <InstallProgressProvider>
+      <div className="flex h-screen flex-col overflow-hidden bg-background">
+        {/* Fixed 40px title bar; it never scrolls. */}
+        <TitleBar />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <Sidebar defaultAccount={defaultAccount} theme={theme} onThemeChange={changeTheme} />
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          <Sidebar defaultAccount={defaultAccount} theme={theme} onThemeChange={changeTheme} />
 
-        {/* Normal pages scroll with the standard 24px page padding. Instance
-            workspaces manage their header and inner scroll areas instead. */}
-        <main
-          className={cn(
-            "min-w-0 flex-1",
-            isWorkspacePage
-              ? "overflow-hidden"
-              : "overflow-x-hidden overflow-y-auto p-6",
-          )}
-        >
-          {/* Route changes fade the page content in (150ms, opacity only).
-              Instance tabs keep one page instance alive so their local state
-              is not lost when only the URL changes. */}
-          <div
-            key={isWorkspacePage ? `workspace:${pathParts[1] ?? ""}` : location.pathname}
-            className={cn("page-fade", isWorkspacePage && "flex h-full min-h-0 flex-col")}
+          {/* Normal pages scroll with the standard 24px page padding. Instance
+              workspaces manage their header and inner scroll areas instead. */}
+          <main
+            className={cn(
+              "min-w-0 flex-1",
+              isWorkspacePage
+                ? "overflow-hidden"
+                : "overflow-x-hidden overflow-y-auto p-6",
+            )}
           >
-            <Outlet />
-          </div>
-        </main>
+            {/* Route changes fade the page content in (150ms, opacity only).
+                Instance tabs keep one page instance alive so their local state
+                is not lost when only the URL changes. */}
+            <div
+              key={isWorkspacePage ? `workspace:${pathParts[1] ?? ""}` : location.pathname}
+              className={cn("page-fade", isWorkspacePage && "flex h-full min-h-0 flex-col")}
+            >
+              <Outlet />
+            </div>
+          </main>
+        </div>
       </div>
-    </div>
+
+      {/* Fixed to the window, not to a page, and never blocks navigation. */}
+      <InstallProgressPanel />
+    </InstallProgressProvider>
   );
 }

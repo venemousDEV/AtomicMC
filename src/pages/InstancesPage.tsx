@@ -24,7 +24,7 @@ import {
   InstanceListView,
   type InstanceSection,
 } from "@/components/instances/InstanceListView";
-import { InstallProgressDialog } from "@/components/instances/InstallProgressDialog";
+import { useInstallProgress } from "@/components/instances/InstallProgressProvider";
 import { NewGroupDialog } from "@/components/instances/NewGroupDialog";
 import { RenameGroupDialog } from "@/components/instances/RenameGroupDialog";
 import { formatLoaderName } from "@/components/instances/instanceFormat";
@@ -94,15 +94,14 @@ export default function InstancesPage() {
   const [error, setError] = useState<string | null>(null);
   // Ids of instances whose game is running right now.
   const [runningIds, setRunningIds] = useState<string[]>([]);
-  // Id of the instance currently being started (install + spawn).
-  const [launchingId, setLaunchingId] = useState<string | null>(null);
   // Live log state is kept outside this page's normal render path.
   const hasLogs = useHasGameLogs();
-  // Install / launch-before-play whose progress dialog is open.
-  const [prepareTarget, setPrepareTarget] = useState<{
-    instance: Instance;
-    mode: "install" | "launch";
-  } | null>(null);
+  // The shared docked panel owns the launch and install work.
+  const { job, startJob } = useInstallProgress();
+  const launchingId =
+    job !== null && job.error === null && job.request.mode === "launch"
+      ? job.request.instanceId
+      : null;
   // Id of the card or row currently being dragged between groups.
   const [draggingId, setDraggingId] = useState<string | null>(null);
   // Open group dialog: none, new, or rename/delete of a specific group.
@@ -217,28 +216,46 @@ export default function InstancesPage() {
     }
   }
 
-  /** Starts the game; if the version is missing, the backend installs first. */
-  async function handlePlay(instance: Instance) {
-    // Fresh console for the new session.
-    clearGameLogs(instance.id);
+  /** Starts the game; the backend installs missing files first. */
+  function handlePlay(instance: Instance) {
+    startJob({
+      versionId: instance.mcVersion,
+      instanceId: instance.id,
+      instanceName: instance.name,
+      mode: "launch",
+      start: async () => {
+        // Fresh console for the new session, only after the job was accepted.
+        clearGameLogs(instance.id);
+        await launchInstance(instance.id, null);
+      },
+      onComplete: () => {
+        setInstalledVersions((previous) => ({
+          ...previous,
+          [instance.mcVersion]: true,
+        }));
+        setRunningIds((previous) =>
+          previous.includes(instance.id) ? previous : [...previous, instance.id],
+        );
+        // Do not navigate away from what the user is doing. The panel's Show
+        // logs action opens the console when they want it.
+      },
+    });
+  }
 
-    if (installedVersions[instance.mcVersion] !== true) {
-      setPrepareTarget({ instance, mode: "launch" });
-      return;
-    }
-
-    setLaunchingId(instance.id);
-    try {
-      await launchInstance(instance.id, null);
-      setRunningIds((previous) =>
-        previous.includes(instance.id) ? previous : [...previous, instance.id],
-      );
-      navigate(`/instances/${encodeURIComponent(instance.id)}/logs`);
-    } catch (err: unknown) {
-      toast.error("Could not start Minecraft", { description: String(err) });
-    } finally {
-      setLaunchingId(null);
-    }
+  /** Installs a version in the background and updates the card when done. */
+  function handleInstall(instance: Instance) {
+    startJob({
+      versionId: instance.mcVersion,
+      instanceId: instance.id,
+      instanceName: instance.name,
+      mode: "install",
+      onComplete: () => {
+        setInstalledVersions((previous) => ({
+          ...previous,
+          [instance.mcVersion]: true,
+        }));
+      },
+    });
   }
 
   /** Stops a running game; "game-exited" clears the Running state. */
@@ -280,19 +297,6 @@ export default function InstancesPage() {
       toast.error("Could not rename the instance", { description: String(err) });
       return false;
     }
-  }
-
-  /** Called by the progress dialog when install/launch finished. */
-  function handlePrepareFinished() {
-    if (prepareTarget?.mode === "launch") {
-      const started = prepareTarget.instance;
-      setRunningIds((previous) =>
-        previous.includes(started.id) ? previous : [...previous, started.id],
-      );
-      navigate(`/instances/${encodeURIComponent(started.id)}/logs`);
-      setPrepareTarget(null);
-    }
-    void load();
   }
 
   /** Folds a section up or down and remembers that in localStorage. */
@@ -422,7 +426,7 @@ export default function InstancesPage() {
             onOpenFolder={(target) => void handleOpenFolder(target)}
             onMoveToGroup={(target, group) => void moveInstanceToGroup(target, group)}
             onExport={(target, kind) => void handleExport(target, kind)}
-            onInstall={(target) => setPrepareTarget({ instance: target, mode: "install" })}
+            onInstall={handleInstall}
             onPlay={(target) => void handlePlay(target)}
             onKill={(target) => void handleKill(target)}
             onShowLog={(target) =>
@@ -609,9 +613,7 @@ export default function InstancesPage() {
               onOpenFolder={(instance) => void handleOpenFolder(instance)}
               onMoveToGroup={(instance, group) => void moveInstanceToGroup(instance, group)}
               onExport={(instance, kind) => void handleExport(instance, kind)}
-              onInstall={(instance) =>
-                setPrepareTarget({ instance, mode: "install" })
-              }
+              onInstall={handleInstall}
               onPlay={(instance) => void handlePlay(instance)}
               onKill={(instance) => void handleKill(instance)}
               onDragStart={(instance) => setDraggingId(instance.id)}
@@ -648,22 +650,6 @@ export default function InstancesPage() {
         onDeleted={() => void load()}
       />
 
-      <InstallProgressDialog
-        versionId={prepareTarget?.instance.mcVersion ?? null}
-        instanceName={prepareTarget?.instance.name}
-        mode={prepareTarget?.mode ?? "install"}
-        // For Play the dialog runs the whole launch, so the same progress
-        // bar covers the install that happens before the game starts.
-        start={
-          prepareTarget?.mode === "launch"
-            ? async () => {
-                await launchInstance(prepareTarget.instance.id, null);
-              }
-            : undefined
-        }
-        onClose={() => setPrepareTarget(null)}
-        onInstalled={handlePrepareFinished}
-      />
     </div>
   );
 }

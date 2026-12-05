@@ -1,5 +1,5 @@
 // Typed wrappers around the install commands, plus the pure helpers the
-// progress dialog uses to turn raw progress events into a percentage.
+// progress UI uses to turn raw progress events into a percentage.
 // Callers go through this module instead of calling `invoke` directly.
 
 import { invoke } from "@tauri-apps/api/core";
@@ -34,7 +34,7 @@ const STAGE_ORDER = [
   "pack-files",
 ] as const;
 
-/** Short human wording for each stage id shown in the dialog. */
+/** Short human wording for each stage id shown in the progress panel. */
 export const STAGE_LABELS: Record<string, string> = {
   "java-download": "Downloading Java",
   "java-extract": "Unpacking Java",
