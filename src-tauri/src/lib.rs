@@ -119,6 +119,7 @@ pub fn run() {
             commands::cancel_install,
             commands::list_accounts,
             commands::add_offline_account,
+            commands::preview_offline_uuid,
             commands::remove_account,
             commands::set_default_account,
             commands::launch_instance,
@@ -151,8 +152,11 @@ pub fn run() {
             commands::set_shader_pack_enabled,
             commands::remove_pack,
             commands::open_instance_path,
+            commands::open_launcher_folder,
+            commands::open_logs_folder,
             commands::check_for_update,
-            commands::download_and_install_update
+            commands::download_and_install_update,
+            commands::restart_app
         ])
         .run(tauri::generate_context!())
     {

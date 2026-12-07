@@ -288,6 +288,13 @@ pub async fn add_offline_account(username: String) -> Result<auth::Account, AppE
     auth::add_offline(&file, &username).await
 }
 
+/// Returns the offline UUID a username would get. The add-account form shows
+/// it before saving, using the same rules the real account would use.
+#[tauri::command]
+pub fn preview_offline_uuid(username: String) -> String {
+    auth::offline_uuid(&username)
+}
+
 /// Removes an account by its UUID.
 #[tauri::command]
 pub async fn remove_account(uuid: String) -> Result<(), AppError> {
@@ -669,6 +676,24 @@ pub fn open_instance_path(instance_id: String, sub_path: String) -> Result<(), A
         .map_err(|error| AppError::message(format!("Could not open '{}': {error}", path.display())))
 }
 
+/// Opens the launcher's own data folder (the root from `get_app_info`) in the
+/// OS file manager. The path is fixed by the backend, not chosen by the page.
+#[tauri::command]
+pub fn open_launcher_folder() -> Result<(), AppError> {
+    let path = paths::root_dir()?;
+    tauri_plugin_opener::open_path(&path, None::<&str>)
+        .map_err(|error| AppError::message(format!("Could not open '{}': {error}", path.display())))
+}
+
+/// Opens the launcher's log folder (`<root>/logs`) in the OS file manager.
+/// The path is fixed by the backend, not chosen by the page.
+#[tauri::command]
+pub fn open_logs_folder() -> Result<(), AppError> {
+    let path = paths::logs_dir()?;
+    tauri_plugin_opener::open_path(&path, None::<&str>)
+        .map_err(|error| AppError::message(format!("Could not open '{}': {error}", path.display())))
+}
+
 // Auto-update commands: thin wrappers around the updater plugin. The update
 // feed (a JSON file on GitHub releases) and the signing public key are
 // configured in tauri.conf.json; see README.md for how to publish a release.
@@ -800,5 +825,12 @@ pub async fn download_and_install_update(app: tauri::AppHandle) -> Result<(), Ap
     }
 
     tracing::info!("update installed; restarting the launcher");
+    app.restart();
+}
+
+/// Restarts the launcher. The ready-to-restart dialog uses this after an
+/// update has been installed but the process did not exit on its own.
+#[tauri::command]
+pub fn restart_app(app: tauri::AppHandle) {
     app.restart();
 }

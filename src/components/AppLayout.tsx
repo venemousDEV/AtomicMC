@@ -15,27 +15,18 @@ import {
   listAccounts,
   type Account,
 } from "@/lib/accounts";
-import {
-  applyTheme,
-  getStoredTheme,
-  subscribeTheme,
-  type Theme,
-} from "@/lib/theme";
 
 /** Shell layout every page renders inside. */
 export default function AppLayout() {
-  const [theme, setTheme] = useState<Theme>(() => getStoredTheme());
   const [defaultAccount, setDefaultAccount] = useState<Account | null>(null);
   // The current route; used to fade the page content in on every change.
   const location = useLocation();
-  // Instance workspaces own their full-height header and scrolling content.
+  // Instance and settings workspaces own their full-height header and
+  // scrolling content.
   const pathParts = location.pathname.split("/").filter(Boolean);
-  const isWorkspacePage = pathParts[0] === "instances" && pathParts.length >= 2;
-
-  // Keep the sidebar in sync with Settings and Windows theme changes.
-  useEffect(() => {
-    return subscribeTheme((nextTheme) => setTheme(nextTheme));
-  }, []);
+  const isWorkspacePage =
+    (pathParts[0] === "instances" && pathParts.length >= 2) ||
+    pathParts[0] === "settings";
 
   // Load the default account, and reload it whenever the accounts page
   // changes anything (see `notifyAccountsChanged`).
@@ -59,10 +50,6 @@ export default function AppLayout() {
     };
   }, []);
 
-  function changeTheme(nextTheme: Theme) {
-    applyTheme(nextTheme);
-  }
-
   return (
     <InstallProgressProvider>
       <div className="flex h-screen flex-col overflow-hidden bg-background">
@@ -70,7 +57,7 @@ export default function AppLayout() {
         <TitleBar />
 
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          <Sidebar defaultAccount={defaultAccount} theme={theme} onThemeChange={changeTheme} />
+          <Sidebar defaultAccount={defaultAccount} />
 
           {/* Normal pages scroll with the standard 24px page padding. Instance
               workspaces manage their header and inner scroll areas instead. */}

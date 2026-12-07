@@ -48,6 +48,14 @@ export function addOfflineAccount(username: string): Promise<Account> {
   return invoke<Account>("add_offline_account", { username });
 }
 
+/**
+ * Returns the UUID the backend would give this offline username. The
+ * add-account form shows it before the account is saved.
+ */
+export function previewOfflineUuid(username: string): Promise<string> {
+  return invoke<string>("preview_offline_uuid", { username });
+}
+
 /** Removes an account by UUID. */
 export function removeAccount(uuid: string): Promise<void> {
   return invoke<void>("remove_account", { uuid });

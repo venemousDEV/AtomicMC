@@ -6,8 +6,10 @@
 /* The `dark:` variant is driven by a `dark` class on <html>. */
 @custom-variant dark (&:is(.dark *));
 
-/* Light theme. Dark theme overrides these values in the `.dark` block. */
-:root {
+/* Light theme. Dark theme overrides these values in the `.dark` block.
+   `.light` re-applies this palette to any element, which the Appearance page
+   uses for its theme preview cards inside a dark window. */
+:root, .light {
   --radius: 0.75rem;
   --glass-opacity: 85%;
 
@@ -62,6 +64,15 @@
   --selected-foreground: #005A9C;
   --indicator: #005A9C;
   --link: #005A9C;
+
+  /* Account avatar initials: the four brand hues plus their readable text
+     colors. They are the same in both themes and never change with it. */
+  --avatar-navy: #1B365D;
+  --avatar-blue: #005A9C;
+  --avatar-cyan: #60C1E5;
+  --avatar-ice: #A0E0EF;
+  --avatar-text-dark: #1B365D;
+  --avatar-text-light: #FFFFFF;
 }
 
 .dark {
@@ -340,50 +351,6 @@ html[data-reduce-motion="true"] .scrim {
   -webkit-backdrop-filter: none;
 }
 
-/* Also respect the operating system's reduced-motion preference. */
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --motion-state-duration: 0ms;
-    --motion-surface-enter-duration: 0ms;
-    --motion-surface-exit-duration: 0ms;
-    --motion-page-duration: 0ms;
-    --motion-skeleton-duration: 0ms;
-  }
-
-  html *,
-  html *::before,
-  html *::after {
-    transition-duration: 0ms !important;
-    transition-delay: 0ms !important;
-    animation-duration: 0ms !important;
-    animation-delay: 0ms !important;
-  }
-
-  /* Spinners keep turning here as well. */
-  html .animate-spin,
-  html .animate-spin::before,
-  html .animate-spin::after {
-    animation-duration: var(--motion-spinner-duration) !important;
-    animation-delay: 0ms !important;
-    animation-timing-function: linear !important;
-    animation-iteration-count: infinite !important;
-  }
-
-  .glass {
-    background-color: var(--surface-variant);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-
-  .glass-panel {
-    background-color: var(--background);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-
-  .scrim {
-    background-color: color-mix(in srgb, var(--background) 85%, transparent);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-}
+/* The operating system's reduced-motion preference is applied to the
+   `data-reduce-motion` flag by `lib/motion.ts` before the first render, so one
+   flag controls everything and the Appearance switch can turn it off. */

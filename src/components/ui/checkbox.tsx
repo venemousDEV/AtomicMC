@@ -13,6 +13,8 @@ function Checkbox({
       data-slot="checkbox"
       className={cn(
         "peer flex size-4 shrink-0 items-center justify-center rounded-[6px]",
+        // Invisible 32px hit area around the small box.
+        "relative after:absolute after:-inset-2 after:content-['']",
         "border border-control-border bg-surface-variant text-primary-foreground shadow-none",
         "transition-state outline-none",
         "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",

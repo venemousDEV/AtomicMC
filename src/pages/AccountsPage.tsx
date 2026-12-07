@@ -1,12 +1,18 @@
-// Accounts page: list the stored accounts, add offline accounts, choose the
-// default one and remove accounts. Microsoft accounts are shown as a
-// disabled "coming soon" action because that login flow is a later phase.
+// Accounts page: lists the stored accounts in a framed list, adds offline
+// accounts, chooses the default one and removes accounts. Microsoft accounts
+// are shown as a disabled "Coming soon" action because that login flow is a
+// later phase.
 
 import { useCallback, useEffect, useState } from "react";
-import { CircleAlert, LoaderCircle, LogIn, Plus, RotateCw, UserRound } from "lucide-react";
+import { CircleAlert, LoaderCircle, LogIn, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "cn";
 
-import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/EmptyState";
+import { ErrorState } from "@/components/ErrorState";
+import { PageHeader } from "@/components/PageHeader";
+import { ACCOUNT_TABLE_COLUMNS, AccountRow } from "@/components/accounts/AccountRow";
+import { AddOfflineAccountSlideOver } from "@/components/accounts/AddOfflineAccountSlideOver";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,8 +23,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { AccountRow } from "@/components/accounts/AccountRow";
-import { AddOfflineAccountDialog } from "@/components/accounts/AddOfflineAccountDialog";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   listAccounts,
   notifyAccountsChanged,
@@ -92,65 +98,128 @@ export default function AccountsPage() {
 
   const accounts = view?.accounts ?? [];
   const defaultUuid = view?.defaultUuid ?? null;
+  const microsoftCount = accounts.filter((account) => account.type === "microsoft").length;
+  const offlineCount = accounts.length - microsoftCount;
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold">Accounts</h1>
-        <div className="flex items-center gap-2">
-          {/* Disabled until the Microsoft login phase is implemented. */}
-          <Button variant="outline" disabled title="Microsoft accounts are coming in a later update">
-            <LogIn />
-            Add Microsoft account
-            <span className="text-muted-foreground text-xs">Coming soon</span>
-          </Button>
-          <Button onClick={() => setAddOpen(true)}>
-            <Plus />
-            Add offline account
-          </Button>
+      <PageHeader
+        title="Accounts"
+        subtitle="Manage the accounts used when launching instances."
+        actions={
+          <>
+            {/* Disabled until the Microsoft login phase is implemented. */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span tabIndex={0} className="rounded-md">
+                  <Button variant="secondary" disabled>
+                    <LogIn />
+                    Add Microsoft account
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>Coming soon</TooltipContent>
+            </Tooltip>
+            <Button onClick={() => setAddOpen(true)}>
+              <Plus />
+              Add offline account
+            </Button>
+          </>
+        }
+      />
+
+      {/* The one framed list: its body swaps by state. */}
+      <div className="overflow-hidden rounded-md border border-border bg-surface-container">
+        <div
+          className={cn(
+            "grid items-center gap-2 border-b border-outline-variant bg-surface-variant/70 px-4 py-2",
+            "text-[12px] font-bold tracking-[0.2px] text-muted-foreground uppercase",
+            ACCOUNT_TABLE_COLUMNS
+          )}
+        >
+          <span>Account</span>
+          <span>Type</span>
+          <span>Status</span>
+          <span className="pr-2 text-right">Actions</span>
         </div>
+
+        {error !== null ? (
+          <ErrorState
+            message={`Could not load accounts. ${error}`}
+            onRetry={() => void load()}
+            className="m-4 border-0"
+          />
+        ) : loading ? (
+          // Placeholder rows shaped like the real ones.
+          <div
+            aria-busy="true"
+            aria-live="polite"
+            className="flex flex-col divide-y divide-outline-variant"
+          >
+            <span className="sr-only">Loading accounts</span>
+            {Array.from({ length: 4 }).map((_, index) => (
+              <div
+                key={index}
+                className={cn("grid items-center gap-2 px-4 py-3", ACCOUNT_TABLE_COLUMNS)}
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="skeleton size-10 animate-pulse rounded-full bg-surface-variant" />
+                  <div className="flex min-w-0 flex-col gap-1.5">
+                    <div className="skeleton h-3.5 w-24 max-w-full animate-pulse rounded bg-surface-variant" />
+                    <div className="skeleton h-3 w-32 max-w-full animate-pulse rounded bg-surface-variant" />
+                  </div>
+                </div>
+                <div className="skeleton h-5 w-20 animate-pulse rounded-full bg-surface-variant" />
+                <div className="skeleton h-5 w-16 animate-pulse rounded-full bg-surface-variant" />
+                <div className="skeleton ml-auto h-8 w-36 animate-pulse rounded-md bg-surface-variant" />
+              </div>
+            ))}
+          </div>
+        ) : accounts.length === 0 ? (
+          <EmptyState
+            title="No accounts yet"
+            description="Add an offline account to play locally, or use a Microsoft account for online servers."
+            action={{
+              label: "Add offline account",
+              icon: <Plus />,
+              onClick: () => setAddOpen(true),
+            }}
+            secondaryAction={{
+              label: "Add Microsoft account",
+              disabled: true,
+              // Disabled until Microsoft login exists; kept for the layout.
+              onClick: () => undefined,
+            }}
+            className="m-4 border-0"
+          />
+        ) : (
+          <div className="flex flex-col divide-y divide-outline-variant">
+            {accounts.map((account) => (
+              <AccountRow
+                key={account.uuid}
+                account={account}
+                isDefault={account.uuid === defaultUuid}
+                busy={busyUuid === account.uuid}
+                onSetDefault={(target) => void handleSetDefault(target)}
+                onRemove={setRemoving}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Summary line, shown once there is something to count. */}
+        {!loading && error === null && accounts.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-outline-variant bg-surface-variant/30 px-4 py-2 text-[12px] leading-4 text-muted-foreground">
+            <span className="tabular-nums">
+              {accounts.length} {accounts.length === 1 ? "account" : "accounts"} registered (
+              {microsoftCount} Microsoft, {offlineCount} Offline)
+            </span>
+            <span>Selected account applies across all instances unless overridden</span>
+          </div>
+        )}
       </div>
 
-      {error && (
-        <div className="mb-6 rounded-lg border border-dashed p-6 text-center">
-          <p className="text-destructive text-sm">Could not load accounts: {error}</p>
-          <Button variant="outline" size="sm" className="mt-2" onClick={() => void load()}>
-            <RotateCw />
-            Retry
-          </Button>
-        </div>
-      )}
-
-      {loading ? (
-        <div className="flex items-center justify-center gap-2 rounded-lg border border-dashed py-24 text-muted-foreground text-sm">
-          <LoaderCircle className="size-4 animate-spin" />
-          Loading accounts…
-        </div>
-      ) : accounts.length === 0 && !error ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed py-24">
-          <UserRound className="size-8 text-muted-foreground" />
-          <p className="text-muted-foreground text-sm">No accounts yet</p>
-          <Button onClick={() => setAddOpen(true)}>
-            <Plus />
-            Add offline account
-          </Button>
-        </div>
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {accounts.map((account) => (
-            <AccountRow
-              key={account.uuid}
-              account={account}
-              isDefault={account.uuid === defaultUuid}
-              busy={busyUuid === account.uuid}
-              onSetDefault={(target) => void handleSetDefault(target)}
-              onRemove={setRemoving}
-            />
-          ))}
-        </ul>
-      )}
-
-      <AddOfflineAccountDialog
+      <AddOfflineAccountSlideOver
         open={addOpen}
         onOpenChange={setAddOpen}
         onAdded={() => {
@@ -165,22 +234,24 @@ export default function AccountsPage() {
           if (!open && !removeRunning) setRemoving(null);
         }}
       >
-        <AlertDialogContent size="sm">
+        <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove account?</AlertDialogTitle>
+            <AlertDialogTitle>Remove account '{removing?.username}'?</AlertDialogTitle>
             <AlertDialogDescription>
-              “{removing?.username}” will be removed from the launcher. Worlds and
-              instances are not affected.
+              This removes the account from the launcher. Worlds and instances are not
+              affected.
               {removing?.uuid === defaultUuid && (
-                <span className="mt-2 flex items-center gap-1 text-destructive">
-                  <CircleAlert className="size-3.5" />
+                <span className="mt-2 flex items-center gap-1.5 text-destructive-text">
+                  <CircleAlert className="size-3.5 shrink-0" aria-hidden />
                   This is the default account; none will be selected afterwards.
                 </span>
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={removeRunning}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel autoFocus disabled={removeRunning}>
+              Cancel
+            </AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               onClick={(event) => {
@@ -196,7 +267,10 @@ export default function AccountsPage() {
                   Removing…
                 </>
               ) : (
-                "Remove"
+                <>
+                  <Trash2 />
+                  Remove account
+                </>
               )}
             </AlertDialogAction>
           </AlertDialogFooter>

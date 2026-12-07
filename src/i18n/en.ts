@@ -13,15 +13,11 @@ export const en = {
   "nav.settings": "Settings",
   "nav.about": "About",
 
-  // Sidebar footer (account + theme picker).
+  // Sidebar footer (default account).
   "sidebar.navigation": "Main navigation",
   "sidebar.noAccount": "No account",
   "sidebar.defaultAccount": "Default account",
   "sidebar.addOneInAccounts": "Add one in Accounts",
-  "sidebar.theme": "Theme",
-  "sidebar.theme.system": "System",
-  "sidebar.theme.light": "Light",
-  "sidebar.theme.dark": "Dark",
 
   // Custom window title bar buttons.
   "titlebar.minimize": "Minimize",
@@ -47,41 +43,111 @@ export const en = {
 
   // Settings page.
   "settings.title": "Settings",
+  "settings.sections.label": "Settings",
+  "settings.sections.general": "General",
+  "settings.sections.appearance": "Appearance",
+  "settings.sections.java": "Java",
+  "settings.sections.data": "Data",
+
+  // Settings — General.
+  "settings.general.title": "General settings",
+  "settings.general.description": "Global launcher behaviour and interface preferences.",
+  "settings.general.language": "Launcher language",
+  "settings.general.languageDescription": "Language used for menus, dialogs and messages.",
+  "settings.general.fixed": "Fixed",
+  "settings.general.defaultView": "Default instance view",
+  "settings.general.defaultViewDescription":
+    "The layout the Instances page opens with.",
+  "settings.general.grid": "Grid",
+  "settings.general.list": "List",
+
+  // Settings — Appearance.
   "settings.appearance.title": "Appearance",
   "settings.appearance.description":
     "Theme is saved on this computer and applied immediately.",
   "settings.appearance.theme": "Theme",
+  "settings.appearance.systemHint": "Follows Windows",
+  "settings.appearance.lightHint": "Bright and crisp",
+  "settings.appearance.darkHint": "Dark and calm",
+  "settings.appearance.reduceMotion": "Reduce animations",
+  "settings.appearance.reduceMotionDescription":
+    "Turns off sliding transitions and motion effects across the launcher.",
   "settings.theme.system": "System",
   "settings.theme.dark": "Dark",
   "settings.theme.light": "Light",
-  "settings.appearance.language": "Language",
-  "settings.defaults.title": "Default instance settings",
-  "settings.defaults.description":
-    "New instances start with these values. Existing instances keep their own settings (edit them via the card menu on the Instances page).",
+
+  // Settings — Java and memory (defaults for new instances).
+  "settings.java.title": "Java and memory",
+  "settings.java.description":
+    "Default memory for new instances and the Java runtimes found on this computer.",
+  "settings.java.runtimes": "Detected Java runtimes",
+  "settings.java.runtimesDescription":
+    "Java installations the launcher can use when starting the game.",
+  "settings.java.detect": "Detect",
+  "settings.java.detecting": "Detecting…",
+  "settings.java.noRuntimes":
+    "No Java runtime found. Install Java 21, then detect again.",
+  "settings.java.detectFailed": "Could not detect Java runtimes",
   "settings.defaults.minMemory": "Default minimum memory: {value} MB",
   "settings.defaults.maxMemory": "Default maximum memory: {value} MB",
   "settings.defaults.jvmArgs": "Default extra JVM arguments (space-separated)",
-  "settings.defaults.save": "Save settings",
-  "settings.defaults.saving": "Saving…",
+
+  // Settings — Data.
+  "settings.data.title": "Data and storage",
+  "settings.data.description": "Where the launcher keeps its files.",
+  "settings.data.folder": "Launcher folder",
+  "settings.data.openFolder": "Open folder",
+  "settings.data.couldNotLoad": "Could not load the launcher folder",
+  "settings.data.couldNotOpen": "Could not open the launcher folder",
+
+  // Settings — save bar.
+  "settings.unsaved.title": "Unsaved changes",
+  "settings.unsaved.description": "Save or discard your edits before leaving.",
+  "settings.unsaved.discard": "Discard",
+  "settings.unsaved.save": "Save changes",
+  "settings.unsaved.saving": "Saving…",
+  "settings.saved": "Settings saved",
+  "settings.saveFailed": "Could not save the settings",
+  "settings.memoryOrderError": "Minimum memory cannot be larger than maximum memory",
 
   // About page.
-  "about.title": "About",
-  "about.appName": "App name",
-  "about.appVersion": "App version",
-  "about.rootDir": "Root folder",
+  "about.version": "Version {version}",
+  "about.description":
+    "Minecraft launcher for Windows. Each instance keeps its own game folder, mods and settings.",
   "about.loading": "Loading…",
   "about.couldNotLoad": "Could not load app info",
+  "about.openLogs": "Open logs folder",
+  "about.openLogsFailed": "Could not open the logs folder",
 
   // About page — auto-update.
-  "about.updates.title": "Updates",
   "about.updates.check": "Check for updates",
   "about.updates.checking": "Checking…",
-  "about.updates.upToDate": "You are on the latest version ({version}).",
-  "about.updates.available": "Version {version} is available.",
-  "about.updates.download": "Download and install",
+  "about.updates.notChecked": "Not checked yet",
+  "about.updates.upToDate": "You're up to date",
+  "about.updates.available": "Version {version} is available",
   "about.updates.downloading": "Downloading update…",
-  "about.updates.restarting": "Update installed — restarting…",
-  "about.updates.failed": "Update check failed",
+  "about.updates.ready": "Restart to finish updating",
+  "about.updates.checkError":
+    "Could not check for updates. Check your connection, then try again.",
+  "about.updates.dialog.availableTitle": "Update available",
+  "about.updates.dialog.availableDescription":
+    "A new version of AtomicMC is ready to install.",
+  "about.updates.dialog.whatsNew": "What's new in v{version}",
+  "about.updates.dialog.updateAndRestart": "Update and restart",
+  "about.updates.dialog.later": "Later",
+  "about.updates.dialog.downloadingTitle": "Downloading update",
+  "about.updates.dialog.downloadingDescription": "Fetching the update package.",
+  "about.updates.dialog.package": "Update package",
+  "about.updates.dialog.bytes": "{done} MB of {total} MB",
+  "about.updates.dialog.bytesUnknown": "{done} MB downloaded",
+  "about.updates.dialog.downloadHint":
+    "The launcher restarts automatically when the update is ready.",
+  "about.updates.dialog.readyDescription":
+    "The update is downloaded and verified. Restart AtomicMC to apply it.",
+  "about.updates.dialog.readyInfo":
+    "Your instances, worlds and settings are kept.",
+  "about.updates.dialog.restartNow": "Restart now",
+  "about.updates.dialog.restartFailed": "Could not restart the launcher",
 } as const;
 
 /** Every translatable string, exactly as the English dictionary defines it. */

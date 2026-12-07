@@ -15,6 +15,8 @@ function Switch({
       className={cn(
         "peer inline-flex h-5 w-9 shrink-0 items-center rounded-full",
         "border border-control-border bg-surface-container p-0.5 shadow-none",
+        // Invisible 32px-tall hit area around the small track.
+        "relative after:absolute after:-inset-1.5 after:content-['']",
         "transition-state outline-none",
         "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         "disabled:cursor-not-allowed disabled:opacity-50",

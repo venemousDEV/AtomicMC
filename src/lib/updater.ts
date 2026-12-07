@@ -42,3 +42,11 @@ export function onUpdateProgress(
 ): Promise<UnlistenFn> {
   return listen<UpdateProgress>("update-progress", (event) => handler(event.payload));
 }
+
+/**
+ * Restarts the launcher, used by the "Restart to finish updating" dialog when
+ * the installed update did not restart the process by itself.
+ */
+export function restartApp(): Promise<void> {
+  return invoke<void>("restart_app");
+}

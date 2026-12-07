@@ -52,6 +52,8 @@ function Slider({
           aria-describedby={ariaDescribedBy}
           className={cn(
             "block size-4 shrink-0 rounded-full border-2 border-indicator bg-background shadow-sm",
+            // Invisible 32px hit area around the 16px thumb.
+            "relative after:absolute after:-inset-2 after:content-['']",
             "transition-state outline-none",
             "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
             "disabled:pointer-events-none disabled:opacity-50"

@@ -188,8 +188,6 @@ export function GameLogPanel({
               onCheckedChange={setAutoScroll}
               disabled={!hasLines}
               aria-label="Auto-scroll logs"
-              // Invisible 32px-tall hit area around the small track.
-              className="relative after:absolute after:-inset-1.5 after:content-['']"
             />
           </label>
 

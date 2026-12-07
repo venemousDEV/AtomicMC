@@ -91,6 +91,14 @@ pub fn instances_dir() -> Result<PathBuf, AppError> {
     sub_dir("instances")
 }
 
+/// Returns the `logs/` folder (the launcher's log files).
+///
+/// The folder is created by `setup_logging` at startup; this only works out
+/// where it lives.
+pub fn logs_dir() -> Result<PathBuf, AppError> {
+    sub_dir("logs")
+}
+
 /// Returns the path of `accounts.json` (the file itself; root is created).
 pub fn accounts_file() -> Result<PathBuf, AppError> {
     Ok(root_dir()?.join("accounts.json"))

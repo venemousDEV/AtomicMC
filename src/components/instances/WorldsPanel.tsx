@@ -43,8 +43,13 @@ import {
 } from "@/lib/worlds";
 import { cn } from "cn";
 
-/** The column template shared by the header and every row. */
-const TABLE_COLUMNS = "grid-cols-[40px_minmax(0,1fr)_90px_110px_80px_130px]";
+/** The column template shared by the header and every row. Below the `lg`
+ *  window width the "Last played" and "Size" columns hide, so the table still
+ *  fits at the 900px minimum window size without clipping the row actions. */
+const TABLE_COLUMNS =
+  "grid-cols-[40px_minmax(0,1fr)_90px_130px] lg:grid-cols-[40px_minmax(0,1fr)_90px_110px_80px_130px]";
+/** Cells that only exist in the wide (lg) column template. */
+const WIDE_ONLY_CELL = "hidden lg:block";
 
 interface WorldsPanelProps {
   /** The instance whose worlds are listed. */
@@ -175,8 +180,8 @@ export function WorldsPanel({ instance, onPlay, playing }: WorldsPanelProps) {
           { label: "" },
           { label: "World" },
           { label: "Mode" },
-          { label: "Last Played" },
-          { label: "Size" },
+          { label: "Last Played", className: WIDE_ONLY_CELL },
+          { label: "Size", className: WIDE_ONLY_CELL },
           { label: "Actions", className: "pr-2 text-right" },
         ]}
       >
@@ -250,10 +255,20 @@ export function WorldsPanel({ instance, onPlay, playing }: WorldsPanelProps) {
                   )}
                 </div>
 
-                <span className="truncate pr-2 text-[12px] leading-4 text-muted-foreground tabular-nums">
+                <span
+                  className={cn(
+                    "truncate pr-2 text-[12px] leading-4 text-muted-foreground tabular-nums",
+                    WIDE_ONLY_CELL,
+                  )}
+                >
                   {formatLastPlayed(world.lastPlayed)}
                 </span>
-                <span className="truncate pr-2 text-[12px] leading-4 text-muted-foreground tabular-nums">
+                <span
+                  className={cn(
+                    "truncate pr-2 text-[12px] leading-4 text-muted-foreground tabular-nums",
+                    WIDE_ONLY_CELL,
+                  )}
+                >
                   {formatWorldSize(world.size)}
                 </span>
 
@@ -427,18 +442,25 @@ function WorldsTableSkeleton() {
     >
       <span className="sr-only">Loading worlds</span>
       {Array.from({ length: 6 }).map((_, index) => (
-        <div
-          key={index}
-          className="grid grid-cols-[40px_minmax(0,1fr)_90px_110px_80px_130px] items-center px-4 py-3"
-        >
+        <div key={index} className={cn("grid items-center px-4 py-3", TABLE_COLUMNS)}>
           <div className="skeleton size-8 animate-pulse rounded-md bg-surface-variant" />
           <div className="flex min-w-0 flex-col gap-1.5 pr-3">
             <div className="skeleton h-3.5 w-32 max-w-full animate-pulse rounded bg-surface-variant" />
             <div className="skeleton h-2.5 w-40 max-w-full animate-pulse rounded bg-surface-variant" />
           </div>
           <div className="skeleton h-4 w-16 animate-pulse rounded-full bg-surface-variant" />
-          <div className="skeleton h-3 w-20 animate-pulse rounded bg-surface-variant" />
-          <div className="skeleton h-3 w-12 animate-pulse rounded bg-surface-variant" />
+          <div
+            className={cn(
+              "skeleton h-3 w-20 animate-pulse rounded bg-surface-variant",
+              WIDE_ONLY_CELL,
+            )}
+          />
+          <div
+            className={cn(
+              "skeleton h-3 w-12 animate-pulse rounded bg-surface-variant",
+              WIDE_ONLY_CELL,
+            )}
+          />
           <div className="skeleton ml-auto flex gap-1">
             <div className="skeleton size-6 animate-pulse rounded bg-surface-variant" />
             <div className="skeleton size-6 animate-pulse rounded bg-surface-variant" />

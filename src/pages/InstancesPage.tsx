@@ -44,17 +44,21 @@ import {
   onGameExited,
 } from "@/lib/launch";
 import { exportInstanceMrpack, exportInstanceZip } from "@/lib/packs";
+import {
+  getStoredInstanceView,
+  setStoredInstanceView,
+  type InstanceViewMode,
+} from "@/lib/instanceView";
 import { clearGameLogs, useHasGameLogs } from "@/hooks/useGameLogs";
 
 /** localStorage key that remembers which group sections are collapsed. */
 const COLLAPSED_KEY = "atomicmc.collapsedGroups";
-/** localStorage key that remembers grid or list view. */
-const VIEW_KEY = "atomicmc.instancesView";
+
 /** Section key of the built-in "ungrouped" section (not a real group). */
 const UNGROUPED_KEY = "__ungrouped";
 
 /** The two layouts offered by the page header. */
-type ViewMode = "grid" | "list";
+type ViewMode = InstanceViewMode;
 
 /** Reads the collapsed-sections list from localStorage (best effort). */
 function loadCollapsedSections(): string[] {
@@ -67,15 +71,6 @@ function loadCollapsedSections(): string[] {
   }
 }
 
-/** Reads the saved view mode; grid is the default. */
-function loadViewMode(): ViewMode {
-  try {
-    return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid";
-  } catch {
-    return "grid";
-  }
-}
-
 /** Shows all game instances in grid or list view. */
 export default function InstancesPage() {
   const navigate = useNavigate();
@@ -85,7 +80,7 @@ export default function InstancesPage() {
   // Section keys ("__ungrouped" or a group name) that are folded up.
   const [collapsed, setCollapsed] = useState<string[]>(loadCollapsedSections);
   // Grid is the default; the choice is remembered between visits.
-  const [viewMode, setViewMode] = useState<ViewMode>(loadViewMode);
+  const [viewMode, setViewMode] = useState<ViewMode>(getStoredInstanceView);
   // Search text shown in the page header.
   const [query, setQuery] = useState("");
   // Version id → whether its client jar is already installed.
@@ -177,11 +172,7 @@ export default function InstancesPage() {
   /** Changes the view and remembers it for the next visit. */
   function changeViewMode(next: ViewMode) {
     setViewMode(next);
-    try {
-      localStorage.setItem(VIEW_KEY, next);
-    } catch {
-      // Storage may be unavailable; the current view still works.
-    }
+    setStoredInstanceView(next);
   }
 
   /** Copies an instance; the copy is named "<name> copy". */
@@ -472,10 +463,10 @@ export default function InstancesPage() {
               className="block"
             >
               <TabsList aria-label="Instance view">
-                <TabsTrigger value="grid" aria-label="Grid view">
+                <TabsTrigger value="grid" aria-label="Grid view" title="Grid view">
                   <LayoutGrid />
                 </TabsTrigger>
-                <TabsTrigger value="list" aria-label="List view">
+                <TabsTrigger value="list" aria-label="List view" title="List view">
                   <List />
                 </TabsTrigger>
               </TabsList>

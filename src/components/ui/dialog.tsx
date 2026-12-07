@@ -75,6 +75,7 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
+            title="Close"
             className={cn(
               "absolute top-4 right-4 inline-flex size-8 items-center justify-center rounded-sm",
               "text-muted-foreground transition-state",

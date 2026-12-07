@@ -14,3 +14,13 @@ export interface AppInfo {
 export async function getAppInfo(): Promise<AppInfo> {
   return invoke<AppInfo>("get_app_info");
 }
+
+/** Opens the launcher's data folder in the Windows file manager. */
+export function openLauncherFolder(): Promise<void> {
+  return invoke<void>("open_launcher_folder");
+}
+
+/** Opens the launcher's log folder (`<root>/logs`) in the Windows file manager. */
+export function openLogsFolder(): Promise<void> {
+  return invoke<void>("open_logs_folder");
+}

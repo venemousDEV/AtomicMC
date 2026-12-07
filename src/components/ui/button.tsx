@@ -55,6 +55,8 @@ function Button({
   variant = "default",
   size = "default",
   asChild = false,
+  title,
+  "aria-label": ariaLabel,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
@@ -62,12 +64,18 @@ function Button({
   }) {
   const Comp = asChild ? Slot.Root : "button"
 
+  // An icon-only button has no visible text, so its aria-label doubles as the
+  // native tooltip. A title passed by the caller always wins.
+  const tooltip = title ?? (size?.startsWith("icon") ? ariaLabel : undefined)
+
   return (
     <Comp
       data-slot="button"
       data-variant={variant}
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
+      title={tooltip}
+      aria-label={ariaLabel}
       {...props}
     />
   )
