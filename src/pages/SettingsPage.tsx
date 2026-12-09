@@ -106,7 +106,7 @@ export default function SettingsPage() {
         <div className="min-h-0 flex-1 overflow-y-auto p-6">
           {loading && (
             <div>
-              <h1 className="text-[18px] font-bold leading-6 tracking-tight text-foreground">
+              <h1 className="text-[32px] font-bold leading-10 tracking-[-0.2px] text-foreground">
                 {t("settings.title")}
               </h1>
               <div className="mt-5 flex items-center justify-center gap-2 rounded-md border border-dashed border-border py-16 text-[13px] text-muted-foreground">
@@ -118,7 +118,7 @@ export default function SettingsPage() {
 
           {!loading && (loadError !== null || config === null) && (
             <div>
-              <h1 className="text-[18px] font-bold leading-6 tracking-tight text-foreground">
+              <h1 className="text-[32px] font-bold leading-10 tracking-[-0.2px] text-foreground">
                 {t("settings.title")}
               </h1>
               <div className="mt-5 rounded-md border border-dashed border-border p-6 text-center">

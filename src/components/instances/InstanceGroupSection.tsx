@@ -1,5 +1,5 @@
-// One collapsible group section in grid view. The header is a drop target,
-// so instance cards can be moved between groups by dragging them onto it.
+// One collapsible group section in grid view. Uses grid-template-rows (0fr to
+// 1fr) so expanding and collapsing never animates height or margin.
 
 import { useState, type ReactNode } from "react";
 import { cn } from "cn";
@@ -23,7 +23,7 @@ interface InstanceGroupSectionProps {
   onRename?: () => void;
   /** Called when the user picks "Delete"; omitted for "ungrouped". */
   onDelete?: () => void;
-  /** The card grid; only rendered while the section is open. */
+  /** The card grid shown inside the collapsible body. */
   children: ReactNode;
 }
 
@@ -39,7 +39,6 @@ export function InstanceGroupSection({
   onDelete,
   children,
 }: InstanceGroupSectionProps) {
-  // The whole section stays a drop target, matching the old drag behavior.
   const [hovered, setHovered] = useState(false);
 
   return (
@@ -57,8 +56,8 @@ export function InstanceGroupSection({
         onDropInstance(name);
       }}
       className={cn(
-        "flex min-w-0 flex-col gap-3 rounded-md transition-state",
-        hovered && "bg-selected/20 ring-1 ring-ring/40",
+        "flex min-w-0 flex-col rounded-md border border-transparent p-1 -m-1 transition-state",
+        hovered && "border-link/50 bg-selected/15",
       )}
     >
       <InstanceGroupHeader
@@ -71,7 +70,17 @@ export function InstanceGroupSection({
         onRename={onRename}
         onDelete={onDelete}
       />
-      {!collapsed && children}
+
+      <div
+        className="collapse-grid"
+        data-collapsed={collapsed ? "true" : "false"}
+        aria-hidden={collapsed}
+        inert={collapsed}
+      >
+        <div className="collapse-inner">
+          <div className="pt-3">{children}</div>
+        </div>
+      </div>
     </section>
   );
 }

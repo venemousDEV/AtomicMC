@@ -16,8 +16,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import logoUrl from "@/assets/logo.svg";
 import { UpdateDialog, type UpdateDialogPhase } from "@/components/about/UpdateDialog";
+import { AppLogoMark } from "@/components/shell/AppLogo";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { getAppInfo, openLogsFolder, type AppInfo } from "@/lib/app-info";
@@ -258,27 +258,23 @@ export default function AboutPage() {
         </section>
       ) : (
         <>
-          <section className="rounded-md border border-border bg-surface-variant p-5 text-center">
-            <img
-              src={logoUrl}
-              alt=""
-              className="mx-auto size-14 rounded-xl"
-            />
+          <section className="rounded-md border border-border bg-card p-8 text-center">
+            <AppLogoMark size={56} className="mx-auto rounded-xl" />
 
-            <h1 className="mt-3 text-[15px] leading-5 font-bold tracking-tight text-foreground">
+            <h1 className="mt-4 text-[32px] font-bold leading-10 tracking-[-0.2px] text-foreground">
               {APP_NAME}
             </h1>
-            <p className="mt-0.5 font-mono text-[12px] leading-4 text-link tabular-nums">
+            <p className="mt-1 font-mono text-[12px] leading-4 text-link tabular-nums">
               {t("about.version", { version: info.appVersion })}
             </p>
 
-            <p className="mx-auto mt-2 mb-4 max-w-md text-[13px] leading-[18px] text-muted-foreground">
+            <p className="mx-auto mt-3 mb-6 max-w-md text-[13px] leading-[18px] text-muted-foreground">
               {t("about.description")}
             </p>
 
-            {/* Check button + status line, framed as one calm control row. */}
+            {/* Single centered row: primary button + plain-text status (no inner box). */}
             <div className="flex flex-col items-center gap-2">
-              <div className="flex max-w-full flex-wrap items-center justify-center gap-3 rounded-md border border-border bg-background p-1.5">
+              <div className="flex max-w-full flex-wrap items-center justify-center gap-3">
                 <Button
                   type="button"
                   size="sm"
@@ -295,12 +291,10 @@ export default function AboutPage() {
                     : t("common.retry")}
                 </Button>
 
-                <span aria-hidden className="hidden h-4 w-px bg-border sm:block" />
-
                 <div
                   role="status"
                   aria-live="polite"
-                  className="flex min-w-0 items-center gap-1.5 px-2 py-1 text-[12px] leading-4 text-muted-foreground"
+                  className="flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-muted-foreground"
                 >
                   {statusLine()}
                 </div>

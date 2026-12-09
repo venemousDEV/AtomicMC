@@ -206,7 +206,7 @@ export function InstanceOverview({
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-[12px] font-bold tracking-[0.2px] text-muted-foreground uppercase">
+        <h2 className="text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase">
           Quick actions
         </h2>
         <div className="flex flex-wrap items-center gap-2">
@@ -253,7 +253,7 @@ export function InstanceOverview({
 
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-[12px] font-bold tracking-[0.2px] text-muted-foreground uppercase">
+          <h2 className="text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase">
             Recently played worlds
           </h2>
           <Button asChild variant="link" size="sm">

@@ -28,7 +28,7 @@ export function NewInstanceSourceList({
       aria-label="Instance source"
       className="flex w-[230px] min-w-[230px] shrink-0 flex-col gap-1.5 overflow-y-auto border-r border-border p-4"
     >
-      <span className="mb-1 px-2 text-[11px] font-bold tracking-[0.2px] text-muted-foreground uppercase">
+      <span className="mb-1 px-2 text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase">
         Source
       </span>
 

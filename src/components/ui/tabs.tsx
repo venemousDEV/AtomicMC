@@ -44,12 +44,11 @@ function TabsTrigger({
         "relative inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-sm px-3",
         "text-[13px] font-bold leading-[18px] whitespace-nowrap",
         "text-muted-foreground transition-state",
+        "hover:text-foreground active:scale-[0.97]",
         "outline-none focus-visible:ring-2 focus-visible:ring-ring",
         "disabled:pointer-events-none disabled:opacity-50",
-        // Selected fill plus an inset 3px indicator bar, so selection is not
-        // communicated by fill color alone.
+        // Selected fill only — segmented controls never use a left bar or underline.
         "data-[state=active]:bg-selected data-[state=active]:text-selected-foreground",
-        "data-[state=active]:shadow-[inset_0_-3px_0_var(--indicator)]",
         "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}

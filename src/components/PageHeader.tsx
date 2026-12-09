@@ -20,6 +20,8 @@ interface PageHeaderProps {
   backLabel?: string
   /** Uses the smaller heading used by focused task pages. */
   compact?: boolean
+  /** Keeps the subtitle on one line so actions wrap below when space is tight. */
+  nowrapSubtitle?: boolean
   className?: string
 }
 
@@ -34,6 +36,7 @@ export function PageHeader({
   onBack,
   backLabel = "Back",
   compact = false,
+  nowrapSubtitle = false,
   className,
 }: PageHeaderProps) {
   return (
@@ -43,7 +46,12 @@ export function PageHeader({
         className
       )}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-3",
+          nowrapSubtitle ? "shrink-0" : "flex-1",
+        )}
+      >
         {(backTo || onBack) && (
           <Button
             variant="ghost"
@@ -65,16 +73,23 @@ export function PageHeader({
         <div className="flex min-w-0 flex-col gap-1">
           <h1
             className={cn(
-              "font-bold text-foreground",
+              "font-bold tracking-[-0.2px] text-foreground",
               compact
-                ? "text-[18px] leading-6 tracking-normal"
-                : "text-[24px] leading-8 tracking-[-0.2px]"
+                ? "text-[24px] leading-8"
+                : "text-[32px] leading-10"
             )}
           >
             {title}
           </h1>
           {subtitle && (
-            <p className="text-[13px] leading-[18px] text-muted-foreground">{subtitle}</p>
+            <p
+              className={cn(
+                "text-[13px] leading-[18px] text-muted-foreground",
+                nowrapSubtitle && "whitespace-nowrap",
+              )}
+            >
+              {subtitle}
+            </p>
           )}
         </div>
       </div>

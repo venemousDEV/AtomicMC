@@ -328,7 +328,7 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
           {(group) => (
             <section className="flex flex-col gap-2.5 pb-5">
               <div className="flex items-center justify-between border-b border-outline-variant pb-1">
-                <h2 className="text-[12px] font-bold tracking-[0.2px] text-foreground uppercase">
+                <h2 className="text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase">
                   {group.title}
                 </h2>
                 <span className="text-[11px] leading-4 text-muted-foreground tabular-nums">

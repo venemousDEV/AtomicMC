@@ -7,9 +7,10 @@ import { Slot } from "radix-ui"
 // a 2px focus ring, and a 90% opacity hover on solid fills.
 const buttonVariants = cva(
   [
-    "inline-flex shrink-0 items-center justify-center gap-2 rounded-md",
+    "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md",
     "text-[13px] font-bold leading-[18px] whitespace-nowrap",
     "outline-none transition-state",
+    "active:scale-[0.98] disabled:active:scale-100",
     "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
     "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
     "aria-invalid:border-destructive-text aria-invalid:ring-2 aria-invalid:ring-destructive-text/30",
@@ -18,9 +19,12 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        // Primary: solid brand fill with white text.
+        // Primary: solid brand fill with white text (at most one per page).
         default: "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90",
-        // Secondary/outline: raised surface with a decorative outline border.
+        // Tonal: subtle cyan/ice fill at rest that fills to primary on hover.
+        tonal:
+          "bg-selected text-primary hover:bg-primary hover:text-primary-foreground dark:bg-link/15 dark:text-link dark:hover:bg-primary dark:hover:text-primary-foreground",
+        // Secondary/outline: white/container surface with a hairline outline border.
         secondary:
           "border border-border bg-secondary text-secondary-foreground hover:bg-surface-container-high",
         outline:
@@ -28,7 +32,7 @@ const buttonVariants = cva(
         // Destructive: red fill with white text in both themes.
         destructive:
           "bg-destructive text-white shadow-sm hover:bg-destructive/90 focus-visible:ring-destructive-text",
-        ghost: "text-foreground hover:bg-accent hover:text-accent-foreground",
+        ghost: "text-foreground hover:bg-surface-container-high hover:text-foreground dark:hover:bg-accent",
         link: "text-link underline-offset-4 hover:underline",
       },
       size: {

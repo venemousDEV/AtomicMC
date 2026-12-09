@@ -1,4 +1,5 @@
 import {
+  ArrowUpRight,
   Check,
   Copy,
   FileArchive,
@@ -41,6 +42,7 @@ interface InstanceActionsMenuProps {
   /** Controlled open state, so right-click can open the same menu. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onOpen?: (instance: Instance) => void;
   onPlay: (instance: Instance) => void;
   onOpenFolder: (instance: Instance) => void;
   onDuplicate: (instance: Instance) => void;
@@ -49,6 +51,8 @@ interface InstanceActionsMenuProps {
   onExport: (instance: Instance, kind: "mrpack" | "zip") => void;
   onSettings: (instance: Instance) => void;
   onDelete: (instance: Instance) => void;
+  /** Trigger button size ("icon-sm" for list rows, "icon" for cards). */
+  triggerSize?: "icon-sm" | "icon";
 }
 
 /** Three-dot and right-click menu shared by instance cards and list rows. */
@@ -60,6 +64,7 @@ export function InstanceActionsMenu({
   busy,
   open,
   onOpenChange,
+  onOpen,
   onPlay,
   onOpenFolder,
   onDuplicate,
@@ -68,6 +73,7 @@ export function InstanceActionsMenu({
   onExport,
   onSettings,
   onDelete,
+  triggerSize = "icon-sm",
 }: InstanceActionsMenuProps) {
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -75,15 +81,30 @@ export function InstanceActionsMenu({
         <Button
           type="button"
           variant="ghost"
-          size="icon-sm"
+          size={triggerSize}
           aria-label={`Actions for ${instance.name}`}
           disabled={busy}
+          onClick={(event) => event.stopPropagation()}
         >
-          {busy ? <LoaderCircle className="animate-spin" /> : <MoreHorizontal />}
+          {busy ? (
+            <LoaderCircle className="animate-spin" strokeWidth={1.75} />
+          ) : (
+            <MoreHorizontal strokeWidth={1.75} />
+          )}
         </Button>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent align="end" className="min-w-[208px]">
+      <DropdownMenuContent
+        align="end"
+        className="min-w-[208px]"
+        onClick={(event) => event.stopPropagation()}
+      >
+        {onOpen && (
+          <DropdownMenuItem onSelect={() => onOpen(instance)} disabled={busy}>
+            <ArrowUpRight />
+            Open
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           onSelect={() => onPlay(instance)}
           disabled={running || !installed || busy}

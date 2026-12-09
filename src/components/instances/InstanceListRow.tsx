@@ -1,74 +1,62 @@
-// One row in the instances list table. It shares the action menu and inline
-// rename behavior with the grid card.
+// One row in the instances list table (40px icon, 15px bold name, tonal Play).
 
-import { useState } from "react";
-import { Download, LoaderCircle, Play, Square } from "lucide-react";
+import { useState, type CSSProperties } from "react";
+import { Download, LoaderCircle, Play, ScrollText, Square } from "lucide-react";
 import { cn } from "cn";
 
-import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/StatusBadge";
 import { InlineInstanceName } from "@/components/instances/InlineInstanceName";
 import { InstanceActionsMenu } from "@/components/instances/InstanceActionsMenu";
+import type { InstanceInlineProgress } from "@/components/instances/InstanceCard";
 import { InstanceIcon } from "@/components/instances/InstanceIcon";
 import {
   formatLastPlayed,
   formatLoaderName,
 } from "@/components/instances/instanceFormat";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import type { Instance } from "@/lib/instances";
 
 interface InstanceListRowProps {
-  /** The instance shown by this row. */
   instance: Instance;
-  /** All group names available in the move-to-group menu. */
   groups: string[];
-  /** Called when the user chooses "Settings". */
+  onSelect: (instance: Instance) => void;
+  onOpen: (instance: Instance) => void;
   onSettings: (instance: Instance) => void;
-  /** Called when the user chooses "Delete". */
   onDelete: (instance: Instance) => void;
-  /** Called when the user chooses "Duplicate". */
   onDuplicate: (instance: Instance) => void;
-  /** Called when the user chooses "Rename". */
   onRename: (instance: Instance) => void;
-  /** Called when the user chooses "Open folder". */
   onOpenFolder: (instance: Instance) => void;
-  /** Called when the user chooses a destination in "Move to group". */
   onMoveToGroup: (instance: Instance, group: string | null) => void;
-  /** Called when the user chooses an export format. */
   onExport: (instance: Instance, kind: "mrpack" | "zip") => void;
-  /** Called when the user presses "Install" for missing files. */
   onInstall: (instance: Instance) => void;
-  /** Called when the user presses "Play". */
   onPlay: (instance: Instance) => void;
-  /** Called when the user presses "Stop". */
   onKill: (instance: Instance) => void;
-  /** Called when the user starts dragging this row between groups. */
+  onShowLog: (instance: Instance) => void;
   onDragStart: (instance: Instance) => void;
-  /** Called when a drag of this row ended. */
   onDragEnd: () => void;
-  /** Whether this instance's Minecraft files are already installed. */
+  selected: boolean;
   installed: boolean;
-  /** Whether the game is running right now. */
   running: boolean;
-  /** True while the game is starting. */
   launching: boolean;
-  /** True while an action on this instance is running. */
+  installProgress: InstanceInlineProgress | null;
+  hasLog: boolean;
   busy: boolean;
-  /** True while this row is being dragged. */
   dragging: boolean;
-  /** Whether this row's name is being edited in place. */
   renaming: boolean;
-  /** Starts inline renaming. */
   onRenameStart: (instance: Instance) => void;
-  /** Cancels inline renaming. */
   onRenameCancel: () => void;
-  /** Saves an inline rename and reports whether it succeeded. */
   onRenameSave: (instance: Instance, name: string) => Promise<boolean>;
+  flipRef?: (node: HTMLElement | null) => void;
+  staggerIndex?: number;
 }
 
 /** One draggable instance row inside the framed list table. */
 export function InstanceListRow({
   instance,
   groups,
+  onSelect,
+  onOpen,
   onSettings,
   onDelete,
   onDuplicate,
@@ -79,24 +67,46 @@ export function InstanceListRow({
   onInstall,
   onPlay,
   onKill,
+  onShowLog,
   onDragStart,
   onDragEnd,
+  selected,
   installed,
   running,
   launching,
+  installProgress,
+  hasLog,
   busy,
   dragging,
   renaming,
   onRenameStart,
   onRenameCancel,
   onRenameSave,
+  flipRef,
+  staggerIndex = 0,
 }: InstanceListRowProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <article
+      ref={flipRef}
+      tabIndex={0}
+      aria-selected={selected}
+      data-selected={selected ? "true" : "false"}
+      onClick={() => onSelect(instance)}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter") {
+          event.preventDefault();
+          onOpen(instance);
+        } else if (event.key === " ") {
+          event.preventDefault();
+          onSelect(instance);
+        }
+      }}
       onContextMenu={(event) => {
         event.preventDefault();
+        onSelect(instance);
         setMenuOpen(true);
       }}
       draggable={!renaming}
@@ -106,28 +116,64 @@ export function InstanceListRow({
         onDragStart(instance);
       }}
       onDragEnd={onDragEnd}
+      style={{ "--stagger-index": staggerIndex } as CSSProperties}
       className={cn(
-        "grid min-w-0 grid-cols-[36px_minmax(110px,1fr)_76px_64px_92px_112px] items-center gap-2 border-t border-outline-variant px-4 py-2.5 transition-state hover:bg-surface-container-high/50",
-        dragging && "opacity-40",
+        "item-enter relative grid min-w-0 cursor-default grid-cols-[44px_minmax(100px,1fr)_72px_68px_92px_132px] items-center gap-2 border-t border-outline-variant px-4 py-2.5 outline-none transition-state",
+        "hover:bg-surface-container-high",
+        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+        selected && "bg-selected/40 dark:bg-selected/20",
+        dragging && "scale-[0.99] opacity-40",
       )}
     >
-      <InstanceIcon
-        icon={instance.icon}
-        instanceId={instance.id}
-        boxClassName="size-7 shrink-0"
-        glyphClassName="size-4"
-      />
-
-      <div className="flex min-w-0 items-center gap-2">
-        <InlineInstanceName
-          value={instance.name}
-          editing={renaming}
-          onStartRename={() => onRenameStart(instance)}
-          onCancelRename={onRenameCancel}
-          onSave={(name) => onRenameSave(instance, name)}
-          className="text-[13px]"
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation();
+          onOpen(instance);
+        }}
+        aria-label={`Open ${instance.name}`}
+        title={`Open ${instance.name}`}
+        className="flex size-10 items-center justify-center rounded-md transition-state hover:scale-[1.04] active:scale-[0.95]"
+      >
+        <InstanceIcon
+          icon={instance.icon}
+          instanceId={instance.id}
+          boxClassName="size-10 shrink-0"
+          glyphClassName="size-5"
         />
-        {running && <StatusBadge status="running" />}
+      </button>
+
+      <div className="flex min-w-0 flex-col justify-center">
+        <div className="flex min-w-0 items-center gap-2">
+          <InlineInstanceName
+            value={instance.name}
+            editing={renaming}
+            onStartRename={() => onRenameStart(instance)}
+            onCancelRename={onRenameCancel}
+            onSave={(name) => onRenameSave(instance, name)}
+            className="text-[15px] font-bold leading-5"
+          />
+          {running && <StatusBadge status="running" className="shrink-0" />}
+        </div>
+
+        <div
+          className="collapse-grid"
+          data-collapsed={installProgress === null ? "true" : "false"}
+          aria-hidden={installProgress === null}
+        >
+          <div className="collapse-inner">
+            <div className="flex items-center gap-2 pt-1.5">
+              <Progress
+                value={installProgress?.percent ?? 0}
+                aria-label={`${instance.name} progress`}
+                className="h-1.5 flex-1"
+              />
+              <span className="shrink-0 font-mono text-[11px] font-bold text-link tabular-nums">
+                {installProgress?.percent ?? 0}%
+              </span>
+            </div>
+          </div>
+        </div>
       </div>
 
       <span className="truncate text-[12px] text-muted-foreground tabular-nums">
@@ -136,11 +182,14 @@ export function InstanceListRow({
       <span className="truncate text-[12px] text-muted-foreground">
         {formatLoaderName(instance.loader)}
       </span>
-      <span className="truncate text-[12px] text-muted-foreground">
+      <span className="truncate text-[12px] text-muted-foreground tabular-nums">
         {formatLastPlayed(instance.lastPlayed)}
       </span>
 
-      <div className="flex min-w-0 items-center justify-end gap-1">
+      <div
+        className="flex min-w-0 items-center justify-end gap-1"
+        onClick={(event) => event.stopPropagation()}
+      >
         {running ? (
           <Button
             type="button"
@@ -149,33 +198,48 @@ export function InstanceListRow({
             onClick={() => onKill(instance)}
             disabled={busy}
           >
-            <Square />
+            <Square strokeWidth={1.75} />
             Stop
           </Button>
         ) : launching ? (
-          <Button type="button" size="sm" disabled>
-            <LoaderCircle className="animate-spin" />
+          <Button type="button" size="sm" variant="tonal" disabled>
+            <LoaderCircle className="animate-spin" strokeWidth={1.75} />
             Starting…
           </Button>
         ) : !installed ? (
           <Button
             type="button"
             size="sm"
+            variant="tonal"
             onClick={() => onInstall(instance)}
-            disabled={busy}
+            disabled={busy || installProgress !== null}
           >
-            <Download />
+            <Download strokeWidth={1.75} />
             Install
           </Button>
         ) : (
           <Button
             type="button"
             size="sm"
+            variant="tonal"
             onClick={() => onPlay(instance)}
             disabled={busy}
           >
-            <Play />
+            <Play strokeWidth={1.75} />
             Play
+          </Button>
+        )}
+
+        {(running || hasLog) && (
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label={`Show logs for ${instance.name}`}
+            title="Show logs"
+            onClick={() => onShowLog(instance)}
+          >
+            <ScrollText strokeWidth={1.75} />
           </Button>
         )}
 
@@ -187,6 +251,7 @@ export function InstanceListRow({
           busy={busy || renaming}
           open={menuOpen}
           onOpenChange={setMenuOpen}
+          onOpen={onOpen}
           onPlay={onPlay}
           onOpenFolder={onOpenFolder}
           onDuplicate={onDuplicate}

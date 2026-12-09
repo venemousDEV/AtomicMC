@@ -8,9 +8,12 @@ interface EmptyStateAction {
   disabled?: boolean
   /** Optional icon shown before the label. */
   icon?: ReactNode
+  variant?: "default" | "secondary"
 }
 
 interface EmptyStateProps {
+  /** Optional mark shown above the title (for example the 64px app logo). */
+  icon?: ReactNode
   /** Short, direct heading. */
   title: string
   /** One short line explaining what to do next. */
@@ -26,6 +29,7 @@ interface EmptyStateProps {
  * Empty state with one clear action and no illustration (DESIGN.md).
  */
 export function EmptyState({
+  icon,
   title,
   description,
   action,
@@ -35,10 +39,11 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-3 rounded-md border border-dashed border-border px-6 py-12 text-center",
+        "flex flex-col items-center justify-center gap-4 rounded-md border border-dashed border-border px-6 py-12 text-center",
         className
       )}
     >
+      {icon}
       <div className="flex flex-col gap-1">
         <p className="text-[15px] font-bold leading-5 text-foreground">{title}</p>
         {description && (
@@ -48,7 +53,12 @@ export function EmptyState({
         )}
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2">
-        <Button size="sm" onClick={action.onClick} disabled={action.disabled}>
+        <Button
+          size="sm"
+          variant={action.variant ?? "default"}
+          onClick={action.onClick}
+          disabled={action.disabled}
+        >
           {action.icon}
           {action.label}
         </Button>

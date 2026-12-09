@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, MoreVertical, Pencil, Trash2 } from "lucide-react";
+import { ChevronRight, MoreVertical, Pencil, Trash2 } from "lucide-react";
 import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
@@ -61,8 +61,9 @@ export function InstanceGroupHeader({
         onDropInstance(name);
       }}
       className={cn(
-        "flex min-h-8 items-center justify-between gap-2 rounded-sm px-1 transition-state",
-        hovered && "bg-selected/40 ring-1 ring-ring/50",
+        "flex min-h-8 items-center justify-between gap-2 rounded-sm border border-transparent px-1 transition-state",
+        dragActive && "border-dashed border-border/70",
+        hovered && "border-link/60 bg-selected/35",
         className,
       )}
     >
@@ -70,17 +71,25 @@ export function InstanceGroupHeader({
         type="button"
         onClick={onToggle}
         aria-expanded={!collapsed}
-        className="flex min-h-8 min-w-0 items-center gap-2 rounded-sm px-1 text-left transition-state hover:text-foreground"
-      >
-        {collapsed ? (
-          <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-        ) : (
-          <ChevronDown className="size-4 shrink-0 text-link" />
+        className={cn(
+          "group/toggle flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-sm px-1.5 text-left transition-state",
+          "hover:text-foreground active:scale-[0.995]",
         )}
-        <span className="truncate text-[12px] font-bold tracking-[0.2px] text-muted-foreground uppercase">
+      >
+        <ChevronRight
+          className={cn(
+            "size-4 shrink-0 transition-state",
+            collapsed ? "rotate-0 text-muted-foreground" : "rotate-90 text-link",
+          )}
+          strokeWidth={1.75}
+          aria-hidden
+        />
+        <span className="truncate text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase transition-state group-hover/toggle:text-foreground">
           {name ?? "Ungrouped"}
         </span>
-        <span className="text-[12px] text-muted-foreground tabular-nums">({count})</span>
+        <span className="text-[12px] font-bold leading-none text-muted-foreground tabular-nums">
+          {count}
+        </span>
       </button>
 
       {name !== null && (onRename || onDelete) && (
@@ -92,7 +101,7 @@ export function InstanceGroupHeader({
               size="icon-xs"
               aria-label={`Actions for group ${name}`}
             >
-              <MoreVertical />
+              <MoreVertical strokeWidth={1.75} />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">

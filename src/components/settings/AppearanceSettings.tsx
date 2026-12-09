@@ -55,7 +55,7 @@ export function AppearanceSettings() {
       <div>
         <h1
           id="settings-appearance-title"
-          className="text-[18px] font-bold leading-6 tracking-tight text-foreground"
+          className="text-[32px] font-bold leading-10 tracking-[-0.2px] text-foreground"
         >
           {t("settings.appearance.title")}
         </h1>

@@ -104,7 +104,7 @@ export function InstancePageHeader({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="tabular-nums">
+            <Badge variant="secondary" className="tabular-nums">
               {instance.mcVersion}
             </Badge>
             <Badge className="tabular-nums">{loaderText}</Badge>

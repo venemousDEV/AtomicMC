@@ -28,8 +28,8 @@ export function FramedTable({ template, headers, children }: FramedTableProps) {
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border bg-surface-container">
       <div
         className={cn(
-          "grid items-center border-b border-outline-variant bg-surface-variant/70 px-4 py-2",
-          "text-[12px] font-bold tracking-[0.2px] text-muted-foreground uppercase",
+          "grid items-center border-b border-outline-variant bg-surface-variant px-4 py-2",
+          "text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase",
           template,
         )}
       >

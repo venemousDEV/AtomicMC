@@ -38,7 +38,7 @@ export function SettingsSectionNav({ active, onChange }: SettingsSectionNavProps
       aria-label={t("settings.sections.label")}
       className="flex w-[180px] min-w-[180px] shrink-0 flex-col gap-1 overflow-y-auto border-r border-border bg-surface-variant p-3"
     >
-      <span className="px-3 pt-1 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+      <span className="px-3 pt-1 pb-1.5 text-[12px] font-bold uppercase tracking-[0.5px] text-muted-foreground">
         {t("settings.sections.label")}
       </span>
 

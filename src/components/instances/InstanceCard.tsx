@@ -1,11 +1,19 @@
-// One tile in the instances grid. It follows the calm card layout from
-// DESIGN.md and shares its actions menu with the list view.
+// One tile in the instances grid. Displays the instance's newest screenshot
+// lazily under a ~76% navy overlay with a compact 24px icon next to the name,
+// or a solid navy tile with a 56px icon when no screenshot exists.
 
-import { useState } from "react";
-import { Clock3, Download, LoaderCircle, Play, ScrollText, Square } from "lucide-react";
+import { useState, type CSSProperties } from "react";
+import {
+  Clock3,
+  Download,
+  Hourglass,
+  LoaderCircle,
+  Play,
+  ScrollText,
+  Square,
+} from "lucide-react";
 import { cn } from "cn";
 
-import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/StatusBadge";
 import { InlineInstanceName } from "@/components/instances/InlineInstanceName";
 import { InstanceActionsMenu } from "@/components/instances/InstanceActionsMenu";
@@ -15,65 +23,56 @@ import {
   formatLoaderName,
   formatPlayTime,
 } from "@/components/instances/instanceFormat";
+import { useInstanceCover } from "@/components/instances/useInstanceCover";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import type { Instance } from "@/lib/instances";
 
-interface InstanceCardProps {
-  /** The instance shown by this card. */
-  instance: Instance;
-  /** All group names available in the move-to-group menu. */
-  groups: string[];
-  /** Called when the user chooses "Settings". */
-  onSettings: (instance: Instance) => void;
-  /** Called when the user chooses "Delete". */
-  onDelete: (instance: Instance) => void;
-  /** Called when the user chooses "Duplicate". */
-  onDuplicate: (instance: Instance) => void;
-  /** Called when the user chooses "Rename". */
-  onRename: (instance: Instance) => void;
-  /** Called when the user chooses "Open folder". */
-  onOpenFolder: (instance: Instance) => void;
-  /** Called when the user chooses a destination in "Move to group". */
-  onMoveToGroup: (instance: Instance, group: string | null) => void;
-  /** Called when the user chooses an export format. */
-  onExport: (instance: Instance, kind: "mrpack" | "zip") => void;
-  /** Called when the user presses "Install" for missing files. */
-  onInstall: (instance: Instance) => void;
-  /** Called when the user presses "Play". */
-  onPlay: (instance: Instance) => void;
-  /** Called when the user presses "Stop". */
-  onKill: (instance: Instance) => void;
-  /** Called when the user chooses "Show logs". */
-  onShowLog: (instance: Instance) => void;
-  /** Called when the user starts dragging this card between groups. */
-  onDragStart: (instance: Instance) => void;
-  /** Called when a drag of this card ended. */
-  onDragEnd: () => void;
-  /** Whether this instance's Minecraft files are already installed. */
-  installed: boolean;
-  /** Whether the game is running right now. */
-  running: boolean;
-  /** True while the game is starting. */
-  launching: boolean;
-  /** Whether any log lines were collected for this instance. */
-  hasLog: boolean;
-  /** True while an action on this instance is running. */
-  busy: boolean;
-  /** True while this card is being dragged. */
-  dragging: boolean;
-  /** Whether this card's name is being edited in place. */
-  renaming: boolean;
-  /** Starts inline renaming. */
-  onRenameStart: (instance: Instance) => void;
-  /** Cancels inline renaming. */
-  onRenameCancel: () => void;
-  /** Saves an inline rename and reports whether it succeeded. */
-  onRenameSave: (instance: Instance, name: string) => Promise<boolean>;
+export interface InstanceInlineProgress {
+  percent: number;
+  stageLabel: string;
 }
 
-/** One instance tile; the menu opens from right-click or the three-dot button. */
+interface InstanceCardProps {
+  instance: Instance;
+  groups: string[];
+  onSelect: (instance: Instance) => void;
+  onOpen: (instance: Instance) => void;
+  onSettings: (instance: Instance) => void;
+  onDelete: (instance: Instance) => void;
+  onDuplicate: (instance: Instance) => void;
+  onRename: (instance: Instance) => void;
+  onOpenFolder: (instance: Instance) => void;
+  onMoveToGroup: (instance: Instance, group: string | null) => void;
+  onExport: (instance: Instance, kind: "mrpack" | "zip") => void;
+  onInstall: (instance: Instance) => void;
+  onPlay: (instance: Instance) => void;
+  onKill: (instance: Instance) => void;
+  onShowLog: (instance: Instance) => void;
+  onDragStart: (instance: Instance) => void;
+  onDragEnd: () => void;
+  selected: boolean;
+  installed: boolean;
+  running: boolean;
+  launching: boolean;
+  installProgress: InstanceInlineProgress | null;
+  hasLog: boolean;
+  busy: boolean;
+  dragging: boolean;
+  renaming: boolean;
+  onRenameStart: (instance: Instance) => void;
+  onRenameCancel: () => void;
+  onRenameSave: (instance: Instance, name: string) => Promise<boolean>;
+  flipRef?: (node: HTMLElement | null) => void;
+  staggerIndex?: number;
+}
+
+/** One instance card with cover banner, adaptive icon size, and larger tonal Play button. */
 export function InstanceCard({
   instance,
   groups,
+  onSelect,
+  onOpen,
   onSettings,
   onDelete,
   onDuplicate,
@@ -87,9 +86,11 @@ export function InstanceCard({
   onShowLog,
   onDragStart,
   onDragEnd,
+  selected,
   installed,
   running,
   launching,
+  installProgress,
   hasLog,
   busy,
   dragging,
@@ -97,13 +98,33 @@ export function InstanceCard({
   onRenameStart,
   onRenameCancel,
   onRenameSave,
+  flipRef,
+  staggerIndex = 0,
 }: InstanceCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const { containerRef, coverUrl, loaded, onImageLoad } = useInstanceCover(instance.id, 480);
+  const hasCover = coverUrl !== null;
 
   return (
     <article
+      ref={flipRef}
+      tabIndex={0}
+      aria-selected={selected}
+      data-selected={selected ? "true" : "false"}
+      onClick={() => onSelect(instance)}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter") {
+          event.preventDefault();
+          onOpen(instance);
+        } else if (event.key === " ") {
+          event.preventDefault();
+          onSelect(instance);
+        }
+      }}
       onContextMenu={(event) => {
         event.preventDefault();
+        onSelect(instance);
         setMenuOpen(true);
       }}
       draggable={!renaming}
@@ -113,140 +134,245 @@ export function InstanceCard({
         onDragStart(instance);
       }}
       onDragEnd={onDragEnd}
+      style={{ "--stagger-index": staggerIndex } as CSSProperties}
       className={cn(
-        "group relative flex min-h-[158px] flex-col justify-between rounded-md border border-border bg-surface-container p-4 transition-state",
-        "hover:border-link/40",
-        dragging && "opacity-40",
+        "item-enter group relative flex flex-col overflow-hidden rounded-md border bg-card outline-none transition-state",
+        "hover:border-link/50",
+        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        !renaming && "active:scale-[0.99]",
+        selected ? "border-link bg-selected/15 dark:bg-surface-container-high/70" : "border-border",
+        dragging && "scale-[0.98] opacity-40",
       )}
-      // Off-screen cards cost no layout or paint until they approach the view.
-      style={{ contentVisibility: "auto", containIntrinsicSize: "0 158px" }}
     >
-      <div>
-        <div className="flex min-w-0 items-start gap-3">
-          <InstanceIcon
-            icon={instance.icon}
-            instanceId={instance.id}
-            boxClassName="size-10 shrink-0"
-            glyphClassName="size-5"
-          />
-
-          <div className="min-w-0 flex-1">
-            <InlineInstanceName
-              value={instance.name}
-              editing={renaming}
-              onStartRename={() => onRenameStart(instance)}
-              onCancelRename={onRenameCancel}
-              onSave={(name) => onRenameSave(instance, name)}
+      {/* Cover area: newest screenshot with ~76% navy overlay + 24px icon, or solid navy tile + 56px icon. */}
+      <div
+        ref={containerRef}
+        className="relative flex min-h-[108px] flex-col justify-end overflow-hidden bg-cover-fallback p-4"
+      >
+        {hasCover && (
+          <>
+            <img
+              src={coverUrl}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              onLoad={onImageLoad}
+              className={cn(
+                "pointer-events-none absolute inset-0 size-full object-cover transition-opacity duration-[var(--motion-surface-enter-duration)] ease-[var(--motion-surface-enter-ease)]",
+                loaded ? "opacity-100" : "opacity-0",
+              )}
             />
-            <p className="mt-0.5 truncate text-[12px] leading-4 text-muted-foreground">
-              {instance.mcVersion} - {formatLoaderName(instance.loader)}
+            <div aria-hidden className="pointer-events-none absolute inset-0 bg-cover-overlay" />
+          </>
+        )}
+
+        {running && (
+          <div className="relative z-10 mb-2 flex justify-end">
+            <StatusBadge status="running" className="dark:bg-cover-fallback/90" />
+          </div>
+        )}
+
+        {hasCover ? (
+          <div className="relative z-10 min-w-0">
+            <div className="flex min-w-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onOpen(instance);
+                }}
+                aria-label={`Open ${instance.name}`}
+                title={`Open ${instance.name}`}
+                className="-m-1 flex size-8 shrink-0 items-center justify-center rounded-sm transition-state hover:scale-[1.06] active:scale-[0.95]"
+              >
+                <InstanceIcon
+                  icon={instance.icon}
+                  instanceId={instance.id}
+                  boxClassName="size-6 rounded-sm bg-cover-fallback/80"
+                  glyphClassName="size-3.5"
+                />
+              </button>
+              <InlineInstanceName
+                value={instance.name}
+                editing={renaming}
+                onStartRename={() => onRenameStart(instance)}
+                onCancelRename={onRenameCancel}
+                onSave={(name) => onRenameSave(instance, name)}
+                className={renaming ? undefined : "text-sidebar-foreground"}
+              />
+            </div>
+            <p className="mt-1 truncate text-[12px] leading-4 text-sidebar-foreground/95 tabular-nums">
+              {instance.mcVersion} · {formatLoaderName(instance.loader)}
             </p>
           </div>
+        ) : (
+          <div className="relative z-10 flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onOpen(instance);
+              }}
+              aria-label={`Open ${instance.name}`}
+              title={`Open ${instance.name}`}
+              className="shrink-0 rounded-md transition-state hover:scale-[1.03] active:scale-[0.96]"
+            >
+              <InstanceIcon
+                icon={instance.icon}
+                instanceId={instance.id}
+                boxClassName="size-14 bg-white/10"
+                glyphClassName="size-7"
+              />
+            </button>
 
-          {running && <StatusBadge status="running" className="shrink-0" />}
-        </div>
-
-        <div className="mt-3 flex items-center gap-1.5 text-[12px] leading-4 text-muted-foreground">
-          <Clock3 className="size-3.5 shrink-0" />
-          <span className="truncate">{formatLastPlayed(instance.lastPlayed)}</span>
-        </div>
-        {instance.playTime > 0 && (
-          <p className="mt-1 text-[12px] leading-4 text-muted-foreground">
-            {formatPlayTime(instance.playTime)}
-          </p>
-        )}
-        {instance.notes.trim() !== "" && (
-          <p
-            className="mt-1 line-clamp-2 text-[12px] leading-4 text-muted-foreground"
-            title={instance.notes}
-          >
-            {instance.notes}
-          </p>
+            <div className="min-w-0 flex-1">
+              <InlineInstanceName
+                value={instance.name}
+                editing={renaming}
+                onStartRename={() => onRenameStart(instance)}
+                onCancelRename={onRenameCancel}
+                onSave={(name) => onRenameSave(instance, name)}
+                className={renaming ? undefined : "text-sidebar-foreground"}
+              />
+              <p className="mt-0.5 truncate text-[12px] leading-4 text-sidebar-muted tabular-nums">
+                {instance.mcVersion} · {formatLoaderName(instance.loader)}
+              </p>
+            </div>
+          </div>
         )}
       </div>
 
-      <footer className="mt-4 flex items-center justify-between gap-2 border-t border-outline-variant pt-3">
-        <div className="flex min-w-0 items-center gap-1.5">
-          {running ? (
-            <>
+      {/* Card body: comfortable metadata spacing + larger tonal action footer. */}
+      <div className="flex flex-1 flex-col justify-between gap-4 p-4">
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] leading-4 text-muted-foreground">
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <Clock3 className="size-3.5 shrink-0" strokeWidth={1.5} aria-hidden />
+              <span className="truncate tabular-nums">
+                {formatLastPlayed(instance.lastPlayed)}
+              </span>
+            </span>
+            {instance.playTime > 0 && (
+              <span className="inline-flex shrink-0 items-center gap-1.5 tabular-nums">
+                <Hourglass className="size-3.5 shrink-0" strokeWidth={1.5} aria-hidden />
+                {formatPlayTime(instance.playTime)}
+              </span>
+            )}
+          </div>
+
+          {instance.notes.trim() !== "" && (
+            <p
+              className="line-clamp-2 text-[12px] leading-4 text-muted-foreground"
+              title={instance.notes}
+            >
+              {instance.notes}
+            </p>
+          )}
+
+          <div
+            className="collapse-grid"
+            data-collapsed={installProgress === null ? "true" : "false"}
+            aria-hidden={installProgress === null}
+          >
+            <div className="collapse-inner">
+              <div className="pt-1">
+                <div className="mb-1 flex items-center justify-between gap-2 text-[11px] leading-4">
+                  <span className="truncate text-muted-foreground">
+                    {installProgress?.stageLabel ?? ""}
+                  </span>
+                  <span className="shrink-0 font-mono font-bold text-link tabular-nums">
+                    {installProgress?.percent ?? 0}%
+                  </span>
+                </div>
+                <Progress
+                  value={installProgress?.percent ?? 0}
+                  aria-label={`${instance.name} progress`}
+                  className="h-1.5"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <footer className="flex items-center justify-between gap-3 pt-1">
+          <div
+            className="flex min-w-0 items-center gap-2"
+            onClick={(event) => event.stopPropagation()}
+          >
+            {running ? (
               <Button
                 type="button"
-                size="sm"
+                size="default"
                 variant="destructive"
                 onClick={() => onKill(instance)}
                 disabled={busy}
               >
-                <Square />
+                <Square strokeWidth={1.75} />
                 Stop
               </Button>
+            ) : launching ? (
+              <Button type="button" size="default" variant="tonal" disabled>
+                <LoaderCircle className="animate-spin" strokeWidth={1.75} />
+                Starting…
+              </Button>
+            ) : !installed ? (
+              <Button
+                type="button"
+                size="default"
+                variant="tonal"
+                onClick={() => onInstall(instance)}
+                disabled={busy || installProgress !== null}
+              >
+                <Download strokeWidth={1.75} />
+                Install
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="default"
+                variant="tonal"
+                onClick={() => onPlay(instance)}
+                disabled={busy}
+              >
+                <Play strokeWidth={1.75} />
+                Play
+              </Button>
+            )}
+
+            {(running || hasLog) && (
               <Button
                 type="button"
                 size="sm"
                 variant="ghost"
                 onClick={() => onShowLog(instance)}
               >
-                <ScrollText />
+                <ScrollText strokeWidth={1.75} />
                 Show logs
               </Button>
-            </>
-          ) : launching ? (
-            <Button type="button" size="sm" disabled>
-              <LoaderCircle className="animate-spin" />
-              Starting…
-            </Button>
-          ) : !installed ? (
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => onInstall(instance)}
-              disabled={busy}
-            >
-              <Download />
-              Install
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => onPlay(instance)}
-              disabled={busy}
-            >
-              <Play />
-              Play
-            </Button>
-          )}
+            )}
+          </div>
 
-          {!running && hasLog && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => onShowLog(instance)}
-            >
-              <ScrollText />
-              Show logs
-            </Button>
-          )}
-        </div>
-
-        <InstanceActionsMenu
-          instance={instance}
-          groups={groups}
-          running={running}
-          installed={installed}
-          busy={busy || renaming}
-          open={menuOpen}
-          onOpenChange={setMenuOpen}
-          onPlay={onPlay}
-          onOpenFolder={onOpenFolder}
-          onDuplicate={onDuplicate}
-          onRename={onRename}
-          onMoveToGroup={onMoveToGroup}
-          onExport={onExport}
-          onSettings={onSettings}
-          onDelete={onDelete}
-        />
-      </footer>
+          <InstanceActionsMenu
+            instance={instance}
+            groups={groups}
+            running={running}
+            installed={installed}
+            busy={busy || renaming}
+            open={menuOpen}
+            onOpenChange={setMenuOpen}
+            triggerSize="icon"
+            onOpen={onOpen}
+            onPlay={onPlay}
+            onOpenFolder={onOpenFolder}
+            onDuplicate={onDuplicate}
+            onRename={onRename}
+            onMoveToGroup={onMoveToGroup}
+            onExport={onExport}
+            onSettings={onSettings}
+            onDelete={onDelete}
+          />
+        </footer>
+      </div>
     </article>
   );
 }

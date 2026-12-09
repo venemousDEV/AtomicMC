@@ -106,6 +106,7 @@ export default function AccountsPage() {
       <PageHeader
         title="Accounts"
         subtitle="Manage the accounts used when launching instances."
+        nowrapSubtitle
         actions={
           <>
             {/* Disabled until the Microsoft login phase is implemented. */}
@@ -120,7 +121,10 @@ export default function AccountsPage() {
               </TooltipTrigger>
               <TooltipContent>Coming soon</TooltipContent>
             </Tooltip>
-            <Button onClick={() => setAddOpen(true)}>
+            <Button
+              variant={!loading && error === null && accounts.length === 0 ? "secondary" : "default"}
+              onClick={() => setAddOpen(true)}
+            >
               <Plus />
               Add offline account
             </Button>
@@ -132,8 +136,8 @@ export default function AccountsPage() {
       <div className="overflow-hidden rounded-md border border-border bg-surface-container">
         <div
           className={cn(
-            "grid items-center gap-2 border-b border-outline-variant bg-surface-variant/70 px-4 py-2",
-            "text-[12px] font-bold tracking-[0.2px] text-muted-foreground uppercase",
+            "grid items-center gap-2 border-b border-outline-variant bg-surface-variant px-4 py-2",
+            "text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase",
             ACCOUNT_TABLE_COLUMNS
           )}
         >

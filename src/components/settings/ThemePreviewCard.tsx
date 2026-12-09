@@ -44,10 +44,10 @@ function MiniWindow({ tone }: { tone: "light" | "dark" }) {
 
       {/* Fake sidebar and content card. */}
       <div className="flex min-h-0 flex-1 gap-1.5 p-1.5">
-        <div className="flex w-7 shrink-0 flex-col gap-1 rounded bg-surface-variant p-1">
-          <span className="h-1.5 w-full rounded-sm bg-indicator" />
-          <span className="h-1.5 w-full rounded-sm bg-border" />
-          <span className="h-1.5 w-full rounded-sm bg-border" />
+        <div className="flex w-7 shrink-0 flex-col gap-1 rounded bg-sidebar p-1">
+          <span className="h-1.5 w-full rounded-sm bg-sidebar-indicator" />
+          <span className="h-1.5 w-full rounded-sm bg-sidebar-muted/40" />
+          <span className="h-1.5 w-full rounded-sm bg-sidebar-muted/40" />
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="h-1.5 w-10 rounded-sm bg-foreground/80" />

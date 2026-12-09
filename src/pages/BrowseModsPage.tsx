@@ -319,7 +319,7 @@ export default function BrowseModsPage() {
               <button
                 type="button"
                 aria-pressed="true"
-                className="rounded-sm bg-primary px-3 py-1 text-[12px] font-bold leading-4 text-primary-foreground shadow-sm"
+                className="rounded-sm bg-selected px-3 py-1 text-[12px] font-bold leading-4 text-selected-foreground"
               >
                 Modrinth
               </button>
@@ -362,7 +362,7 @@ export default function BrowseModsPage() {
         {/* Filter row: type pills plus category, loader and game version. */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[12px] font-bold tracking-[0.2px] text-muted-foreground uppercase">
+            <span className="mr-1 text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase">
               Type
             </span>
             {PROJECT_TYPES.map((type) => {
@@ -376,8 +376,8 @@ export default function BrowseModsPage() {
                   className={cn(
                     "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-bold leading-4 transition-state",
                     selected
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "border border-border bg-surface-container text-muted-foreground hover:bg-surface-container-high hover:text-foreground",
+                      ? "bg-selected text-selected-foreground"
+                      : "bg-muted text-muted-foreground hover:bg-surface-container-high hover:text-foreground",
                   )}
                 >
                   {selected && <Check className="size-3" aria-hidden />}
@@ -452,7 +452,7 @@ export default function BrowseModsPage() {
       {/* Framed results table. */}
       <div className="flex min-h-0 flex-1 flex-col p-6">
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border bg-surface-container">
-          <div className="grid grid-cols-[40px_minmax(0,1fr)_96px_128px] items-center border-b border-outline-variant bg-surface-variant/70 px-4 py-2 text-[12px] font-bold tracking-[0.2px] text-muted-foreground uppercase">
+          <div className="grid grid-cols-[40px_minmax(0,1fr)_96px_128px] items-center border-b border-outline-variant bg-surface-variant px-4 py-2 text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase">
             <span />
             <span>Project</span>
             <span>Downloads</span>
@@ -536,6 +536,7 @@ export default function BrowseModsPage() {
                         ) : (
                           <Button
                             size="sm"
+                            variant="tonal"
                             onClick={() => void handleInstall(hit)}
                             disabled={installing !== null}
                             aria-label={

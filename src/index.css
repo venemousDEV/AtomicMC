@@ -25,6 +25,10 @@
   /* Surfaces leaving again: opacity only. */
   --motion-surface-exit-duration: 120ms;
   --motion-surface-exit-ease: ease-out;
+  /* Expand and collapse sections via grid-template-rows. */
+  --motion-expand-duration: 200ms;
+  /* Theme switches crossfade surface and text colors smoothly. */
+  --motion-theme-duration: 180ms;
   /* Page changes: the main content area fades in. */
   --motion-page-duration: 150ms;
   /* Loading: a slow skeleton pulse and a simple spinner rotation. */
@@ -36,15 +40,15 @@
 
   --background: #FFFFFF;
   --foreground: #1B365D;
-  --card: #F2FAFD;
+  --card: #FFFFFF;
   --card-foreground: #1B365D;
   --popover: #FFFFFF;
   --popover-foreground: #1B365D;
   --primary: #1B365D;
   --primary-foreground: #FFFFFF;
-  --secondary: #EBF7FC;
+  --secondary: #FFFFFF;
   --secondary-foreground: #1B365D;
-  --muted: #EBF7FC;
+  --muted: #F2FAFD;
   --muted-foreground: #47658A;
   --accent: #D7EFF8;
   --accent-foreground: #005A9C;
@@ -54,9 +58,9 @@
   --input: #6B88A6;
   --ring: #005A9C;
 
-  --surface-variant: #F2FAFD;
-  --surface-container: #EBF7FC;
-  --surface-container-high: #DCF1F9;
+  --surface-variant: #FFFFFF;
+  --surface-container: #FFFFFF;
+  --surface-container-high: #F2FAFD;
   --outline-variant: #DCF0F8;
   --control-border: #6B88A6;
   --destructive-text: #B42323;
@@ -64,6 +68,22 @@
   --selected-foreground: #005A9C;
   --indicator: #005A9C;
   --link: #005A9C;
+
+  /* Solid sidebar tokens (light theme uses solid #1B365D with white & ice text). */
+  --sidebar: #1B365D;
+  --sidebar-foreground: #FFFFFF;
+  --sidebar-muted: #A0E0EF;
+  --sidebar-border: #23416B;
+  --sidebar-selected: color-mix(in srgb, #60C1E5 15%, transparent);
+  --sidebar-hover: color-mix(in srgb, #FFFFFF 8%, transparent);
+  --sidebar-indicator: #60C1E5;
+
+  /* Single permitted gradient exception: Continue hero fallback without screenshot. */
+  --brand-gradient: linear-gradient(135deg, #1B365D 0%, #005A9C 100%);
+  --cover-fallback: #1B365D;
+  --cover-overlay: color-mix(in srgb, #1B365D 76%, transparent);
+  --hero-cta: #005A9C;
+  --hero-cta-foreground: #FFFFFF;
 
   /* Account avatar initials: the four brand hues plus their readable text
      colors. They are the same in both themes and never change with it. */
@@ -110,6 +130,14 @@
   --selected-foreground: #FFFFFF;
   --indicator: #60C1E5;
   --link: #60C1E5;
+
+  --sidebar: #102038;
+  --sidebar-foreground: #FFFFFF;
+  --sidebar-muted: #A0E0EF;
+  --sidebar-border: #23416B;
+  --sidebar-selected: color-mix(in srgb, #60C1E5 15%, transparent);
+  --sidebar-hover: color-mix(in srgb, #FFFFFF 8%, transparent);
+  --sidebar-indicator: #60C1E5;
 }
 
 /* Expose the variables to Tailwind as utility colors and fonts. */
@@ -152,6 +180,19 @@
   --color-selected-foreground: var(--selected-foreground);
   --color-indicator: var(--indicator);
   --color-link: var(--link);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-selected: var(--sidebar-selected);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-sidebar-indicator: var(--sidebar-indicator);
+
+  --color-cover-fallback: var(--cover-fallback);
+  --color-cover-overlay: var(--cover-overlay);
+  --color-hero-cta: var(--hero-cta);
+  --color-hero-cta-foreground: var(--hero-cta-foreground);
 }
 
 @layer base {
@@ -165,6 +206,18 @@
 
   body {
     @apply bg-background font-sans text-foreground;
+    transition-property: color, background-color, border-color;
+    transition-duration: var(--motion-theme-duration);
+    transition-timing-function: ease-out;
+  }
+
+  /* Restore pointer cursor on enabled buttons (Tailwind v4 Preflight uses default). */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [type="button"]:not(:disabled),
+  [type="submit"]:not(:disabled),
+  [type="reset"]:not(:disabled) {
+    cursor: pointer;
   }
 }
 
@@ -179,6 +232,9 @@
   background-color: color-mix(in srgb, var(--surface-variant) var(--glass-opacity), transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  transition-property: color, background-color, border-color;
+  transition-duration: var(--motion-theme-duration);
+  transition-timing-function: ease-out;
 }
 
 /* Dialog and slide-over surface: 95% surface over a blurred scrim. */
@@ -186,6 +242,9 @@
   background-color: color-mix(in srgb, var(--background) 95%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  transition-property: color, background-color, border-color;
+  transition-duration: var(--motion-theme-duration);
+  transition-timing-function: ease-out;
 }
 
 /* Dialog scrim: dimmed and lightly blurred, never a plain black overlay. */
@@ -198,6 +257,19 @@
 /* --- Motion helpers -------------------------------------------------------
    These small classes keep the component files readable: they point the
    shadcn/ui animation utilities at the motion tokens above. */
+
+/* Single permitted gradient exception: Continue hero banner fallback without a screenshot. */
+.bg-brand-gradient {
+  background-image: var(--brand-gradient);
+}
+
+/* Segmented control sliding thumb (transform only, never width or left). */
+.segmented-thumb {
+  transition-property: transform;
+  transition-duration: var(--motion-surface-enter-duration);
+  transition-timing-function: var(--motion-surface-enter-ease);
+  transition-delay: 0ms;
+}
 
 /* State changes: only paint and transform change, never the layout. */
 .transition-state {
@@ -252,6 +324,62 @@
 
   to {
     opacity: 1;
+  }
+}
+
+/* Collapsible sections expand/collapse via grid-template-rows (never height). */
+.collapse-grid {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition-property: grid-template-rows, opacity;
+  transition-duration: var(--motion-expand-duration);
+  transition-timing-function: var(--motion-surface-enter-ease);
+  transition-delay: 0ms;
+}
+
+.collapse-grid[data-collapsed="true"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Staggered card and row entrances, capped at 10 items (20ms apart). */
+.item-enter {
+  animation: item-enter var(--motion-surface-enter-duration) var(--motion-surface-enter-ease) both;
+  animation-delay: calc(min(var(--stagger-index, 0), 9) * 20ms);
+}
+
+@keyframes item-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* View mode / loading-to-loaded reveal using opacity and transform only. */
+.view-enter {
+  animation: view-enter var(--motion-surface-enter-duration) var(--motion-surface-enter-ease) both;
+}
+
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -310,6 +438,8 @@ html[data-reduce-motion="true"] {
   --motion-state-duration: 0ms;
   --motion-surface-enter-duration: 0ms;
   --motion-surface-exit-duration: 0ms;
+  --motion-expand-duration: 0ms;
+  --motion-theme-duration: 0ms;
   --motion-page-duration: 0ms;
   --motion-skeleton-duration: 0ms;
 }
