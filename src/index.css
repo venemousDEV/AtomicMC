@@ -6,149 +6,162 @@
 /* The `dark:` variant is driven by a `dark` class on <html>. */
 @custom-variant dark (&:is(.dark *));
 
-/* Light theme. Dark theme overrides these values in the `.dark` block.
-   `.light` re-applies this palette to any element, which the Appearance page
-   uses for its theme preview cards inside a dark window. */
-:root, .light {
-  --radius: 0.75rem;
-  --glass-opacity: 85%;
+/* --------------------------------------------------------------------------
+   Design tokens (DESIGN.md)
+   Mode: light by default, `.dark` on <html> for dark.
+   Direction: data-direction on <html> = patina (default), redstone, amethyst.
+   -------------------------------------------------------------------------- */
 
-  /* --- Motion tokens (DESIGN.md section 8) ---
-     Every animation and transition in the app reads these variables, so the
-     speeds can be changed (or switched off) in one place. */
-  /* State changes: hovers, focus rings, selected borders. */
-  --motion-state-duration: 120ms;
-  --motion-state-ease: ease-out;
-  /* Surfaces (dialogs, menus, toasts, panels) entering. */
-  --motion-surface-enter-duration: 200ms;
-  --motion-surface-enter-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  /* Surfaces leaving again: opacity only. */
-  --motion-surface-exit-duration: 120ms;
-  --motion-surface-exit-ease: ease-out;
-  /* Expand and collapse sections via grid-template-rows. */
-  --motion-expand-duration: 200ms;
-  /* Theme switches crossfade surface and text colors smoothly. */
-  --motion-theme-duration: 180ms;
-  /* Page changes: the main content area fades in. */
-  --motion-page-duration: 150ms;
-  /* Loading: a slow skeleton pulse and a simple spinner rotation. */
-  --motion-skeleton-duration: 1500ms;
-  --motion-spinner-duration: 800ms;
+:root {
+  /* Motion tokens: the only durations used for transitions. */
+  --motion-100: 100ms;
+  --motion-150: 150ms;
+  --motion-200: 200ms;
+  --motion-300: 300ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
 
-  /* Dialog scrim: light theme uses 20% primary, dark theme uses 75% surface. */
-  --scrim: color-mix(in srgb, var(--primary) 20%, transparent);
+  /* Functional loop timings from the motion choreography. */
+  --loop-skeleton: 1200ms;
+  --loop-spinner: 800ms;
+  --loop-pulse: 1600ms;
+  --loop-indeterminate: 1200ms;
+  --stagger-step: 20ms;
+  --tooltip-delay: 400ms;
 
-  --background: #FFFFFF;
-  --foreground: #1B365D;
-  --card: #FFFFFF;
-  --card-foreground: #1B365D;
-  --popover: #FFFFFF;
-  --popover-foreground: #1B365D;
-  --primary: #1B365D;
-  --primary-foreground: #FFFFFF;
-  --secondary: #FFFFFF;
-  --secondary-foreground: #1B365D;
-  --muted: #F2FAFD;
-  --muted-foreground: #47658A;
-  --accent: #D7EFF8;
-  --accent-foreground: #005A9C;
-  --destructive: #C93C3C;
-  --destructive-foreground: #FFFFFF;
-  --border: #C4E4F0;
-  --input: #6B88A6;
-  --ring: #005A9C;
+  /* Shared light values. */
+  --border: rgba(0, 0, 0, 0.12);
+  --input: rgba(0, 0, 0, 0.45);
+  --muted: rgba(0, 0, 0, 0.07);
+  --danger: #b42318;
+  --danger-foreground: #ffffff;
+  --warning: #8a5a00;
+  --scrim: rgba(0, 0, 0, 0.6);
 
-  --surface-variant: #FFFFFF;
-  --surface-container: #FFFFFF;
-  --surface-container-high: #F2FAFD;
-  --outline-variant: #DCF0F8;
-  --control-border: #6B88A6;
-  --destructive-text: #B42323;
-  --selected: #D7EFF8;
-  --selected-foreground: #005A9C;
-  --indicator: #005A9C;
-  --link: #005A9C;
+  /* Light / patina. */
+  --background: #e8edef;
+  --foreground: #12202a;
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: #0b7a62;
+  --primary-foreground: #ffffff;
+  --secondary: var(--card);
+  --secondary-foreground: var(--foreground);
+  --accent: var(--muted);
+  --accent-foreground: var(--foreground);
+  --muted-foreground: #52636c;
+  --destructive: var(--danger);
+  --destructive-foreground: var(--danger-foreground);
+  --ring: var(--primary);
+  --sidebar: #dce3e6;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-muted: var(--muted-foreground);
+  --sidebar-border: var(--border);
 
-  /* Solid sidebar tokens (light theme uses solid #1B365D with white & ice text). */
-  --sidebar: #1B365D;
-  --sidebar-foreground: #FFFFFF;
-  --sidebar-muted: #A0E0EF;
-  --sidebar-border: #23416B;
-  --sidebar-selected: color-mix(in srgb, #60C1E5 15%, transparent);
-  --sidebar-hover: color-mix(in srgb, #FFFFFF 8%, transparent);
-  --sidebar-indicator: #60C1E5;
+  /* Instance tints (shared across modes). */
+  --tint-1: #4da3ff;
+  --tint-2: #b58cff;
+  --tint-3: #5fc96b;
+  --tint-4: #ff6b8a;
+  --tint-5: #f2c94c;
+  --tint-6: #f28c3c;
+  --tint-ink: #101418;
 
-  /* Single permitted gradient exception: Continue hero fallback without screenshot. */
-  --brand-gradient: linear-gradient(135deg, #1B365D 0%, #005A9C 100%);
-  --cover-fallback: #1B365D;
-  --cover-overlay: color-mix(in srgb, #1B365D 76%, transparent);
-  --hero-cta: #005A9C;
-  --hero-cta-foreground: #FFFFFF;
-
-  /* Account avatar initials: the four brand hues plus their readable text
-     colors. They are the same in both themes and never change with it. */
-  --avatar-navy: #1B365D;
-  --avatar-blue: #005A9C;
-  --avatar-cyan: #60C1E5;
-  --avatar-ice: #A0E0EF;
-  --avatar-text-dark: #1B365D;
-  --avatar-text-light: #FFFFFF;
+  /* Compatibility aliases for components still being replaced. */
+  --surface-variant: var(--card);
+  --surface-container: var(--card);
+  --surface-container-high: var(--muted);
+  --outline-variant: var(--border);
+  --control-border: var(--input);
+  --destructive-text: var(--danger);
+  --selected: var(--muted);
+  --selected-foreground: var(--foreground);
+  --indicator: var(--primary);
+  --link: var(--primary);
+  --cover-fallback: var(--card);
+  --cover-overlay: var(--card);
+  --hero-cta: var(--primary);
+  --hero-cta-foreground: var(--primary-foreground);
+  --avatar-navy: var(--muted);
+  --avatar-blue: var(--muted);
+  --avatar-cyan: var(--muted);
+  --avatar-ice: var(--muted);
+  --avatar-text-dark: var(--foreground);
+  --avatar-text-light: var(--foreground);
 }
 
+/* Light / redstone. */
+:root[data-direction="redstone"] {
+  --background: #f0e7e4;
+  --foreground: #2a1613;
+  --primary: #c0231a;
+  --primary-foreground: #ffffff;
+  --muted-foreground: #6a534f;
+  --sidebar: #e5d9d5;
+}
+
+/* Light / amethyst. */
+:root[data-direction="amethyst"] {
+  --background: #ece8f5;
+  --foreground: #1b1430;
+  --primary: #6440db;
+  --primary-foreground: #ffffff;
+  --muted-foreground: #5a5276;
+  --sidebar: #e0daef;
+}
+
+/* Shared dark values. */
 .dark {
-  --glass-opacity: 70%;
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.36);
+  --muted: rgba(255, 255, 255, 0.08);
+  --danger: #ff8f8f;
+  --danger-foreground: #2a0805;
+  --warning: #f2c94c;
 
-  --scrim: color-mix(in srgb, var(--background) 75%, transparent);
-
-  --background: #0A1424;
-  --foreground: #FFFFFF;
-  --card: #152844;
-  --card-foreground: #FFFFFF;
-  --popover: #102038;
-  --popover-foreground: #FFFFFF;
-  --primary: #005A9C;
-  --primary-foreground: #FFFFFF;
-  --secondary: #152844;
-  --secondary-foreground: #FFFFFF;
-  --muted: #102038;
-  --muted-foreground: #A0E0EF;
-  --accent: #1D3558;
-  --accent-foreground: #60C1E5;
-  --destructive: #C93C3C;
-  --destructive-foreground: #FFFFFF;
-  --border: #23416B;
-  --input: #5B7FA8;
-  --ring: #60C1E5;
-
-  --surface-variant: #102038;
-  --surface-container: #152844;
-  --surface-container-high: #1D3558;
-  --outline-variant: #172E4E;
-  --control-border: #5B7FA8;
-  --destructive-text: #FF8A8A;
-  --selected: #005A9C;
-  --selected-foreground: #FFFFFF;
-  --indicator: #60C1E5;
-  --link: #60C1E5;
-
-  --sidebar: #102038;
-  --sidebar-foreground: #FFFFFF;
-  --sidebar-muted: #A0E0EF;
-  --sidebar-border: #23416B;
-  --sidebar-selected: color-mix(in srgb, #60C1E5 15%, transparent);
-  --sidebar-hover: color-mix(in srgb, #FFFFFF 8%, transparent);
-  --sidebar-indicator: #60C1E5;
+  /* Dark / patina. */
+  --background: #101519;
+  --foreground: #e8eef0;
+  --card: #171e24;
+  --primary: #2fcba4;
+  --primary-foreground: #05241c;
+  --muted-foreground: #90a1a9;
+  --sidebar: #0c1013;
 }
 
-/* Expose the variables to Tailwind as utility colors and fonts. */
-@theme inline {
-  --font-sans: "Lato", system-ui, sans-serif;
-  --font-mono: "Cascadia Mono", Consolas, monospace;
+/* Dark / redstone. */
+.dark[data-direction="redstone"] {
+  --background: #171011;
+  --foreground: #f4eae8;
+  --card: #22181b;
+  --primary: #ff5447;
+  --primary-foreground: #2a0805;
+  --muted-foreground: #ab9492;
+  --sidebar: #110b0c;
+}
 
-  --radius-sm: 0.375rem;
-  --radius-md: var(--radius);
-  --radius-lg: var(--radius);
-  --radius-xl: 1rem;
+/* Dark / amethyst. */
+.dark[data-direction="amethyst"] {
+  --background: #130f1d;
+  --foreground: #eeeaf8;
+  --card: #1d1730;
+  --primary: #a58bff;
+  --primary-foreground: #160b38;
+  --muted-foreground: #9f97ba;
+  --sidebar: #0e0b16;
+}
+
+/* Expose the variables to Tailwind as utility colors, fonts and sizes. */
+@theme inline {
+  --font-sans: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: Consolas, "Cascadia Mono", monospace;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -170,6 +183,19 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-warning: var(--warning);
+  --color-scrim: var(--scrim);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-selected: var(--muted);
+  --color-sidebar-hover: var(--muted);
+  --color-sidebar-indicator: var(--primary);
+
   --color-surface-variant: var(--surface-variant);
   --color-surface-container: var(--surface-container);
   --color-surface-container-high: var(--surface-container-high);
@@ -181,37 +207,78 @@
   --color-indicator: var(--indicator);
   --color-link: var(--link);
 
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-muted: var(--sidebar-muted);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-selected: var(--sidebar-selected);
-  --color-sidebar-hover: var(--sidebar-hover);
-  --color-sidebar-indicator: var(--sidebar-indicator);
-
   --color-cover-fallback: var(--cover-fallback);
   --color-cover-overlay: var(--cover-overlay);
   --color-hero-cta: var(--hero-cta);
   --color-hero-cta-foreground: var(--hero-cta-foreground);
+
+  --color-tint-1: var(--tint-1);
+  --color-tint-2: var(--tint-2);
+  --color-tint-3: var(--tint-3);
+  --color-tint-4: var(--tint-4);
+  --color-tint-5: var(--tint-5);
+  --color-tint-6: var(--tint-6);
+  --color-tint-ink: var(--tint-ink);
+}
+
+@theme {
+  --text-meta: 12px;
+  --text-meta--line-height: 16px;
+  --text-secondary: 13px;
+  --text-secondary--line-height: 20px;
+  --text-body: 14px;
+  --text-body--line-height: 20px;
+  --text-title: 18px;
+  --text-title--line-height: 26px;
+  --text-page-title: 22px;
+  --text-page-title--line-height: 32px;
+  --text-setup-title: 26px;
+  --text-setup-title--line-height: 36px;
+
+  --container-content: 960px;
+  --container-form: 640px;
 }
 
 @layer base {
   * {
-    @apply border-border;
+    border-color: var(--border);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
   }
 
   html {
-    @apply font-sans;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
+    background-color: var(--background);
+    color: var(--foreground);
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
   }
 
   body {
-    @apply bg-background font-sans text-foreground;
-    transition-property: color, background-color, border-color;
-    transition-duration: var(--motion-theme-duration);
-    transition-timing-function: ease-out;
+    margin: 0;
+    overflow-x: hidden;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
   }
 
-  /* Restore pointer cursor on enabled buttons (Tailwind v4 Preflight uses default). */
+  ::selection {
+    background-color: color-mix(in srgb, var(--primary) 32%, transparent);
+    color: var(--foreground);
+  }
+
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
   [type="button"]:not(:disabled),
@@ -221,157 +288,58 @@
   }
 }
 
-/* Every keyboard-focused control gets the same visible focus ring. */
+/* Visible focus ring on every control. */
 :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
-/* The sidebar surface: a translucent surface-variant panel. */
-.glass {
-  background-color: color-mix(in srgb, var(--surface-variant) var(--glass-opacity), transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  transition-property: color, background-color, border-color;
-  transition-duration: var(--motion-theme-duration);
-  transition-timing-function: ease-out;
+/* Global scrollbar: 12px, transparent track, muted thumb, no arrows. */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
 }
 
-/* Dialog and slide-over surface: 95% surface over a blurred scrim. */
-.glass-panel {
-  background-color: color-mix(in srgb, var(--background) 95%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  transition-property: color, background-color, border-color;
-  transition-duration: var(--motion-theme-duration);
-  transition-timing-function: ease-out;
+::-webkit-scrollbar-track {
+  background: transparent;
 }
 
-/* Dialog scrim: dimmed and lightly blurred, never a plain black overlay. */
-.scrim {
-  background-color: var(--scrim);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
+  border: 3px solid transparent;
+  border-radius: 8px;
+  background-clip: padding-box;
 }
 
-/* --- Motion helpers -------------------------------------------------------
-   These small classes keep the component files readable: they point the
-   shadcn/ui animation utilities at the motion tokens above. */
-
-/* Single permitted gradient exception: Continue hero banner fallback without a screenshot. */
-.bg-brand-gradient {
-  background-image: var(--brand-gradient);
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--muted-foreground) 85%, transparent);
+  background-clip: padding-box;
 }
 
-/* Segmented control sliding thumb (transform only, never width or left). */
-.segmented-thumb {
-  transition-property: transform;
-  transition-duration: var(--motion-surface-enter-duration);
-  transition-timing-function: var(--motion-surface-enter-ease);
-  transition-delay: 0ms;
+::-webkit-scrollbar-button,
+::-webkit-scrollbar-corner {
+  display: none;
 }
 
-/* State changes: only paint and transform change, never the layout. */
-.transition-state {
-  transition-property: color, background-color, border-color, opacity, transform;
-  transition-duration: var(--motion-state-duration);
-  transition-timing-function: var(--motion-state-ease);
-  transition-delay: 0ms;
-}
+/* --- Motion helpers ------------------------------------------------------- */
 
-/* Surfaces that enter and leave (dialogs, menus, toasts, panels). */
-.motion-surface {
-  animation-duration: var(--motion-surface-enter-duration);
-  animation-timing-function: var(--motion-surface-enter-ease);
-}
-
-/* Leaving surfaces fade out only, a little faster. */
-.motion-surface[data-state="closed"] {
-  animation-duration: var(--motion-surface-exit-duration);
-  animation-timing-function: var(--motion-surface-exit-ease);
-}
-
-/* Progress fills grow with a transform, never with the width. */
-.progress-fill {
-  transform-origin: left;
-  transition-property: transform;
-  transition-duration: var(--motion-state-duration);
-  transition-timing-function: linear;
-  transition-delay: 0ms;
-}
-
-/* Skeletons pulse slowly (about 1.5s). */
-.skeleton {
-  animation-duration: var(--motion-skeleton-duration);
-}
-
-/* Spinners use a simple, fast rotation. */
-.animate-spin {
-  animation-duration: var(--motion-spinner-duration);
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-}
-
-/* Route changes fade the page content in; nothing slides between pages. */
-.page-fade {
-  animation: page-fade var(--motion-page-duration) ease-out both;
-}
-
-@keyframes page-fade {
+@keyframes page-enter {
   from {
     opacity: 0;
+    transform: translateY(8px);
   }
 
   to {
     opacity: 1;
+    transform: translateY(0);
   }
 }
 
-/* Collapsible sections expand/collapse via grid-template-rows (never height). */
-.collapse-grid {
-  display: grid;
-  grid-template-rows: 1fr;
-  opacity: 1;
-  transition-property: grid-template-rows, opacity;
-  transition-duration: var(--motion-expand-duration);
-  transition-timing-function: var(--motion-surface-enter-ease);
-  transition-delay: 0ms;
-}
-
-.collapse-grid[data-collapsed="true"] {
-  grid-template-rows: 0fr;
-  opacity: 0;
-}
-
-.collapse-inner {
-  overflow: hidden;
-  min-height: 0;
-}
-
-/* Staggered card and row entrances, capped at 10 items (20ms apart). */
-.item-enter {
-  animation: item-enter var(--motion-surface-enter-duration) var(--motion-surface-enter-ease) both;
-  animation-delay: calc(min(var(--stagger-index, 0), 9) * 20ms);
+.page-enter {
+  animation: page-enter var(--motion-200) var(--ease-out) backwards;
 }
 
 @keyframes item-enter {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.985);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-/* View mode / loading-to-loaded reveal using opacity and transform only. */
-.view-enter {
-  animation: view-enter var(--motion-surface-enter-duration) var(--motion-surface-enter-ease) both;
-}
-
-@keyframes view-enter {
   from {
     opacity: 0;
     transform: translateY(4px);
@@ -383,104 +351,334 @@
   }
 }
 
-/* --- Toasts (sonner) -----------------------------------------------------
-   Sonner animates the toasts itself, so its transitions are pointed at the
-   same tokens: 200ms in with an 8px rise, 120ms out with opacity only. */
-.toaster [data-sonner-toast] {
-  transition-property: opacity, transform;
-  transition-duration: var(--motion-surface-enter-duration);
-  transition-timing-function: var(--motion-surface-enter-ease);
+.item-enter {
+  animation: item-enter var(--motion-150) var(--ease-out) backwards;
+  animation-delay: calc(min(var(--stagger-index, 0), 7) * var(--stagger-step));
+}
+
+.page-fade {
+  animation: page-enter var(--motion-200) var(--ease-out) backwards;
+}
+
+.view-enter {
+  animation: item-enter var(--motion-150) var(--ease-out) backwards;
+}
+
+/* Color/background/border state changes only (150ms). */
+.transition-state {
+  transition-property: color, background-color, border-color, opacity, transform;
+  transition-duration: var(--motion-150);
+  transition-timing-function: var(--ease-out);
   transition-delay: 0ms;
 }
 
-.toaster [data-sonner-toast] > * {
-  transition-property: opacity;
-  transition-duration: var(--motion-surface-enter-duration);
-  transition-timing-function: var(--motion-surface-enter-ease);
+.segmented-thumb {
+  transition: transform var(--motion-200) var(--ease-out) 0ms;
 }
 
-/* Toasts start 8px below their final spot and rise into place. The rule only
-   applies before the toast is mounted, so it can still move to its slot. */
-.toaster [data-sonner-toast]:not([data-mounted="true"])[data-y-position="bottom"] {
-  --y: translateY(8px);
+.progress-fill {
+  transform-origin: left;
+  transition: transform var(--motion-300) var(--ease-out) 0ms;
 }
 
-/* Leaving: the toast fades out where it is, it does not slide away. */
+.motion-surface {
+  animation-duration: var(--motion-200);
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: backwards;
+}
+
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+.skeleton {
+  animation: skeleton-pulse var(--loop-skeleton) ease-in-out infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin {
+  animation: spin var(--loop-spinner) linear infinite;
+}
+
+/* Collapsible sections use grid rows, never height. */
+.collapse-grid {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows var(--motion-200) var(--ease-out) 0ms,
+    opacity var(--motion-200) var(--ease-out) 0ms;
+}
+
+.collapse-grid[data-collapsed="true"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Solid compatibility classes for components still being replaced. */
+.glass,
+.glass-panel {
+  background-color: var(--card);
+}
+
+.scrim {
+  background-color: var(--scrim);
+}
+
+.bg-brand-gradient {
+  background-color: var(--primary);
+}
+
+/* Theme / direction change crossfade (View Transitions API). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--motion-200);
+  animation-timing-function: var(--ease-out);
+}
+
+/* --- Toasts --------------------------------------------------------------- */
+
+.toaster [data-sonner-toast] {
+  transition-property: opacity, transform;
+  transition-duration: var(--motion-200);
+  transition-timing-function: var(--ease-out);
+}
+
 .toaster [data-sonner-toast][data-removed="true"]:not([data-swiped="true"]) {
   opacity: 0;
-  transition-property: opacity !important;
-  transition-duration: var(--motion-surface-exit-duration) !important;
-  transition-timing-function: var(--motion-surface-exit-ease) !important;
+  transition-property: opacity;
+  transition-duration: var(--motion-150);
+  transition-timing-function: var(--ease-in);
 }
 
-.toaster [data-sonner-toast][data-removed="true"]:not([data-swiped="true"]) > * {
-  transition-duration: var(--motion-surface-exit-duration) !important;
-  transition-timing-function: var(--motion-surface-exit-ease) !important;
+/* --- App shell ------------------------------------------------------------ */
+
+.app-sidebar {
+  width: 176px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  background-color: var(--sidebar);
+  border-right: 1px solid var(--sidebar-border);
+  color: var(--sidebar-foreground);
+  position: relative;
+  z-index: 20;
 }
 
-/* Keep the stacked position while the toast fades. */
-.toaster [data-sonner-toast][data-removed="true"][data-front="true"][data-swipe-out="false"] {
-  --y: translateY(0);
+.sidebar-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sidebar-muted);
+  text-decoration: none;
+  transition-property: color, background-color;
+  transition-duration: var(--motion-150);
+  transition-timing-function: var(--ease-out);
 }
 
-.toaster [data-sonner-toast][data-removed="true"][data-front="false"][data-swipe-out="false"][data-expanded="true"] {
-  --y: translateY(calc(var(--lift) * var(--offset)));
+.sidebar-item[aria-current="page"] {
+  color: var(--foreground);
 }
 
-.toaster [data-sonner-toast][data-removed="true"][data-front="false"][data-swipe-out="false"][data-expanded="false"] {
-  --y: translateY(calc(var(--lift-amount) * var(--toasts-before)));
+.sidebar-item[aria-current="page"] .sidebar-item-icon {
+  color: var(--primary);
 }
 
-/* --- Reduce animations ----------------------------------------------------
-   When "Reduce animations" is on, every duration becomes 0ms and the blurred
-   surfaces turn solid (DESIGN.md section 5). */
-html[data-reduce-motion="true"] {
-  --motion-state-duration: 0ms;
-  --motion-surface-enter-duration: 0ms;
-  --motion-surface-exit-duration: 0ms;
-  --motion-expand-duration: 0ms;
-  --motion-theme-duration: 0ms;
-  --motion-page-duration: 0ms;
-  --motion-skeleton-duration: 0ms;
+.sidebar-item:hover:not([aria-current="page"]) {
+  background-color: var(--muted);
+  color: var(--foreground);
 }
 
-html[data-reduce-motion="true"] *,
-html[data-reduce-motion="true"] *::before,
-html[data-reduce-motion="true"] *::after {
-  transition-duration: 0ms !important;
-  transition-delay: 0ms !important;
+.sidebar-item:active:not([aria-current="page"]) {
+  background-color: color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+
+.sidebar-highlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 40px;
+  border-radius: 8px;
+  background-color: var(--muted);
+  pointer-events: none;
+  transition: transform var(--motion-200) var(--ease-out) 0ms;
+}
+
+.sidebar-item-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--sidebar-muted);
+  transition: color var(--motion-150) var(--ease-out) 0ms;
+}
+
+.sidebar-item:hover:not([aria-current="page"]) .sidebar-item-icon {
+  color: var(--foreground);
+}
+
+.sidebar-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.app-main {
+  min-width: 0;
+  flex: 1 1 0%;
+  padding: 16px 24px;
+}
+
+@media (max-width: 935px) {
+  .app-sidebar {
+    width: 56px;
+    padding: 8px;
+    align-items: stretch;
+  }
+
+  .sidebar-item {
+    justify-content: center;
+    padding: 8px;
+  }
+
+  .sidebar-label {
+    display: none;
+  }
+
+  .app-main {
+    padding: 16px;
+  }
+}
+
+/* --- Tooltips used by the shell ------------------------------------------- */
+
+.shell-tip {
+  position: relative;
+  display: inline-flex;
+}
+
+.shell-tip-bubble {
+  position: absolute;
+  z-index: 60;
+  pointer-events: none;
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background-color: var(--foreground);
+  color: var(--background);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  opacity: 0;
+  transform: translateY(4px);
+  transition-property: opacity, transform;
+  transition-duration: var(--motion-150);
+  transition-timing-function: var(--ease-out);
+  transition-delay: 0ms;
+}
+
+.shell-tip-bubble[data-side="bottom"] {
+  top: calc(100% + 4px);
+  right: 0;
+}
+
+.shell-tip-bubble[data-side="right"] {
+  top: 8px;
+  left: calc(100% + 8px);
+}
+
+.shell-tip:hover > .shell-tip-bubble,
+.shell-tip:has(:focus-visible) > .shell-tip-bubble {
+  opacity: 1;
+  transform: translateY(0);
+  transition-delay: var(--tooltip-delay);
+}
+
+/* Only show sidebar labels' tooltips when the sidebar is collapsed. */
+.sidebar-item-tip > .shell-tip-bubble {
+  display: none;
+}
+
+@media (max-width: 935px) {
+  .sidebar-item-tip > .shell-tip-bubble {
+    display: block;
+  }
+}
+
+/* --- Reduced motion ------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) *,
+  html:not([data-motion="full"]) *::before,
+  html:not([data-motion="full"]) *::after {
+    animation-duration: 0ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+  }
+
+  html:not([data-motion="full"]) .animate-spin {
+    animation-duration: var(--loop-spinner) !important;
+    animation-iteration-count: infinite !important;
+    animation-timing-function: linear !important;
+  }
+
+  html:not([data-motion="full"]) ::view-transition-old(root),
+  html:not([data-motion="full"]) ::view-transition-new(root) {
+    animation: none !important;
+  }
+}
+
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
   animation-duration: 0ms !important;
   animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0ms !important;
+  transition-delay: 0ms !important;
 }
 
-/* Spinners keep turning: they show that work is still going on. */
-html[data-reduce-motion="true"] .animate-spin,
-html[data-reduce-motion="true"] .animate-spin::before,
-html[data-reduce-motion="true"] .animate-spin::after {
-  animation-duration: var(--motion-spinner-duration) !important;
-  animation-delay: 0ms !important;
-  animation-timing-function: linear !important;
+html[data-motion="reduced"] .animate-spin {
+  animation-duration: var(--loop-spinner) !important;
   animation-iteration-count: infinite !important;
+  animation-timing-function: linear !important;
 }
 
-html[data-reduce-motion="true"] .glass {
-  background-color: var(--surface-variant);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+html[data-motion="reduced"] ::view-transition-old(root),
+html[data-motion="reduced"] ::view-transition-new(root) {
+  animation: none !important;
 }
-
-html[data-reduce-motion="true"] .glass-panel {
-  background-color: var(--background);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-html[data-reduce-motion="true"] .scrim {
-  background-color: color-mix(in srgb, var(--background) 85%, transparent);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-/* The operating system's reduced-motion preference is applied to the
-   `data-reduce-motion` flag by `lib/motion.ts` before the first render, so one
-   flag controls everything and the Appearance switch can turn it off. */

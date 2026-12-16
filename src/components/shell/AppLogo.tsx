@@ -1,27 +1,25 @@
-// The launcher logo mark and its name. Both the title bar, About page, and
-// empty state reuse `src/assets/logo.svg` from here.
+// The launcher logo mark and its wordmark. The title bar, About page and empty
+// states reuse these pieces.
 
+import { Atom } from "lucide-react";
 import { cn } from "cn";
 
-import logoUrl from "@/assets/logo.svg";
 import { APP_NAME } from "@/lib/constants";
 
 interface AppLogoMarkProps {
-  /** Pixel size of the square mark. */
+  /** Pixel size of the mark. */
   size?: number;
   className?: string;
 }
 
-/** Standalone logo mark sourced from src/assets/logo.svg. */
+/** The atomicmc mark: Lucide's Atom in the accent color. */
 export function AppLogoMark({ size = 20, className }: AppLogoMarkProps) {
   return (
-    <img
-      src={logoUrl}
-      alt=""
-      width={size}
-      height={size}
-      style={{ width: size, height: size }}
-      className={cn("shrink-0 rounded-[4px] select-none", className)}
+    <Atom
+      size={size}
+      strokeWidth={1.75}
+      aria-hidden
+      className={cn("shrink-0 text-primary", className)}
     />
   );
 }
@@ -31,13 +29,13 @@ interface AppLogoProps {
   className?: string;
 }
 
-/** Shows the logo mark followed by the app name. */
+/** Shows the logo mark followed by the lowercase wordmark. */
 export function AppLogo({ className }: AppLogoProps) {
   return (
-    <div className={cn("flex items-center gap-2.5", className)}>
-      <AppLogoMark size={20} />
-      <span className="truncate text-[15px] font-bold tracking-tight text-foreground">
-        {APP_NAME}
+    <div className={cn("flex items-center gap-2", className)}>
+      <AppLogoMark size={18} />
+      <span className="truncate text-secondary font-medium text-sidebar-foreground">
+        {APP_NAME.toLowerCase()}
       </span>
     </div>
   );

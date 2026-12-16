@@ -19,7 +19,7 @@ import {
 /** Shell layout every page renders inside. */
 export default function AppLayout() {
   const [defaultAccount, setDefaultAccount] = useState<Account | null>(null);
-  // The current route; used to fade the page content in on every change.
+  // The current route; used to replay the page enter animation on navigation.
   const location = useLocation();
   // Instance and settings workspaces own their full-height header and
   // scrolling content.
@@ -52,29 +52,32 @@ export default function AppLayout() {
 
   return (
     <InstallProgressProvider>
-      <div className="flex h-screen flex-col overflow-hidden bg-background">
+      <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
         {/* Fixed 40px title bar; it never scrolls. */}
         <TitleBar />
 
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <Sidebar defaultAccount={defaultAccount} />
 
-          {/* Normal pages scroll with the standard 24px page padding. Instance
-              workspaces manage their header and inner scroll areas instead. */}
+          {/* Normal pages scroll inside the page area. Instance and settings
+              workspaces manage their own header and inner scroll areas. */}
           <main
             className={cn(
-              "min-w-0 flex-1",
+              "app-main",
               isWorkspacePage
-                ? "overflow-hidden"
-                : "overflow-x-hidden overflow-y-auto p-6",
+                ? "flex min-h-0 flex-col overflow-hidden"
+                : "overflow-x-hidden overflow-y-auto",
             )}
           >
-            {/* Route changes fade the page content in (150ms, opacity only).
+            {/* Route changes enter with opacity + 8px rise over 200ms.
                 Instance tabs keep one page instance alive so their local state
                 is not lost when only the URL changes. */}
             <div
               key={isWorkspacePage ? `workspace:${pathParts[1] ?? ""}` : location.pathname}
-              className={cn("page-fade", isWorkspacePage && "flex h-full min-h-0 flex-col")}
+              className={cn(
+                "page-enter mx-auto w-full max-w-content",
+                isWorkspacePage && "flex h-full min-h-0 flex-col",
+              )}
             >
               <Outlet />
             </div>

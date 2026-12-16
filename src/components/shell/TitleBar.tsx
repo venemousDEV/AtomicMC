@@ -13,6 +13,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { cn } from "cn";
 
 import { AppLogo } from "@/components/shell/AppLogo";
+import { ShellTip } from "@/components/shell/ShellTip";
 import { useI18n } from "@/i18n";
 
 /** Runs a window command, logging failures instead of breaking the UI. */
@@ -65,7 +66,7 @@ export function TitleBar() {
     // buttons and links, so the window controls below keep working.
     <header
       data-tauri-drag-region="deep"
-      className="flex h-10 shrink-0 select-none items-center bg-background pl-3"
+      className="relative z-30 flex h-10 shrink-0 select-none items-center border-b border-sidebar-border bg-sidebar pl-4 text-sidebar-foreground"
     >
       <div data-tauri-drag-region="deep" className="pointer-events-none">
         <AppLogo />
@@ -80,7 +81,7 @@ export function TitleBar() {
           label={t("titlebar.minimize")}
           onClick={() => runWindowCommand(() => getCurrentWindow().minimize())}
         >
-          <Minus className="size-3.5" aria-hidden />
+          <Minus className="size-4" aria-hidden />
         </WindowControlButton>
 
         <WindowControlButton
@@ -88,9 +89,9 @@ export function TitleBar() {
           onClick={() => runWindowCommand(() => getCurrentWindow().toggleMaximize())}
         >
           {maximized ? (
-            <Copy className="size-3.5" aria-hidden />
+            <Copy className="size-4" aria-hidden />
           ) : (
-            <Square className="size-3" aria-hidden />
+            <Square className="size-3.5" aria-hidden />
           )}
         </WindowControlButton>
 
@@ -99,7 +100,7 @@ export function TitleBar() {
           destructive
           onClick={() => runWindowCommand(() => getCurrentWindow().close())}
         >
-          <X className="size-3.5" aria-hidden />
+          <X className="size-4" aria-hidden />
         </WindowControlButton>
       </div>
     </header>
@@ -110,12 +111,12 @@ interface WindowControlButtonProps {
   /** Accessible name, also shown as the tooltip. */
   label: string;
   onClick: () => void;
-  /** Close button: destructive fill on hover. */
+  /** Close button: danger text on hover. */
   destructive?: boolean;
   children: ReactNode;
 }
 
-/** One square title-bar button (minimize, maximize/restore, close). */
+/** One 44px-wide title-bar button (minimize, maximize/restore, close). */
 function WindowControlButton({
   label,
   onClick,
@@ -123,22 +124,20 @@ function WindowControlButton({
   children,
 }: WindowControlButtonProps) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className={cn(
-        // 40x40px: the full title-bar height, above the 32x32px minimum.
-        "inline-flex size-10 items-center justify-center text-muted-foreground",
-        "transition-state",
-        "hover:bg-accent hover:text-foreground",
-        // Focus ring is drawn inside the button so the window edge cannot clip it.
-        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none",
-        destructive && "hover:bg-destructive hover:text-destructive-foreground",
-      )}
-    >
-      {children}
-    </button>
+    <ShellTip label={label} side="bottom" className="h-full">
+      <button
+        type="button"
+        aria-label={label}
+        onClick={onClick}
+        className={cn(
+          "inline-flex h-10 w-11 items-center justify-center text-muted-foreground",
+          "transition-state active:duration-100",
+          "hover:bg-muted hover:text-foreground",
+          destructive && "hover:text-danger",
+        )}
+      >
+        {children}
+      </button>
+    </ShellTip>
   );
 }

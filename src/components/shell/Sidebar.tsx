@@ -1,18 +1,16 @@
-// Fixed left sidebar: solid navy/slate surface with no blur, the four main
-// pages, and the default account at the bottom. The title bar owns the logo
-// and app name, so the sidebar starts directly with navigation.
+// Fixed left sidebar: solid sidebar surface, the four main pages, and the
+// default account at the bottom. The title bar owns the logo and app name, so
+// the sidebar starts directly with navigation.
+//
+// The active item is marked by one sliding highlight behind the links. It moves
+// with translateY over 200ms; the text and icons themselves never move.
 
-import {
-  Boxes,
-  ChevronsUpDown,
-  Info,
-  Settings,
-  Users,
-} from "lucide-react";
+import { Boxes, Info, Settings, Users } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { cn } from "cn";
 
 import { AccountAvatar } from "@/components/shell/AccountAvatar";
+import { ShellTip } from "@/components/shell/ShellTip";
 import { useI18n, type MessageKey } from "@/i18n";
 import type { Account } from "@/lib/accounts";
 
@@ -27,6 +25,9 @@ const NAV_ITEMS: ReadonlyArray<{
   { to: "/about", labelKey: "nav.about", Icon: Info },
 ];
 
+/** Row height (40px) plus the 4px gap between rows. */
+const ROW_STEP = 44;
+
 interface SidebarProps {
   /** Account shown at the bottom; null when none is selected. */
   defaultAccount: Account | null;
@@ -40,74 +41,79 @@ function isNavSelected(to: string, pathname: string): boolean {
   return pathname === to || pathname.startsWith(`${to}/`);
 }
 
-/** The app's left navigation column (220px). */
+/** The app's left navigation column (176px, 56px icons-only when narrow). */
 export function Sidebar({ defaultAccount }: SidebarProps) {
   const { t } = useI18n();
   const { pathname } = useLocation();
+  const activeIndex = NAV_ITEMS.findIndex(({ to }) => isNavSelected(to, pathname));
+
+  const accountName = defaultAccount?.username ?? t("sidebar.noAccount");
+  const accountSubtitle = defaultAccount
+    ? t("sidebar.defaultAccount")
+    : t("sidebar.addOneInAccounts");
 
   return (
-    <aside className="flex w-[220px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar p-3 text-sidebar-foreground transition-state">
-      <nav aria-label={t("sidebar.navigation")} className="flex flex-col gap-1">
+    <aside className="app-sidebar">
+      <nav aria-label={t("sidebar.navigation")} className="sidebar-section relative">
+        {activeIndex >= 0 ? (
+          <span
+            aria-hidden
+            className="sidebar-highlight"
+            style={{ transform: `translateY(${activeIndex * ROW_STEP}px)` }}
+          />
+        ) : null}
+
         {NAV_ITEMS.map(({ to, labelKey, Icon }) => {
+          const label = t(labelKey);
           const selected = isNavSelected(to, pathname);
           return (
-            <Link
+            <ShellTip
               key={to}
-              to={to}
-              aria-current={selected ? "page" : undefined}
-              className={cn(
-                "relative flex min-h-9 items-center gap-3 rounded-md px-3 py-2 text-[15px] leading-5 outline-none transition-state",
-                "active:scale-[0.98]",
-                "focus-visible:bg-sidebar-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-indicator",
-                selected
-                  ? "bg-sidebar-selected font-bold text-sidebar-foreground"
-                  : "bg-transparent font-normal text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-foreground",
-              )}
+              label={label}
+              side="right"
+              className="sidebar-item-tip w-full"
             >
-              <span
-                aria-hidden
-                className={cn(
-                  "pointer-events-none absolute top-1.5 bottom-1.5 left-0 w-[3px] origin-center rounded-[2px] bg-sidebar-indicator transition-state",
-                  selected ? "scale-y-100 opacity-100" : "scale-y-50 opacity-0",
-                )}
-              />
-              <Icon
-                className="size-4 shrink-0 transition-state"
-                strokeWidth={selected ? 2 : 1.65}
-                fill={selected ? "currentColor" : "none"}
-                fillOpacity={selected ? 0.32 : 0}
-                aria-hidden
-              />
-              <span className="truncate">{t(labelKey)}</span>
-            </Link>
+              <Link
+                to={to}
+                aria-current={selected ? "page" : undefined}
+                aria-label={label}
+                className="sidebar-item w-full"
+              >
+                <Icon className="sidebar-item-icon" strokeWidth={1.75} aria-hidden />
+                <span className="sidebar-label">{label}</span>
+              </Link>
+            </ShellTip>
           );
         })}
       </nav>
 
       {/* Pushed to the bottom by `mt-auto`. */}
-      <div className="mt-auto flex flex-col gap-1 border-t border-sidebar-border pt-3">
-        <Link
-          to="/accounts"
-          className={cn(
-            "group flex items-center gap-2.5 rounded-md bg-transparent p-2 outline-none transition-state",
-            "hover:bg-sidebar-hover active:scale-[0.98]",
-            "focus-visible:bg-sidebar-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-indicator",
-          )}
+      <div className="mt-auto flex flex-col border-t border-sidebar-border pt-3">
+        <ShellTip
+          label={accountName}
+          side="right"
+          className="sidebar-item-tip w-full"
         >
-          <AccountAvatar username={defaultAccount?.username ?? null} />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-bold text-sidebar-foreground">
-              {defaultAccount?.username ?? t("sidebar.noAccount")}
-            </p>
-            <p className="truncate text-[11px] leading-tight text-sidebar-muted">
-              {defaultAccount ? t("sidebar.defaultAccount") : t("sidebar.addOneInAccounts")}
-            </p>
-          </div>
-          <ChevronsUpDown
-            className="size-3.5 shrink-0 text-sidebar-muted/75 transition-state group-hover:text-sidebar-foreground"
-            aria-hidden
-          />
-        </Link>
+          <Link
+            to="/accounts"
+            aria-label={accountName}
+            className={cn(
+              "flex min-h-10 w-full items-center gap-3 rounded-md px-2 py-2 outline-none",
+              "transition-state hover:bg-sidebar-hover active:bg-sidebar-selected",
+              "max-[935px]:justify-center max-[935px]:px-0",
+            )}
+          >
+            <AccountAvatar username={defaultAccount?.username ?? null} />
+            <span className="sidebar-label min-w-0 flex-1">
+              <span className="block truncate text-secondary font-medium text-sidebar-foreground">
+                {accountName}
+              </span>
+              <span className="block truncate text-meta text-sidebar-muted">
+                {accountSubtitle}
+              </span>
+            </span>
+          </Link>
+        </ShellTip>
       </div>
     </aside>
   );
