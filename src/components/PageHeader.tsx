@@ -1,32 +1,38 @@
-import * as React from "react"
-import { ArrowLeft } from "lucide-react"
-import { Link } from "react-router"
-import { cn } from "cn"
+import * as React from "react";
+import { ArrowLeft } from "lucide-react";
+import { Link } from "react-router";
+import { cn } from "cn";
 
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 interface PageHeaderProps {
   /** Page title, rendered as the single h1 on the page. */
-  title: string
+  title: string;
   /** Optional supporting line. Keep it short. */
-  subtitle?: string
+  subtitle?: string;
   /** Buttons or other controls, aligned to the right. */
-  actions?: React.ReactNode
+  actions?: React.ReactNode;
   /** Router destination for an optional back arrow. */
-  backTo?: string
+  backTo?: string;
   /** Optional back action. When set, it is used instead of the router link. */
-  onBack?: () => void
+  onBack?: () => void;
   /** Accessible label for the back arrow. */
-  backLabel?: string
+  backLabel?: string;
   /** Uses the smaller heading used by focused task pages. */
-  compact?: boolean
+  compact?: boolean;
   /** Keeps the subtitle on one line so actions wrap below when space is tight. */
-  nowrapSubtitle?: boolean
-  className?: string
+  nowrapSubtitle?: boolean;
+  className?: string;
 }
 
 /**
- * Standard page heading with an optional subtitle and a right-hand actions area.
+ * Standard page heading with an optional back arrow, subtitle and a
+ * right-hand actions area.
  */
 export function PageHeader({
   title,
@@ -39,11 +45,14 @@ export function PageHeader({
   nowrapSubtitle = false,
   className,
 }: PageHeaderProps) {
+  const showBack = Boolean(backTo || onBack);
+  const backIcon = <ArrowLeft strokeWidth={1.75} aria-hidden />;
+
   return (
     <header
       className={cn(
         "flex flex-wrap items-start justify-between gap-3 pb-6",
-        className
+        className,
       )}
     >
       <div
@@ -52,31 +61,37 @@ export function PageHeader({
           nowrapSubtitle ? "shrink-0" : "flex-1",
         )}
       >
-        {(backTo || onBack) && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onBack}
-            aria-label={backLabel}
-            title={backLabel}
-            asChild={onBack === undefined}
-          >
-            {onBack === undefined ? (
-              <Link to={backTo!} aria-label={backLabel} title={backLabel}>
-                <ArrowLeft strokeWidth={1.75} />
-              </Link>
-            ) : (
-              <ArrowLeft strokeWidth={1.75} />
-            )}
-          </Button>
+        {showBack && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              {onBack === undefined ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  asChild
+                  aria-label={backLabel}
+                >
+                  <Link to={backTo!}>{backIcon}</Link>
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={onBack}
+                  aria-label={backLabel}
+                >
+                  {backIcon}
+                </Button>
+              )}
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{backLabel}</TooltipContent>
+          </Tooltip>
         )}
         <div className="flex min-w-0 flex-col gap-1">
           <h1
             className={cn(
-              "font-bold tracking-[-0.2px] text-foreground",
-              compact
-                ? "text-[24px] leading-8"
-                : "text-[32px] leading-10"
+              "font-medium text-foreground",
+              compact ? "text-title" : "text-page-title",
             )}
           >
             {title}
@@ -84,7 +99,7 @@ export function PageHeader({
           {subtitle && (
             <p
               className={cn(
-                "text-[13px] leading-[18px] text-muted-foreground",
+                "text-secondary text-muted-foreground",
                 nowrapSubtitle && "whitespace-nowrap",
               )}
             >
@@ -93,7 +108,11 @@ export function PageHeader({
           )}
         </div>
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {actions && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {actions}
+        </div>
+      )}
     </header>
-  )
+  );
 }

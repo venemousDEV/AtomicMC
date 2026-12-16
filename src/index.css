@@ -171,7 +171,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
+  /* `text-secondary` is the 13/20 type size; `bg-secondary` stays below. */
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
@@ -366,7 +366,7 @@
 
 /* Color/background/border state changes only (150ms). */
 .transition-state {
-  transition-property: color, background-color, border-color, opacity, transform;
+  transition-property: color, background-color, border-color, opacity;
   transition-duration: var(--motion-150);
   transition-timing-function: var(--ease-out);
   transition-delay: 0ms;
@@ -444,6 +444,11 @@
 
 .bg-brand-gradient {
   background-color: var(--primary);
+}
+
+/* Compatibility surface class for pages still being replaced. */
+.bg-secondary {
+  background-color: var(--secondary);
 }
 
 /* Theme / direction change crossfade (View Transitions API). */
@@ -637,6 +642,476 @@
   }
 }
 
+/* --- Buttons -------------------------------------------------------------- */
+
+.btn {
+  transition-property: color, background-color, border-color;
+  transition-duration: var(--motion-150);
+  transition-timing-function: var(--ease-out);
+  transition-delay: 0ms;
+}
+
+.btn:active:not(:disabled) {
+  transition-duration: var(--motion-100);
+}
+
+.btn-primary {
+  background-color: color-mix(in srgb, var(--primary) 94%, var(--background));
+  color: var(--primary-foreground);
+  border: 1px solid transparent;
+}
+
+.btn-primary:hover,
+.btn-primary:focus-visible {
+  background-color: var(--primary);
+}
+
+.btn-primary:active {
+  background-color: color-mix(in srgb, var(--primary) 86%, var(--foreground));
+}
+
+.btn-secondary {
+  background-color: var(--card);
+  color: var(--foreground);
+  border: 1px solid var(--input);
+}
+
+.btn-secondary:hover {
+  background-color: var(--muted);
+}
+
+.btn-secondary:active {
+  background-color: color-mix(in srgb, var(--foreground) 14%, transparent);
+}
+
+.btn-danger {
+  background-color: transparent;
+  color: var(--danger);
+  border: 1px solid color-mix(in srgb, var(--danger) 75%, transparent);
+}
+
+.btn-danger:hover,
+.btn-danger:focus-visible {
+  background-color: color-mix(in srgb, var(--danger) 10%, transparent);
+  border-color: var(--danger);
+}
+
+.btn-danger:active {
+  background-color: color-mix(in srgb, var(--danger) 18%, transparent);
+}
+
+.btn-ghost {
+  background-color: transparent;
+  color: var(--foreground);
+  border: 1px solid transparent;
+}
+
+.btn-ghost:hover {
+  background-color: var(--muted);
+}
+
+.btn-ghost:active {
+  background-color: color-mix(in srgb, var(--foreground) 14%, transparent);
+}
+
+.btn-tonal {
+  background-color: var(--muted);
+  color: var(--primary);
+  border: 1px solid transparent;
+}
+
+.btn-tonal:hover {
+  background-color: color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+.btn-tonal:active {
+  background-color: color-mix(in srgb, var(--primary) 22%, transparent);
+}
+
+.btn-link {
+  background-color: transparent;
+  color: var(--primary);
+  border: 1px solid transparent;
+  text-decoration: none;
+}
+
+.btn-link:hover {
+  text-decoration: underline;
+}
+
+/* --- Checkbox, switch and progress --------------------------------------- */
+
+@keyframes check-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.checkbox-check {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+}
+
+.group[data-state="checked"] .checkbox-check {
+  animation: check-draw var(--motion-150) var(--ease-out) backwards;
+}
+
+.switch-track {
+  transition: background-color var(--motion-150) var(--ease-out);
+}
+
+.switch-knob {
+  transition: transform var(--motion-150) var(--ease-out);
+}
+
+@keyframes progress-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+.progress-indeterminate {
+  animation: progress-indeterminate var(--loop-indeterminate) var(--ease-out) infinite;
+}
+
+/* --- Dialogs, menus, tooltips --------------------------------------------- */
+
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes overlay-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dialog-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes slide-over-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slide-over-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+@keyframes popover-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes popover-out {
+  from {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  to {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+.motion-overlay[data-state="open"] {
+  animation: overlay-in var(--motion-150) var(--ease-out) backwards;
+}
+
+.motion-overlay[data-state="closed"] {
+  animation: overlay-out var(--motion-150) var(--ease-in) backwards;
+}
+
+.motion-dialog[data-state="open"] {
+  animation: dialog-in var(--motion-200) var(--ease-out) backwards;
+}
+
+.motion-dialog[data-state="closed"] {
+  animation: dialog-out var(--motion-150) var(--ease-in) backwards;
+}
+
+.motion-slide-over[data-state="open"] {
+  animation: slide-over-in var(--motion-200) var(--ease-out) backwards;
+}
+
+.motion-slide-over[data-state="closed"] {
+  animation: slide-over-out var(--motion-150) var(--ease-in) backwards;
+}
+
+.motion-popover[data-state="open"],
+.motion-popover[data-state="delayed-open"],
+.motion-popover[data-state="instant-open"] {
+  animation: popover-in var(--motion-150) var(--ease-out) backwards;
+}
+
+.motion-popover[data-state="closed"] {
+  animation: popover-out var(--motion-150) var(--ease-in) backwards;
+}
+
+/* --- Data table primitives ------------------------------------------------ */
+
+.data-table-frame {
+  container-type: inline-size;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background-color: var(--card);
+  overflow: clip;
+}
+
+.dt-head,
+.dt-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+}
+
+.dt-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  min-height: 40px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  background-color: var(--card);
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+
+.dt-head-grid {
+  display: grid;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 16px;
+}
+
+.dt-row-grid {
+  display: grid;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+}
+
+.dt-row {
+  position: relative;
+  min-height: 64px;
+  border-top: 1px solid var(--border);
+  background-color: var(--card);
+  transition-property: background-color, opacity;
+  transition-duration: var(--motion-150);
+  transition-timing-function: var(--ease-out);
+  transition-delay: 0ms;
+}
+
+.dt-head + .dt-row,
+.dt-empty + .dt-row {
+  border-top: none;
+}
+
+.dt-row:hover {
+  background-color: var(--muted);
+}
+
+.dt-row:active {
+  transition-duration: var(--motion-100);
+  background-color: color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+
+.dt-row[data-selected="true"] {
+  background-color: var(--muted);
+}
+
+.dt-row[data-removing="true"] {
+  opacity: 0;
+  transition-timing-function: var(--ease-in);
+}
+
+.dt-name {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.dt-w-72 {
+  width: 72px;
+  flex: none;
+}
+
+.dt-w-88 {
+  width: 88px;
+  flex: none;
+}
+
+.dt-w-40 {
+  width: 40px;
+  flex: none;
+}
+
+.dt-update-icon {
+  display: none;
+}
+
+.row-check {
+  opacity: 0;
+  transition: opacity var(--motion-100) var(--ease-out);
+}
+
+.dt-row:hover .row-check,
+.dt-row:focus-within .row-check,
+.data-table-frame[data-has-selection="true"] .row-check {
+  opacity: 1;
+}
+
+.dt-toolbar-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition-property: opacity;
+  transition-duration: var(--motion-150);
+  transition-timing-function: var(--ease-out);
+}
+
+.dt-toolbar-layer[data-active="false"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dt-footer {
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.dt-grow {
+  min-width: 0;
+  flex: 1 1 0%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dt-cell {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 680px) {
+  .dt-version {
+    display: none;
+  }
+
+  .dt-update-text {
+    display: none;
+  }
+
+  .dt-update-icon {
+    display: inline-flex;
+  }
+
+  .dt-w-88 {
+    width: 40px;
+  }
+}
+
+@container (max-width: 560px) {
+  .dt-head,
+  .dt-row {
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .dt-secondary {
+    display: none;
+  }
+}
+
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.status-dot-live {
+  animation: live-pulse var(--loop-pulse) ease-in-out infinite;
+}
+
 /* --- Reduced motion ------------------------------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -660,6 +1135,18 @@
   html:not([data-motion="full"]) ::view-transition-new(root) {
     animation: none !important;
   }
+
+  html:not([data-motion="full"]) .skeleton {
+    animation: none !important;
+    opacity: 0.7 !important;
+  }
+
+  html:not([data-motion="full"]) .progress-indeterminate {
+    animation: none !important;
+    transform: none !important;
+    width: 100%;
+    opacity: 0.5;
+  }
 }
 
 html[data-motion="reduced"] *,
@@ -681,4 +1168,21 @@ html[data-motion="reduced"] .animate-spin {
 html[data-motion="reduced"] ::view-transition-old(root),
 html[data-motion="reduced"] ::view-transition-new(root) {
   animation: none !important;
+}
+
+html[data-motion="reduced"] .skeleton {
+  animation: none !important;
+  opacity: 0.7 !important;
+}
+
+html[data-motion="reduced"] .progress-indeterminate {
+  animation: none !important;
+  transform: none !important;
+  width: 100%;
+  opacity: 0.5;
+}
+.dt-toolbar-slot {
+  position: relative;
+  height: 40px;
+  flex: none;
 }

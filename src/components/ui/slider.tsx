@@ -1,9 +1,8 @@
-import * as React from "react"
-import { cn } from "cn"
-import { Slider as SliderPrimitive } from "radix-ui"
+import * as React from "react";
+import { cn } from "cn";
+import { Slider as SliderPrimitive } from "radix-ui";
 
-// Slider: the track matches the progress bar surface and the range uses the
-// indicator fill.
+// Slider: muted track, accent range, 16px thumb with a 40px hit area.
 function Slider({
   className,
   children,
@@ -19,24 +18,24 @@ function Slider({
         "data-[disabled]:opacity-50",
         "data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44",
         "data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col",
-        className
+        className,
       )}
       {...props}
     >
       <SliderPrimitive.Track
         data-slot="slider-track"
         className={cn(
-          "relative grow overflow-hidden rounded-full bg-surface-container",
+          "relative grow overflow-hidden rounded-full bg-muted",
           "data-[orientation=horizontal]:h-2 data-[orientation=horizontal]:w-full",
-          "data-[orientation=vertical]:h-full data-[orientation=vertical]:w-2"
+          "data-[orientation=vertical]:h-full data-[orientation=vertical]:w-2",
         )}
       >
         <SliderPrimitive.Range
           data-slot="slider-range"
           className={cn(
-            "absolute rounded-full bg-indicator",
+            "absolute rounded-full bg-primary",
             "data-[orientation=horizontal]:h-full",
-            "data-[orientation=vertical]:w-full"
+            "data-[orientation=vertical]:w-full",
           )}
         />
       </SliderPrimitive.Track>
@@ -51,18 +50,16 @@ function Slider({
           aria-invalid={ariaInvalid}
           aria-describedby={ariaDescribedBy}
           className={cn(
-            "block size-4 shrink-0 rounded-full border-2 border-indicator bg-background shadow-sm",
-            // Invisible 32px hit area around the 16px thumb.
-            "relative after:absolute after:-inset-2 after:content-['']",
-            "transition-state outline-none",
-            "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-            "disabled:pointer-events-none disabled:opacity-50"
+            "block size-4 shrink-0 rounded-full border-2 border-primary bg-background",
+            // Invisible 40px hit area around the 16px thumb.
+            "relative after:absolute after:-inset-3 after:content-['']",
+            "disabled:pointer-events-none disabled:opacity-50",
           )}
         />
       ))}
       {children}
     </SliderPrimitive.Root>
-  )
+  );
 }
 
-export { Slider }
+export { Slider };

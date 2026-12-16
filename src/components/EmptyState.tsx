@@ -1,28 +1,28 @@
-import type { ReactNode } from "react"
-import { Button } from "@/components/ui/button"
-import { cn } from "cn"
+import type { ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { cn } from "cn";
 
 interface EmptyStateAction {
-  label: string
-  onClick: () => void
-  disabled?: boolean
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
   /** Optional icon shown before the label. */
-  icon?: ReactNode
-  variant?: "default" | "secondary"
+  icon?: ReactNode;
+  variant?: "default" | "secondary";
 }
 
 interface EmptyStateProps {
-  /** Optional mark shown above the title (for example the 64px app logo). */
-  icon?: ReactNode
+  /** Optional mark shown above the title (for example the app logo). */
+  icon?: ReactNode;
   /** Short, direct heading. */
-  title: string
+  title: string;
   /** One short line explaining what to do next. */
-  description?: string
+  description?: string;
   /** The single primary action. */
-  action: EmptyStateAction
+  action: EmptyStateAction;
   /** Optional quieter alternative. */
-  secondaryAction?: EmptyStateAction
-  className?: string
+  secondaryAction?: EmptyStateAction;
+  className?: string;
 }
 
 /**
@@ -39,15 +39,15 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-4 rounded-md border border-dashed border-border px-6 py-12 text-center",
-        className
+        "flex flex-col items-center justify-center gap-4 rounded-lg px-6 py-12 text-center",
+        className,
       )}
     >
       {icon}
       <div className="flex flex-col gap-1">
-        <p className="text-[15px] font-bold leading-5 text-foreground">{title}</p>
+        <p className="text-body font-medium text-foreground">{title}</p>
         {description && (
-          <p className="max-w-md text-[13px] leading-[18px] text-muted-foreground">
+          <p className="max-w-md text-secondary text-muted-foreground">
             {description}
           </p>
         )}
@@ -69,10 +69,11 @@ export function EmptyState({
             onClick={secondaryAction.onClick}
             disabled={secondaryAction.disabled}
           >
+            {secondaryAction.icon}
             {secondaryAction.label}
           </Button>
         )}
       </div>
     </div>
-  )
+  );
 }

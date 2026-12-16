@@ -1,6 +1,11 @@
-import * as React from "react"
-import { cn } from "cn"
-import { Tabs as TabsPrimitive } from "radix-ui"
+import * as React from "react";
+import { cn } from "cn";
+import { Tabs as TabsPrimitive } from "radix-ui";
+
+import {
+  INDICATOR_BASE_WIDTH,
+  useSlidingIndicator,
+} from "@/hooks/useSlidingIndicator";
 
 function Tabs({
   className,
@@ -12,25 +17,42 @@ function Tabs({
       className={cn("flex flex-col gap-2", className)}
       {...props}
     />
-  )
+  );
 }
 
-// The track is a segmented-control surface with a control-border edge.
+// The track is a segmented-control surface with a control-border edge and one
+// sliding indicator behind the active tab.
 function TabsList({
   className,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.List>) {
+  const { containerRef, measure } = useSlidingIndicator<HTMLDivElement>(
+    '[data-state="active"]',
+    [],
+  );
+
   return (
     <TabsPrimitive.List
+      ref={containerRef as React.Ref<HTMLDivElement>}
       data-slot="tabs-list"
       className={cn(
-        "inline-flex h-9 w-fit items-center justify-center rounded-md border border-control-border p-0.5",
-        "bg-surface-variant text-muted-foreground dark:bg-surface-container",
-        className
+        "relative inline-flex flex-wrap items-center gap-1 rounded-md border border-input bg-card p-1",
+        className,
       )}
       {...props}
-    />
-  )
+    >
+      <span
+        aria-hidden
+        className="segmented-thumb pointer-events-none absolute top-1 bottom-1 left-0 rounded-sm bg-muted"
+        style={{
+          width: `${INDICATOR_BASE_WIDTH}px`,
+          transform: `translateX(${measure.left}px) scaleX(${measure.width / INDICATOR_BASE_WIDTH})`,
+          transformOrigin: "left center",
+          opacity: measure.ready ? 1 : 0,
+        }}
+      />
+    </TabsPrimitive.List>
+  );
 }
 
 function TabsTrigger({
@@ -41,20 +63,17 @@ function TabsTrigger({
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "relative inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-sm px-3",
-        "text-[13px] font-bold leading-[18px] whitespace-nowrap",
-        "text-muted-foreground transition-state",
-        "hover:text-foreground active:scale-[0.97]",
-        "outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "relative z-10 inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-sm px-3",
+        "text-secondary whitespace-nowrap transition-state active:duration-100",
+        "text-muted-foreground font-normal hover:text-foreground",
+        "data-[state=active]:font-medium data-[state=active]:text-foreground",
         "disabled:pointer-events-none disabled:opacity-50",
-        // Selected fill only — segmented controls never use a left bar or underline.
-        "data-[state=active]:bg-selected data-[state=active]:text-selected-foreground",
         "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        className
+        className,
       )}
       {...props}
     />
-  )
+  );
 }
 
 function TabsContent({
@@ -64,10 +83,10 @@ function TabsContent({
   return (
     <TabsPrimitive.Content
       data-slot="tabs-content"
-      className={cn("flex-1 outline-none", className)}
+      className={cn("flex-1", className)}
       {...props}
     />
-  )
+  );
 }
 
-export { Tabs, TabsList, TabsTrigger, TabsContent }
+export { Tabs, TabsList, TabsTrigger, TabsContent };

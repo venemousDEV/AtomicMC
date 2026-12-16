@@ -1,9 +1,10 @@
-import * as React from "react"
-import { cn } from "cn"
-import { CheckIcon, MinusIcon } from "lucide-react"
-import { Checkbox as CheckboxPrimitive } from "radix-ui"
+import * as React from "react";
+import { cn } from "cn";
+import { MinusIcon } from "lucide-react";
+import { Checkbox as CheckboxPrimitive } from "radix-ui";
 
-// Checkboxes use a 6px radius and the control-border token.
+// 20px visual box inside a full 40x40 hit target. The box fills in 100ms and
+// the check mark draws with stroke-dashoffset in 150ms.
 function Checkbox({
   className,
   ...props
@@ -12,30 +13,44 @@ function Checkbox({
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "peer flex size-4 shrink-0 items-center justify-center rounded-[6px]",
-        // Invisible 32px hit area around the small box.
-        "relative after:absolute after:-inset-2 after:content-['']",
-        "border border-control-border bg-surface-variant text-primary-foreground shadow-none",
-        "transition-state outline-none",
-        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        "group peer relative inline-flex size-10 shrink-0 items-center justify-center rounded-md",
         "disabled:cursor-not-allowed disabled:opacity-50",
-        "aria-invalid:border-destructive-text aria-invalid:ring-2 aria-invalid:ring-destructive-text/30",
-        "data-[state=checked]:border-primary data-[state=checked]:bg-primary",
-        "data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary",
-        "dark:bg-surface-container",
-        className
+        className,
       )}
       {...props}
     >
-      <CheckboxPrimitive.Indicator
-        data-slot="checkbox-indicator"
-        className="group flex items-center justify-center text-current"
+      <span
+        aria-hidden
+        className={cn(
+          "flex size-5 items-center justify-center rounded-sm border-[1.5px] border-input bg-card text-primary-foreground",
+          "transition-[background-color,border-color] duration-100 ease-out",
+          "group-data-[state=checked]:border-primary group-data-[state=checked]:bg-primary",
+          "group-data-[state=indeterminate]:border-primary group-data-[state=indeterminate]:bg-primary",
+        )}
       >
-        <CheckIcon className="size-3.5 group-data-[state=indeterminate]:hidden" />
-        <MinusIcon className="hidden size-3.5 group-data-[state=indeterminate]:block" />
-      </CheckboxPrimitive.Indicator>
+        <svg
+          viewBox="0 0 16 16"
+          className="size-4 group-data-[state=indeterminate]:hidden"
+          fill="none"
+          aria-hidden
+        >
+          <path
+            d="M3.5 8.5l3 3 6-6"
+            className="checkbox-check"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+        <MinusIcon
+          className="hidden size-3.5 group-data-[state=indeterminate]:block"
+          strokeWidth={2}
+          aria-hidden
+        />
+      </span>
     </CheckboxPrimitive.Root>
-  )
+  );
 }
 
-export { Checkbox }
+export { Checkbox };

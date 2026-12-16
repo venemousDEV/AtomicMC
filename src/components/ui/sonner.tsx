@@ -1,8 +1,8 @@
-"use client"
+"use client";
 
-// Sonner toaster, tuned to the app's colors. It follows the same resolved
-// light or dark theme as the rest of the app. Toasts sit bottom-right, use a
-// 12px radius and a decorative outline border (DESIGN.md section 6).
+// Sonner toaster, styled to the design system: inverted toast (text color
+// background), bottom center, 12px radius. Enter/exit motion lives in
+// index.css so reduced-motion rules apply.
 
 import { useEffect, useState } from "react";
 import {
@@ -11,51 +11,58 @@ import {
   Loader2Icon,
   OctagonXIcon,
   TriangleAlertIcon,
-} from "lucide-react"
-import { Toaster as Sonner, type ToasterProps } from "sonner"
+} from "lucide-react";
+import { Toaster as Sonner, type ToasterProps } from "sonner";
 
-import { getResolvedTheme, subscribeTheme, type ResolvedTheme } from "@/lib/theme"
+import {
+  getResolvedTheme,
+  subscribeTheme,
+  type ResolvedTheme,
+} from "@/lib/theme";
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const [theme, setTheme] = useState<ResolvedTheme>(() => getResolvedTheme())
+  const [theme, setTheme] = useState<ResolvedTheme>(() => getResolvedTheme());
 
   useEffect(() => {
-    return subscribeTheme((_mode, resolvedTheme) => setTheme(resolvedTheme))
-  }, [])
+    return subscribeTheme((_mode, resolvedTheme) => setTheme(resolvedTheme));
+  }, []);
 
   return (
     <Sonner
       theme={theme}
       className="toaster group"
-      position="bottom-right"
+      position="bottom-center"
       icons={{
-        success: <CircleCheckIcon className="size-4" />,
-        info: <InfoIcon className="size-4" />,
-        warning: <TriangleAlertIcon className="size-4" />,
-        error: <OctagonXIcon className="size-4" />,
-        loading: <Loader2Icon className="size-4 animate-spin" />,
+        success: <CircleCheckIcon className="size-4" aria-hidden />,
+        info: <InfoIcon className="size-4" aria-hidden />,
+        warning: <TriangleAlertIcon className="size-4" aria-hidden />,
+        error: <OctagonXIcon className="size-4" aria-hidden />,
+        loading: (
+          <Loader2Icon className="size-4 animate-spin" aria-hidden />
+        ),
       }}
       toastOptions={{
         classNames: {
           toast:
-            "border border-border bg-popover text-popover-foreground text-[12px] leading-4 shadow-lg",
-          description: "text-[12px] leading-4 text-muted-foreground",
-          actionButton: "rounded-sm bg-primary text-primary-foreground text-[12px] font-bold",
+            "rounded-lg border border-border bg-foreground text-background text-secondary",
+          description: "text-meta text-background/70",
+          actionButton:
+            "rounded-md bg-primary px-3 text-secondary font-medium text-primary-foreground",
           cancelButton:
-            "rounded-sm border border-border bg-secondary text-secondary-foreground text-[12px] font-bold",
+            "rounded-md border border-border bg-transparent px-3 text-secondary font-medium text-background",
         },
       }}
       style={
         {
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
+          "--normal-bg": "var(--foreground)",
+          "--normal-text": "var(--background)",
           "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
+          "--border-radius": "var(--radius-lg)",
         } as React.CSSProperties
       }
       {...props}
     />
-  )
-}
+  );
+};
 
-export { Toaster }
+export { Toaster };

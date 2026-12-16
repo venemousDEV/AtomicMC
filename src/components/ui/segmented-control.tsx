@@ -1,13 +1,19 @@
-// Segmented control with a sliding thumb (transform only, no left bar or
-// underline). Used for view toggles and compact setting switches.
+// Segmented control: one selected indicator slides behind the active segment
+// with translateX + scaleX (measured, origin left) over 200ms.
 
 import type { ReactNode } from "react";
 import { cn } from "cn";
+
+import {
+  INDICATOR_BASE_WIDTH,
+  useSlidingIndicator,
+} from "@/hooks/useSlidingIndicator";
 
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
   ariaLabel?: string;
+  /** Kept for compatibility; native tooltips are not used. */
   title?: string;
   icon?: ReactNode;
 }
@@ -18,11 +24,11 @@ interface SegmentedControlProps<T extends string> {
   options: ReadonlyArray<SegmentedOption<T>>;
   ariaLabel: string;
   className?: string;
-  /** Compact icon-only segments (e.g. Grid / List toggle). */
+  /** Compact icon-only segments (the label stays as the accessible name). */
   iconOnly?: boolean;
 }
 
-/** Equal-width segmented control with a sliding selected-fill thumb. */
+/** Equal-width segmented control with a sliding selected-fill indicator. */
 export function SegmentedControl<T extends string>({
   value,
   onValueChange,
@@ -31,32 +37,31 @@ export function SegmentedControl<T extends string>({
   className,
   iconOnly = false,
 }: SegmentedControlProps<T>) {
-  const count = Math.max(options.length, 1);
-  const activeIndex = Math.max(
-    0,
-    options.findIndex((option) => option.value === value),
+  const { containerRef, measure } = useSlidingIndicator<HTMLDivElement>(
+    '[data-indicator-active="true"]',
+    [value, options.length],
   );
 
   return (
     <div
+      ref={containerRef}
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        "relative inline-grid h-9 auto-cols-fr grid-flow-col items-center rounded-md border border-control-border bg-surface-variant p-0.5 dark:bg-surface-container",
+        "relative inline-flex flex-wrap items-center gap-1 rounded-md border border-input bg-card p-1",
         className,
       )}
     >
-      {/* Sliding thumb: width is static per option count; only transform animates. */}
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-y-0.5 left-0.5"
-        style={{ width: `calc((100% - 4px) / ${count})` }}
-      >
-        <span
-          className="segmented-thumb block size-full rounded-sm bg-selected"
-          style={{ transform: `translateX(${activeIndex * 100}%)` }}
-        />
-      </span>
+        className="segmented-thumb pointer-events-none absolute top-1 bottom-1 left-0 rounded-sm bg-muted"
+        style={{
+          width: `${INDICATOR_BASE_WIDTH}px`,
+          transform: `translateX(${measure.left}px) scaleX(${measure.width / INDICATOR_BASE_WIDTH})`,
+          transformOrigin: "left center",
+          opacity: measure.ready ? 1 : 0,
+        }}
+      />
 
       {options.map((option) => {
         const selected = option.value === value;
@@ -67,14 +72,14 @@ export function SegmentedControl<T extends string>({
             role="tab"
             aria-selected={selected}
             aria-label={option.ariaLabel ?? option.label}
-            title={option.title ?? option.label}
+            data-indicator-active={selected ? "true" : undefined}
             onClick={() => onValueChange(option.value)}
             className={cn(
-              "relative z-10 inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-sm text-[12px] font-bold leading-4 whitespace-nowrap outline-none transition-state",
-              "active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring",
-              iconOnly ? "px-2.5" : "px-3",
+              "relative z-10 inline-flex h-8 items-center justify-center gap-1.5 rounded-sm px-3",
+              "text-secondary whitespace-nowrap transition-state active:duration-100",
+              iconOnly ? "min-w-9" : "",
               selected
-                ? "text-selected-foreground"
+                ? "font-medium text-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
