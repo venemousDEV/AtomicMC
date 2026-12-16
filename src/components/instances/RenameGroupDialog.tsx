@@ -1,7 +1,7 @@
 // "Rename group" dialog: asks for the new name and calls the rename_group
 // command, which also renames the group on every instance that carries it.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 
@@ -37,13 +37,15 @@ export function RenameGroupDialog({ group, onClose, onRenamed }: RenameGroupDial
     setName(group ?? "");
   }, [group]);
 
-  async function handleSubmit() {
-    if (group === null || name.trim() === "" || saving) return;
+  async function handleSubmit(event?: FormEvent) {
+    event?.preventDefault();
+    const trimmed = name.trim();
+    if (group === null || trimmed === "" || saving) return;
     setSaving(true);
     try {
-      await renameGroup(group, name);
-      toast.success(`Renamed “${group}” to “${name.trim()}”`);
-      onRenamed(group, name.trim());
+      await renameGroup(group, trimmed);
+      toast.success(`Renamed "${group}" to "${trimmed}"`);
+      onRenamed(group, trimmed);
       onClose();
     } catch (err: unknown) {
       toast.error("Could not rename the group", { description: String(err) });
@@ -59,44 +61,51 @@ export function RenameGroupDialog({ group, onClose, onRenamed }: RenameGroupDial
         if (!open) onClose();
       }}
     >
-      <DialogContent className="grid-cols-1 sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Rename “{group}”</DialogTitle>
-          <DialogDescription>
-            Instances in this group keep their files and move with the new name.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="rename-group-name">New name</Label>
-          <Input
-            id="rename-group-name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            maxLength={50}
-            autoFocus
-            onKeyDown={(event) => {
-              if (event.key === "Enter") void handleSubmit();
-            }}
-          />
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button
-            onClick={() => void handleSubmit()}
-            disabled={name.trim() === "" || name.trim() === group || saving}
-          >
-            {saving ? (
-              <>
-                <LoaderCircle className="animate-spin" />
-                Saving…
-              </>
-            ) : (
-              "Rename"
-            )}
-          </Button>
-        </DialogFooter>
+      <DialogContent>
+        <form
+          onSubmit={(event) => void handleSubmit(event)}
+          className="flex flex-col gap-4"
+        >
+          <DialogHeader>
+            <DialogTitle>{`Rename group "${group ?? ""}"`}</DialogTitle>
+            <DialogDescription>
+              Instances in this group keep their files and move with the new name.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="rename-group-name">New name</Label>
+            <Input
+              id="rename-group-name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              maxLength={50}
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={onClose}
+              disabled={saving}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={name.trim() === "" || name.trim() === group || saving}
+            >
+              {saving ? (
+                <>
+                  <LoaderCircle className="animate-spin" strokeWidth={1.75} />
+                  Saving...
+                </>
+              ) : (
+                "Rename"
+              )}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

@@ -2,7 +2,7 @@
 // command. Creating an empty group is allowed, so it can be filled by
 // dragging instance cards onto it later.
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 
@@ -32,13 +32,15 @@ export function NewGroupDialog({ open, onOpenChange, onCreated }: NewGroupDialog
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
 
-  async function handleSubmit() {
-    if (name.trim() === "" || creating) return;
+  async function handleSubmit(event?: FormEvent) {
+    event?.preventDefault();
+    const trimmed = name.trim();
+    if (trimmed === "" || creating) return;
     setCreating(true);
     try {
-      await createGroup(name);
-      toast.success(`Created group “${name.trim()}”`);
-      onCreated(name.trim());
+      await createGroup(trimmed);
+      toast.success(`Created group "${trimmed}"`);
+      onCreated(trimmed);
       onOpenChange(false);
       setName("");
     } catch (err: unknown) {
@@ -56,43 +58,50 @@ export function NewGroupDialog({ open, onOpenChange, onCreated }: NewGroupDialog
         if (!next) setName("");
       }}
     >
-      <DialogContent className="grid-cols-1 sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>New group</DialogTitle>
-          <DialogDescription>
-            Groups are collapsible sections on the Instances page. Drag cards
-            onto a group to move instances into it.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="new-group-name">Group name</Label>
-          <Input
-            id="new-group-name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            maxLength={50}
-            placeholder="Survival"
-            autoFocus
-            onKeyDown={(event) => {
-              if (event.key === "Enter") void handleSubmit();
-            }}
-          />
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={creating}>
-            Cancel
-          </Button>
-          <Button onClick={() => void handleSubmit()} disabled={name.trim() === "" || creating}>
-            {creating ? (
-              <>
-                <LoaderCircle className="animate-spin" />
-                Creating…
-              </>
-            ) : (
-              "Create"
-            )}
-          </Button>
-        </DialogFooter>
+      <DialogContent>
+        <form
+          onSubmit={(event) => void handleSubmit(event)}
+          className="flex flex-col gap-4"
+        >
+          <DialogHeader>
+            <DialogTitle>New group</DialogTitle>
+            <DialogDescription>
+              Groups are collapsible sections on the Instances page. Drag
+              instances onto a group to move them into it.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="new-group-name">Group name</Label>
+            <Input
+              id="new-group-name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              maxLength={50}
+              placeholder="Survival"
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => onOpenChange(false)}
+              disabled={creating}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={name.trim() === "" || creating}>
+              {creating ? (
+                <>
+                  <LoaderCircle className="animate-spin" strokeWidth={1.75} />
+                  Creating...
+                </>
+              ) : (
+                "Create"
+              )}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

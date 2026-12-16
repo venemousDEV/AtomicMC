@@ -8,6 +8,11 @@ import {
   INDICATOR_BASE_WIDTH,
   useSlidingIndicator,
 } from "@/hooks/useSlidingIndicator";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -65,13 +70,14 @@ export function SegmentedControl<T extends string>({
 
       {options.map((option) => {
         const selected = option.value === value;
-        return (
+        const optionLabel = option.ariaLabel ?? option.label;
+        const button = (
           <button
             key={option.value}
             type="button"
             role="tab"
             aria-selected={selected}
-            aria-label={option.ariaLabel ?? option.label}
+            aria-label={optionLabel}
             data-indicator-active={selected ? "true" : undefined}
             onClick={() => onValueChange(option.value)}
             className={cn(
@@ -86,6 +92,15 @@ export function SegmentedControl<T extends string>({
             {option.icon}
             {!iconOnly && <span>{option.label}</span>}
           </button>
+        );
+
+        if (!iconOnly) return button;
+
+        return (
+          <Tooltip key={option.value}>
+            <TooltipTrigger asChild>{button}</TooltipTrigger>
+            <TooltipContent side="bottom">{optionLabel}</TooltipContent>
+          </Tooltip>
         );
       })}
     </div>

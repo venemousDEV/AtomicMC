@@ -72,7 +72,8 @@ export function InlineInstanceName({
     return (
       <form
         onSubmit={(event) => void handleSubmit(event)}
-        className={cn("min-w-0 flex-1", className)}
+        onClick={(event) => event.stopPropagation()}
+        className="pointer-events-auto min-w-0 flex-1"
       >
         <Input
           ref={inputRef}
@@ -82,34 +83,44 @@ export function InlineInstanceName({
           disabled={saving}
           aria-label="Instance name"
           maxLength={100}
-          className={cn(
-            "h-5 rounded-sm border-control-border bg-surface-variant px-1.5 py-0 text-[15px] font-bold leading-5",
-            className,
-          )}
+          className={cn("w-full text-body font-medium", className)}
         />
       </form>
     );
   }
 
-  const nameButton = (
-    <button
-      type="button"
-      onClick={editOnClick ? onStartRename : undefined}
-      onDoubleClick={editOnClick ? undefined : onStartRename}
-      title={value}
-      aria-label={`Rename ${value}`}
+  const nameContent = value;
+
+  if (editOnClick) {
+    const nameButton = (
+      <button
+        type="button"
+        onClick={onStartRename}
+        aria-label={`Rename ${value}`}
+        className={cn(
+          "block w-full min-w-0 truncate text-left font-medium text-foreground",
+          heading ? "text-page-title leading-8" : "text-body leading-5",
+          className,
+        )}
+      >
+        {nameContent}
+      </button>
+    );
+
+    if (heading) {
+      return <h1 className="min-w-0 truncate font-medium">{nameButton}</h1>;
+    }
+    return nameButton;
+  }
+
+  return (
+    <span
       className={cn(
-        "block h-5 w-full min-w-0 truncate text-left text-[15px] font-bold leading-5 text-foreground",
+        "block w-full min-w-0 truncate text-body font-medium leading-5 text-foreground",
         className,
       )}
     >
-      {value}
-    </button>
+      {nameContent}
+    </span>
   );
-
-  if (heading) {
-    return <h1 className="min-w-0 truncate">{nameButton}</h1>;
-  }
-
-  return nameButton;
 }

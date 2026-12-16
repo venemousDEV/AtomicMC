@@ -9,6 +9,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 interface InstanceGroupHeaderProps {
   /** Group name, or null for the built-in "ungrouped" section. */
@@ -44,6 +49,7 @@ export function InstanceGroupHeader({
   className,
 }: InstanceGroupHeaderProps) {
   const [hovered, setHovered] = useState(false);
+  const label = name ?? "Ungrouped";
 
   return (
     <div
@@ -61,9 +67,9 @@ export function InstanceGroupHeader({
         onDropInstance(name);
       }}
       className={cn(
-        "flex min-h-8 items-center justify-between gap-2 rounded-sm border border-transparent px-1 transition-state",
-        dragActive && "border-dashed border-border/70",
-        hovered && "border-link/60 bg-selected/35",
+        "flex min-h-10 items-center justify-between gap-2 rounded-md border border-transparent px-1 transition-state",
+        dragActive && "border-dashed border-border",
+        hovered && "border-input bg-muted",
         className,
       )}
     >
@@ -71,39 +77,39 @@ export function InstanceGroupHeader({
         type="button"
         onClick={onToggle}
         aria-expanded={!collapsed}
-        className={cn(
-          "group/toggle flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-sm px-1.5 text-left transition-state",
-          "hover:text-foreground active:scale-[0.995]",
-        )}
+        className="group/toggle flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 text-left"
       >
         <ChevronRight
-          className={cn(
-            "size-4 shrink-0 transition-state",
-            collapsed ? "rotate-0 text-muted-foreground" : "rotate-90 text-link",
-          )}
+          className="group-chevron size-4 shrink-0 text-muted-foreground"
+          data-open={!collapsed ? "true" : "false"}
           strokeWidth={1.75}
           aria-hidden
         />
-        <span className="truncate text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase transition-state group-hover/toggle:text-foreground">
-          {name ?? "Ungrouped"}
+        <span className="truncate text-body font-medium text-muted-foreground group-hover/toggle:text-foreground">
+          {label}
         </span>
-        <span className="text-[12px] font-bold leading-none text-muted-foreground tabular-nums">
+        <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
           {count}
         </span>
       </button>
 
       {name !== null && (onRename || onDelete) && (
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Actions for group ${name}`}
-            >
-              <MoreVertical strokeWidth={1.75} />
-            </Button>
-          </DropdownMenuTrigger>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Actions for group ${name}`}
+                >
+                  <MoreVertical strokeWidth={1.75} />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Group actions</TooltipContent>
+          </Tooltip>
           <DropdownMenuContent align="end">
             {onRename && (
               <DropdownMenuItem onSelect={onRename}>

@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   FileArchive,
+  FileText,
   Folder,
   FolderInput,
   LoaderCircle,
@@ -16,6 +17,11 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -51,6 +57,10 @@ interface InstanceActionsMenuProps {
   onExport: (instance: Instance, kind: "mrpack" | "zip") => void;
   onSettings: (instance: Instance) => void;
   onDelete: (instance: Instance) => void;
+  /** Shows the Logs tab when this instance has a log to read. */
+  onShowLog?: (instance: Instance) => void;
+  /** Whether this instance has collected logs. */
+  hasLog?: boolean;
   /** Trigger button size ("icon-sm" for list rows, "icon" for cards). */
   triggerSize?: "icon-sm" | "icon";
 }
@@ -73,30 +83,37 @@ export function InstanceActionsMenu({
   onExport,
   onSettings,
   onDelete,
+  onShowLog,
+  hasLog = false,
   triggerSize = "icon-sm",
 }: InstanceActionsMenuProps) {
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size={triggerSize}
-          aria-label={`Actions for ${instance.name}`}
-          disabled={busy}
-          onClick={(event) => event.stopPropagation()}
-        >
-          {busy ? (
-            <LoaderCircle className="animate-spin" strokeWidth={1.75} />
-          ) : (
-            <MoreHorizontal strokeWidth={1.75} />
-          )}
-        </Button>
-      </DropdownMenuTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size={triggerSize}
+              aria-label={`Actions for ${instance.name}`}
+              disabled={busy}
+              onClick={(event) => event.stopPropagation()}
+            >
+              {busy ? (
+                <LoaderCircle className="animate-spin" strokeWidth={1.75} />
+              ) : (
+                <MoreHorizontal strokeWidth={1.75} />
+              )}
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">More actions</TooltipContent>
+      </Tooltip>
 
       <DropdownMenuContent
         align="end"
-        className="min-w-[208px]"
+        className="min-w-52"
         onClick={(event) => event.stopPropagation()}
       >
         {onOpen && (
@@ -112,6 +129,12 @@ export function InstanceActionsMenu({
           <Play />
           Play
         </DropdownMenuItem>
+        {onShowLog && (running || hasLog) && (
+          <DropdownMenuItem onSelect={() => onShowLog(instance)} disabled={busy}>
+            <FileText />
+            Show logs
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => onOpenFolder(instance)} disabled={busy}>
           <Folder />
           Open folder
@@ -130,7 +153,7 @@ export function InstanceActionsMenu({
             <FolderInput />
             Move to group
           </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="min-w-[180px]">
+          <DropdownMenuSubContent className="min-w-44">
             {groups.map((group) => (
               <DropdownMenuItem
                 key={group}
@@ -156,7 +179,7 @@ export function InstanceActionsMenu({
             <Share2 />
             Export
           </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="min-w-[190px]">
+          <DropdownMenuSubContent className="min-w-48">
             <DropdownMenuItem onSelect={() => onExport(instance, "mrpack")} disabled={busy}>
               <PackageOpen />
               Export as .mrpack

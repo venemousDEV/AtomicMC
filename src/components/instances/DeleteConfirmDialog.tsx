@@ -35,11 +35,11 @@ export function DeleteConfirmDialog({ instance, onClose, onDeleted }: DeleteConf
     setDeleting(true);
     try {
       await deleteInstance(instance.id);
-      toast.success(`Deleted “${instance.name}”`);
+      toast.success(`Deleted "${instance.name}"`);
       onDeleted(instance.id);
       onClose();
     } catch (err: unknown) {
-      toast.error("Failed to delete the instance", { description: String(err) });
+      toast.error("Could not delete the instance", { description: String(err) });
     } finally {
       setDeleting(false);
     }
@@ -49,9 +49,10 @@ export function DeleteConfirmDialog({ instance, onClose, onDeleted }: DeleteConf
     <AlertDialog open={instance !== null} onOpenChange={(open) => !open && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete instance '{instance?.name}'?</AlertDialogTitle>
+          <AlertDialogTitle>{`Delete instance "${instance?.name ?? ""}"?`}</AlertDialogTitle>
           <AlertDialogDescription>
-            Its worlds, mods, and settings will be removed permanently.
+            This permanently removes the instance with its worlds, mods and
+            settings from your computer. This cannot be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -69,8 +70,8 @@ export function DeleteConfirmDialog({ instance, onClose, onDeleted }: DeleteConf
           >
             {deleting ? (
               <>
-                <LoaderCircle className="animate-spin" />
-                Deleting…
+                <LoaderCircle className="animate-spin" strokeWidth={1.75} />
+                Deleting...
               </>
             ) : (
               "Delete instance"

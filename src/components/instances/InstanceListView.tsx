@@ -4,6 +4,7 @@
 import type { InstanceInlineProgress } from "@/components/instances/InstanceCard";
 import { InstanceGroupHeader } from "@/components/instances/InstanceGroupHeader";
 import { InstanceListRow } from "@/components/instances/InstanceListRow";
+import { DataTableFrame } from "@/components/ui/data-table";
 import type { Instance } from "@/lib/instances";
 
 /** One group section rendered by the list. */
@@ -28,7 +29,7 @@ interface InstanceListViewProps {
   dragActive: boolean;
   /** Id of the row currently being dragged. */
   draggingId: string | null;
-  /** Version id → whether its client files are installed. */
+  /** Version id -> whether its client files are installed. */
   installedVersions: Record<string, boolean>;
   /** Ids of instances whose games are running. */
   runningIds: string[];
@@ -42,14 +43,15 @@ interface InstanceListViewProps {
   busyId: string | null;
   /** Id of the instance whose name is being renamed. */
   renamingId: string | null;
+  /** Staggers the rows on the first load only. */
+  stagger: boolean;
   /** FLIP element registration callback by instance id. */
   registerFlipItem: (id: string) => (node: HTMLElement | null) => void;
   onToggleGroup: (key: string) => void;
   onDropInstance: (group: string | null) => void;
   onRenameGroup: (name: string) => void;
   onDeleteGroup: (name: string) => void;
-  onSelect: (instance: Instance) => void;
-  onOpen: (instance: Instance) => void;
+  onOpen: (instance: Instance, source?: HTMLElement | null) => void;
   onSettings: (instance: Instance) => void;
   onDelete: (instance: Instance) => void;
   onDuplicate: (instance: Instance) => void;
@@ -84,12 +86,12 @@ export function InstanceListView({
   hasLogs,
   busyId,
   renamingId,
+  stagger,
   registerFlipItem,
   onToggleGroup,
   onDropInstance,
   onRenameGroup,
   onDeleteGroup,
-  onSelect,
   onOpen,
   onSettings,
   onDelete,
@@ -111,14 +113,14 @@ export function InstanceListView({
   let rowIndex = 0;
 
   return (
-    <div className="min-w-0 overflow-hidden rounded-md border border-border bg-surface-container">
-      <div className="grid grid-cols-[44px_minmax(100px,1fr)_72px_68px_92px_132px] items-center gap-2 border-b border-border bg-surface-variant px-4 py-2.5 text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase">
-        <span aria-hidden />
-        <span>Name</span>
-        <span>Version</span>
-        <span>Loader</span>
-        <span>Last played</span>
-        <span className="text-right">Actions</span>
+    <DataTableFrame>
+      <div role="row" className="dt-head">
+        <span aria-hidden className="size-10 shrink-0" />
+        <span className="dt-name">Name</span>
+        <span className="inst-col-version">Version</span>
+        <span className="inst-col-loader">Loader</span>
+        <span className="inst-col-played">Last played</span>
+        <span className="inst-col-actions justify-end text-right">Actions</span>
       </div>
 
       {sections.map((section) => {
@@ -127,7 +129,7 @@ export function InstanceListView({
         return (
           <section key={section.key} className="min-w-0">
             {showGroupHeaders && (
-              <div className="border-b border-outline-variant bg-surface-variant/60 px-3 py-1">
+              <div className="inst-list-group-head">
                 <InstanceGroupHeader
                   name={section.name}
                   count={section.instances.length}
@@ -153,12 +155,12 @@ export function InstanceListView({
             >
               <div className="collapse-inner">
                 {section.instances.length === 0 ? (
-                  <p className="border-t border-outline-variant px-4 py-6 text-center text-[12px] text-muted-foreground">
+                  <p className="border-b border-border px-4 py-6 text-center text-meta text-muted-foreground">
                     No instances in this group
                   </p>
                 ) : (
                   section.instances.map((instance) => {
-                    const staggerIndex = rowIndex++;
+                    const enterIndex = rowIndex++;
                     const inlineProgress =
                       activeJob !== null && activeJob.instanceId === instance.id
                         ? activeJob.progress
@@ -179,8 +181,7 @@ export function InstanceListView({
                         dragging={draggingId === instance.id}
                         renaming={renamingId === instance.id}
                         flipRef={registerFlipItem(instance.id)}
-                        staggerIndex={staggerIndex}
-                        onSelect={onSelect}
+                        staggerIndex={stagger ? Math.min(enterIndex, 7) : undefined}
                         onOpen={onOpen}
                         onDragStart={onDragStart}
                         onDragEnd={onDragEnd}
@@ -207,6 +208,6 @@ export function InstanceListView({
           </section>
         );
       })}
-    </div>
+    </DataTableFrame>
   );
 }

@@ -1,19 +1,14 @@
-// Instances page: Continue hero banner above a 12px-gap card grid (56px
-// icons, lazy screenshot covers) or a framed list (40px icons), backed by
-// the existing Tauri command wrappers in src/lib.
+// Instances page: header actions, Continue-playing strip, toolbar and either
+// the card grid or framed list view, backed by the existing Tauri wrappers.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowUpDown,
   ChevronsDownUp,
   ChevronsUpDown,
-  FolderInput,
-  FolderPlus,
   LayoutGrid,
   List,
   Plus,
-  Search,
-  X,
 } from "lucide-react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { useNavigate } from "react-router";
@@ -37,9 +32,10 @@ import {
 import { NewGroupDialog } from "@/components/instances/NewGroupDialog";
 import { RenameGroupDialog } from "@/components/instances/RenameGroupDialog";
 import { formatLoaderName } from "@/components/instances/instanceFormat";
+import { openInstanceWithTransition } from "@/components/instances/viewTransition";
 import { AppLogoMark } from "@/components/shell/AppLogo";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Select,
@@ -48,6 +44,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import { useFlipList } from "@/hooks/useFlipList";
 import { clearGameLogs, useHasGameLogs } from "@/hooks/useGameLogs";
 import { listGroups, setInstanceGroup } from "@/lib/groups";
@@ -177,8 +179,9 @@ export default function InstancesPage() {
   const [error, setError] = useState<string | null>(null);
   const [runningIds, setRunningIds] = useState<string[]>([]);
   const hasLogs = useHasGameLogs();
+  const showLoading = useDelayedLoading(loading);
 
-  const { job, startJob } = useInstallProgress();
+  const { job, startJob, cancel } = useInstallProgress();
   const launchingId =
     job !== null && job.error === null && job.request.mode === "launch"
       ? job.request.instanceId
@@ -209,6 +212,8 @@ export default function InstancesPage() {
   const [deleting, setDeleting] = useState<Instance | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
+  // Stagger runs on the first load only; later updates change instantly.
+  const [staggerFirstLoad, setStaggerFirstLoad] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -243,6 +248,12 @@ export default function InstancesPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (loading || error !== null) return;
+    const timer = window.setTimeout(() => setStaggerFirstLoad(false), 450);
+    return () => window.clearTimeout(timer);
+  }, [loading, error]);
 
   useEffect(() => {
     let disposed = false;
@@ -285,19 +296,24 @@ export default function InstancesPage() {
     }
   }
 
-  function handleOpenInstance(instance: Instance) {
-    navigate(`/instances/${encodeURIComponent(instance.id)}/overview`);
+  function handleOpenInstance(instance: Instance, source?: HTMLElement | null) {
+    openInstanceWithTransition(
+      navigate,
+      instance,
+      `/instances/${encodeURIComponent(instance.id)}/overview`,
+      source,
+    );
   }
 
   async function handleDuplicate(instance: Instance) {
     setBusyId(instance.id);
     try {
       const copy = await duplicateInstance(instance.id, `${instance.name} copy`);
-      toast.success(`Duplicated “${instance.name}”`);
+      toast.success(`Duplicated "${instance.name}"`);
       await load();
       navigate(`/instances/${encodeURIComponent(copy.id)}/settings`);
     } catch (err: unknown) {
-      toast.error("Failed to duplicate the instance", { description: String(err) });
+      toast.error("Could not duplicate the instance", { description: String(err) });
     } finally {
       setBusyId(null);
     }
@@ -310,7 +326,7 @@ export default function InstancesPage() {
         kind === "mrpack"
           ? await exportInstanceMrpack(instance)
           : await exportInstanceZip(instance);
-      if (saved) toast.success(`Exported “${instance.name}”`);
+      if (saved) toast.success(`Exported "${instance.name}"`);
     } catch (err: unknown) {
       toast.error("Could not export the instance", { description: String(err) });
     } finally {
@@ -360,7 +376,7 @@ export default function InstancesPage() {
   async function handleKill(instance: Instance) {
     try {
       await killInstance(instance.id);
-      toast.success(`Stopped “${instance.name}”`);
+      toast.success(`Stopped "${instance.name}"`);
     } catch (err: unknown) {
       toast.error("Could not stop the game", { description: String(err) });
     }
@@ -387,7 +403,7 @@ export default function InstancesPage() {
       setInstances((previous) =>
         previous.map((candidate) => (candidate.id === updated.id ? updated : candidate)),
       );
-      toast.success(`Renamed “${instance.name}” to “${updated.name}”`);
+      toast.success(`Renamed "${instance.name}" to "${updated.name}"`);
       return true;
     } catch (err: unknown) {
       toast.error("Could not rename the instance", { description: String(err) });
@@ -422,8 +438,8 @@ export default function InstancesPage() {
       );
       toast.success(
         group === null
-          ? `Moved “${updated.name}” to ungrouped`
-          : `Moved “${updated.name}” to “${group}”`,
+          ? `Moved "${updated.name}" to Ungrouped`
+          : `Moved "${updated.name}" to "${group}"`,
       );
     } catch (err: unknown) {
       toast.error("Could not move the instance", { description: String(err) });
@@ -533,21 +549,15 @@ export default function InstancesPage() {
   );
 
   const continueInstance = useMemo(() => pickContinueInstance(instances), [instances]);
-  const showHero =
+  const showContinue =
     !loading &&
     error === null &&
-    viewMode === "grid" &&
     continueInstance !== null &&
-    visibleInstances.length > 0;
-
-  // Keep at most one filled primary button on the page at any time.
-  // When the hero Play or EmptyState CTA owns primary, Create instance is tonal.
-  const emptyOwnsPrimary = !loading && error === null && instances.length === 0;
-  const headerCreateVariant = showHero || emptyOwnsPrimary ? "tonal" : "default";
+    visibleInstances.some((instance) => instance.id === continueInstance.id);
 
   function renderCards(list: Instance[], startIndex = 0) {
     return (
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4">
         {list.map((instance, index) => {
           const inlineProgress =
             activeJob !== null && activeJob.instanceId === instance.id
@@ -559,7 +569,6 @@ export default function InstancesPage() {
               key={instance.id}
               instance={instance}
               groups={groups}
-              selected={selectedId === instance.id}
               busy={busyId === instance.id}
               installed={installedVersions[instance.mcVersion] === true}
               running={runningIds.includes(instance.id)}
@@ -569,8 +578,9 @@ export default function InstancesPage() {
               dragging={draggingId === instance.id}
               renaming={renamingId === instance.id}
               flipRef={registerFlipItem(instance.id)}
-              staggerIndex={startIndex + index}
-              onSelect={(target) => setSelectedId(target.id)}
+              staggerIndex={
+                staggerFirstLoad ? Math.min(startIndex + index, 7) : undefined
+              }
               onOpen={handleOpenInstance}
               onDragStart={(target) => setDraggingId(target.id)}
               onDragEnd={() => setDraggingId(null)}
@@ -601,60 +611,126 @@ export default function InstancesPage() {
 
   let gridCardOffset = 0;
 
+  const busy = loading || showLoading;
+  const countLabel =
+    query.trim() === ""
+      ? `${instances.length} ${instances.length === 1 ? "instance" : "instances"}`
+      : `${visibleInstances.length} of ${instances.length} ${
+          instances.length === 1 ? "instance" : "instances"
+        }`;
+
   return (
     <div className="flex min-h-full min-w-0 flex-col">
       <PageHeader
         title="Instances"
         actions={
           <>
-            <form
-              role="search"
-              onSubmit={(event) => event.preventDefault()}
-              className="relative w-48 sm:w-56"
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => navigate("/instances/new?source=import")}
             >
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
-                strokeWidth={1.75}
-                aria-hidden
-              />
-              <Input
-                type="text"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search instances"
-                aria-label="Search instances"
-                disabled={loading || error !== null || instances.length === 0}
-                className={query !== "" ? "h-8 pr-8 pl-9" : "h-8 pl-9"}
-              />
-              {query !== "" && (
-                <button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  aria-label="Clear search"
-                  title="Clear search"
-                  className="absolute top-0 right-0 inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-state hover:text-foreground active:scale-[0.94]"
-                >
-                  <X className="size-3.5" strokeWidth={1.75} aria-hidden />
-                </button>
-              )}
-            </form>
+              Import
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setGroupDialog({ kind: "new" })}
+            >
+              New group
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => navigate("/instances/new")}
+            >
+              <Plus strokeWidth={1.75} />
+              Create instance
+            </Button>
+          </>
+        }
+      />
+
+      {error !== null ? (
+        <ErrorState
+          message="Could not load instances"
+          details={error}
+          onRetry={() => void load()}
+          className="view-enter min-h-80"
+        />
+      ) : busy ? (
+        showLoading ? (
+          <LoadingSkeleton
+            variant={viewMode === "grid" ? "cards" : "rows"}
+            count={viewMode === "grid" ? 6 : 7}
+            label="Loading instances"
+          />
+        ) : (
+          <div aria-busy="true" className="min-h-80" />
+        )
+      ) : instances.length === 0 ? (
+        <div className="view-enter flex flex-col">
+          <EmptyState
+            icon={<AppLogoMark size={56} />}
+            title="No instances yet"
+            description="Create a new Minecraft instance or import an existing modpack."
+            action={{
+              label: "Create instance",
+              onClick: () => navigate("/instances/new"),
+              icon: <Plus strokeWidth={1.75} />,
+            }}
+            secondaryAction={{
+              label: "Import modpack",
+              onClick: () => navigate("/instances/new?source=import"),
+            }}
+            className="min-h-80"
+          />
+        </div>
+      ) : (
+        <div className="view-enter flex min-w-0 flex-col gap-4">
+          {showContinue && continueInstance !== null && (
+            <ContinueHeroBanner
+              instance={continueInstance}
+              installed={installedVersions[continueInstance.mcVersion] === true}
+              running={runningIds.includes(continueInstance.id)}
+              launching={launchingId === continueInstance.id}
+              installProgress={
+                activeJob !== null && activeJob.instanceId === continueInstance.id
+                  ? activeJob.progress
+                  : null
+              }
+              cancelling={job?.cancelling ?? false}
+              onCancelInstall={() => void cancel()}
+              onOpen={handleOpenInstance}
+              onPlay={handlePlay}
+              onInstall={handleInstall}
+              onKill={(target) => void handleKill(target)}
+            />
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchField
+              value={query}
+              onChange={setQuery}
+              placeholder="Name, loader or version"
+              disabled={loading}
+              className="min-w-40 flex-1 basis-64"
+            />
 
             <Select
               value={sortMode}
               onValueChange={(value) => {
                 if (isSortMode(value)) changeSortMode(value);
               }}
-              disabled={loading || error !== null || instances.length === 0}
+              disabled={loading || instances.length === 0}
             >
               <SelectTrigger
-                size="sm"
-                aria-label="Sort instances"
-                title={`Sort by ${SORT_LABELS[sortMode]}`}
-                className="w-[128px]"
+                aria-label={`Sort instances by ${SORT_LABELS[sortMode]}`}
+                className="w-40"
               >
                 <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
                   <ArrowUpDown
-                    className="size-3.5 shrink-0 text-muted-foreground"
+                    className="size-4 shrink-0 text-muted-foreground"
                     strokeWidth={1.75}
                     aria-hidden
                   />
@@ -668,6 +744,29 @@ export default function InstancesPage() {
                 <SelectItem value="version">Version</SelectItem>
               </SelectContent>
             </Select>
+
+            {groups.length > 0 && visibleInstances.length > 0 && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={toggleAllSections}
+                    aria-label={allCollapsed ? "Expand all groups" : "Collapse all groups"}
+                  >
+                    {allCollapsed ? (
+                      <ChevronsUpDown strokeWidth={1.75} />
+                    ) : (
+                      <ChevronsDownUp strokeWidth={1.75} />
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">
+                  {allCollapsed ? "Expand all groups" : "Collapse all groups"}
+                </TooltipContent>
+              </Tooltip>
+            )}
 
             <SegmentedControl
               value={viewMode}
@@ -687,142 +786,14 @@ export default function InstancesPage() {
                 },
               ]}
             />
-
-            <Button
-              type="button"
-              variant={headerCreateVariant}
-              onClick={() => navigate("/instances/new")}
-            >
-              <Plus strokeWidth={1.75} />
-              Create instance
-            </Button>
-          </>
-        }
-      />
-
-      {error !== null ? (
-        <ErrorState
-          message="Couldn't load instances"
-          onRetry={() => void load()}
-          className="view-enter min-h-[320px]"
-        />
-      ) : loading ? (
-        <LoadingSkeleton
-          variant={viewMode === "grid" ? "cards" : "rows"}
-          count={viewMode === "grid" ? 6 : 7}
-        />
-      ) : instances.length === 0 ? (
-        <div className="view-enter flex flex-col">
-          <div className="mb-3 flex items-center justify-end gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setGroupDialog({ kind: "new" })}
-            >
-              <FolderPlus strokeWidth={1.75} />
-              New group
-            </Button>
-          </div>
-          <EmptyState
-            icon={<AppLogoMark size={64} className="rounded-[14px]" />}
-            title="No instances yet"
-            description="Create a new Minecraft instance or import an existing modpack."
-            action={{
-              label: "Create instance",
-              onClick: () => navigate("/instances/new"),
-              icon: <Plus strokeWidth={1.75} />,
-            }}
-            secondaryAction={{
-              label: "Import modpack",
-              onClick: () => navigate("/instances/new?source=import"),
-            }}
-            className="min-h-[320px]"
-          />
-        </div>
-      ) : (
-        <div className="view-enter flex min-w-0 flex-col gap-5">
-          {showHero && continueInstance !== null && (
-            <ContinueHeroBanner
-              instance={continueInstance}
-              installed={installedVersions[continueInstance.mcVersion] === true}
-              running={runningIds.includes(continueInstance.id)}
-              launching={launchingId === continueInstance.id}
-              hasLog={hasLogs.has(continueInstance.id)}
-              installProgress={
-                activeJob !== null && activeJob.instanceId === continueInstance.id
-                  ? activeJob.progress
-                  : null
-              }
-              onOpen={handleOpenInstance}
-              onPlay={handlePlay}
-              onInstall={handleInstall}
-              onKill={(target) => void handleKill(target)}
-              onShowLog={(target) =>
-                navigate(`/instances/${encodeURIComponent(target.id)}/logs`)
-              }
-            />
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase tabular-nums">
-                {query.trim() === ""
-                  ? `${instances.length} ${instances.length === 1 ? "instance" : "instances"}`
-                  : `${visibleInstances.length} of ${instances.length} shown`}
-              </span>
-              {runningCount > 0 && (
-                <StatusBadge
-                  status="running"
-                  label={`${runningCount} running`}
-                  className="tabular-nums"
-                />
-              )}
-              {groups.length > 0 && visibleInstances.length > 0 && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={toggleAllSections}
-                >
-                  {allCollapsed ? (
-                    <ChevronsUpDown strokeWidth={1.75} />
-                  ) : (
-                    <ChevronsDownUp strokeWidth={1.75} />
-                  )}
-                  {allCollapsed ? "Expand all" : "Collapse all"}
-                </Button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setGroupDialog({ kind: "new" })}
-              >
-                <FolderPlus strokeWidth={1.75} />
-                New group
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => navigate("/instances/new?source=import")}
-              >
-                <FolderInput strokeWidth={1.75} />
-                Import modpack
-              </Button>
-            </div>
           </div>
 
           {visibleInstances.length === 0 ? (
             <EmptyState
-              title="No matching instances"
-              description={`No instances match “${query.trim()}”.`}
+              title={`No instances match "${query.trim()}"`}
+              description="Try another name, loader or version."
               action={{ label: "Clear search", onClick: () => setQuery("") }}
-              className="view-enter min-h-[320px]"
+              className="view-enter min-h-80"
             />
           ) : viewMode === "grid" ? (
             <div key="grid-view" className="view-enter">
@@ -855,7 +826,7 @@ export default function InstancesPage() {
                         }
                       >
                         {section.instances.length === 0 ? (
-                          <p className="rounded-md border border-dashed border-border py-8 text-center text-[12px] text-muted-foreground">
+                          <p className="rounded-lg border border-dashed border-border py-8 text-center text-meta text-muted-foreground">
                             No instances in this group
                           </p>
                         ) : (
@@ -884,12 +855,12 @@ export default function InstancesPage() {
                 hasLogs={hasLogs}
                 busyId={busyId}
                 renamingId={renamingId}
+                stagger={staggerFirstLoad}
                 registerFlipItem={registerFlipItem}
                 onToggleGroup={toggleCollapsed}
                 onDropInstance={(group) => void handleDropInstance(group)}
                 onRenameGroup={(name) => setGroupDialog({ kind: "rename", name })}
                 onDeleteGroup={(name) => setGroupDialog({ kind: "delete", name })}
-                onSelect={(target) => setSelectedId(target.id)}
                 onOpen={handleOpenInstance}
                 onSettings={(target) =>
                   navigate(`/instances/${encodeURIComponent(target.id)}/settings`)
@@ -914,6 +885,23 @@ export default function InstancesPage() {
               />
             </div>
           )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p
+              role="status"
+              aria-live="polite"
+              className="text-meta text-muted-foreground"
+            >
+              {countLabel}
+            </p>
+            {runningCount > 0 && (
+              <StatusBadge
+                status="running"
+                label={`${runningCount} running`}
+                className="tabular-nums"
+              />
+            )}
+          </div>
         </div>
       )}
 

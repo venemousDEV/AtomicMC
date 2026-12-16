@@ -56,8 +56,8 @@ export function InstanceGroupSection({
         onDropInstance(name);
       }}
       className={cn(
-        "flex min-w-0 flex-col rounded-md border border-transparent p-1 -m-1 transition-state",
-        hovered && "border-link/50 bg-selected/15",
+        "flex min-w-0 flex-col rounded-lg border border-transparent p-1 transition-state",
+        hovered && "border-input bg-muted",
       )}
     >
       <InstanceGroupHeader
@@ -78,7 +78,7 @@ export function InstanceGroupSection({
         inert={collapsed}
       >
         <div className="collapse-inner">
-          <div className="pt-3">{children}</div>
+          <div className="pt-2">{children}</div>
         </div>
       </div>
     </section>

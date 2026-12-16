@@ -29,6 +29,7 @@ import {
 import { cn } from "cn";
 
 import { CUSTOM_ICON, readInstanceIcon } from "@/lib/instances";
+import { instanceTint } from "@/components/instances/instanceTint";
 
 /** One built-in icon: a storage key, a display name and how to draw it. */
 export interface BuiltInIcon {
@@ -138,14 +139,14 @@ export function useCustomIconUrl(instanceId: string, enabled: boolean): string |
 interface InstanceIconProps {
   /** The value of `instance.icon`. */
   icon: string;
-  /** Instance id, used to load a custom icon (only when icon === "custom"). */
+  /** Instance id, used for the tint and to load a custom icon. */
   instanceId: string;
-  /** Tailwind size classes, e.g. "size-14" (icon) / "size-7" (glyph). */
+  /** Tailwind size classes, e.g. "size-14" (tile) / "size-7" (glyph). */
   boxClassName?: string;
   glyphClassName?: string;
 }
 
-/** Renders one instance icon in the style the cards use. */
+/** Renders one instance icon on its tinted tile. */
 export function InstanceIcon({
   icon,
   instanceId,
@@ -153,47 +154,46 @@ export function InstanceIcon({
   glyphClassName = "size-7",
 }: InstanceIconProps) {
   const customUrl = useCustomIconUrl(instanceId, icon === CUSTOM_ICON);
+  const tint = instanceTint(instanceId);
 
-  if (icon === CUSTOM_ICON) {
-    if (customUrl !== null) {
-      return (
-        <img
-          src={customUrl}
-          alt="Instance icon"
-          className={cn("rounded-md bg-muted object-cover", boxClassName)}
-        />
-      );
-    }
-    // Still loading (or the file vanished): fall through to the default.
-    return <DefaultIcon boxClassName={boxClassName} glyphClassName={glyphClassName} />;
-  }
-
-  const builtIn = findBuiltInIcon(icon);
-  if (builtIn !== null) {
+  if (icon === CUSTOM_ICON && customUrl !== null) {
     return (
-      <div
-        className={cn("flex items-center justify-center rounded-md bg-muted", boxClassName)}
-        title={builtIn.name}
+      <span
+        data-tint={tint}
+        className={cn(
+          "instance-tile inline-flex shrink-0 items-center justify-center overflow-hidden rounded-md",
+          boxClassName,
+        )}
       >
-        <builtIn.Icon className={cn(glyphClassName, builtIn.color)} />
-      </div>
+        <img src={customUrl} alt="" className="size-full object-cover" />
+      </span>
     );
   }
 
-  // Empty or an unknown key (e.g. free text from older instances).
-  return <DefaultIcon boxClassName={boxClassName} glyphClassName={glyphClassName} />;
-}
+  const builtIn =
+    icon === CUSTOM_ICON ? null : findBuiltInIcon(icon);
 
-/** The grey placeholder shown when nothing better is available. */
-function DefaultIcon({ boxClassName, glyphClassName }: { boxClassName: string; glyphClassName: string }) {
   return (
-    <div
+    <span
+      data-tint={tint}
       className={cn(
-        "flex items-center justify-center rounded-md bg-muted text-muted-foreground",
+        "instance-tile inline-flex shrink-0 items-center justify-center rounded-md",
         boxClassName,
       )}
     >
-      <Blocks className={glyphClassName} />
-    </div>
+      {builtIn !== null ? (
+        <builtIn.Icon
+          className={cn(glyphClassName, "text-tint-ink")}
+          strokeWidth={1.75}
+          aria-hidden
+        />
+      ) : (
+        <Blocks
+          className={cn(glyphClassName, "text-tint-ink")}
+          strokeWidth={1.75}
+          aria-hidden
+        />
+      )}
+    </span>
   );
 }

@@ -452,10 +452,163 @@
 }
 
 /* Theme / direction change crossfade (View Transitions API). */
+::view-transition-group(*) {
+  animation-duration: var(--motion-300);
+  animation-timing-function: var(--ease-out);
+}
+
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--motion-300);
+  animation-timing-function: var(--ease-out);
+}
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: var(--motion-200);
   animation-timing-function: var(--ease-out);
+}
+
+/* The new page's own enter animation is skipped while the browser morphs. */
+html.vt-running .page-enter {
+  animation: none;
+}
+
+/* --- Instances page ------------------------------------------------------- */
+
+.search-field:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.instance-tile[data-tint="1"],
+.continue-strip[data-tint="1"] {
+  --instance-tint: var(--tint-1);
+}
+
+.instance-tile[data-tint="2"],
+.continue-strip[data-tint="2"] {
+  --instance-tint: var(--tint-2);
+}
+
+.instance-tile[data-tint="3"],
+.continue-strip[data-tint="3"] {
+  --instance-tint: var(--tint-3);
+}
+
+.instance-tile[data-tint="4"],
+.continue-strip[data-tint="4"] {
+  --instance-tint: var(--tint-4);
+}
+
+.instance-tile[data-tint="5"],
+.continue-strip[data-tint="5"] {
+  --instance-tint: var(--tint-5);
+}
+
+.instance-tile[data-tint="6"],
+.continue-strip[data-tint="6"] {
+  --instance-tint: var(--tint-6);
+}
+
+.instance-tile {
+  background-color: var(--instance-tint);
+}
+
+.continue-strip {
+  background-color: color-mix(in srgb, var(--instance-tint) 16%, var(--card));
+}
+
+.instance-card {
+  border-color: var(--border);
+}
+
+.instance-card:hover,
+.instance-card:focus-within {
+  border-color: var(--input);
+}
+
+.instance-play {
+  background-color: transparent;
+  color: var(--muted-foreground);
+}
+
+.instance-card:hover .instance-play:not(:disabled),
+.instance-card:focus-within .instance-play:not(:disabled),
+.inst-table-row:hover .instance-play:not(:disabled),
+.inst-table-row:focus-within .instance-play:not(:disabled),
+.instance-play:hover:not(:disabled),
+.instance-play:focus-visible:not(:disabled) {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.instance-play:active:not(:disabled) {
+  background-color: color-mix(in srgb, var(--primary) 86%, var(--foreground));
+  color: var(--primary-foreground);
+}
+
+.inst-table-row {
+  gap: 16px;
+  padding: 12px 16px;
+}
+
+.inst-col-version {
+  width: 72px;
+  flex: none;
+}
+
+.inst-col-loader {
+  width: 88px;
+  flex: none;
+}
+
+.inst-col-played {
+  width: 104px;
+  flex: none;
+}
+
+.inst-col-actions {
+  display: flex;
+  width: 128px;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.group-chevron {
+  transition: transform var(--motion-150) var(--ease-out);
+}
+
+.group-chevron[data-open="true"] {
+  transform: rotate(90deg);
+}
+
+.inst-list-group-head {
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border);
+  background-color: color-mix(in srgb, var(--muted) 55%, var(--card));
+}
+
+@container (max-width: 680px) {
+  .inst-col-version {
+    display: none;
+  }
+}
+
+@container (max-width: 600px) {
+  .inst-col-loader,
+  .inst-col-played {
+    display: none;
+  }
+}
+
+@container (max-width: 480px) {
+  .inst-table-row {
+    gap: 8px;
+    padding: 8px 12px;
+  }
 }
 
 /* --- Toasts --------------------------------------------------------------- */
@@ -1131,8 +1284,9 @@
     animation-timing-function: linear !important;
   }
 
-  html:not([data-motion="full"]) ::view-transition-old(root),
-  html:not([data-motion="full"]) ::view-transition-new(root) {
+  html:not([data-motion="full"]) ::view-transition-group(*),
+  html:not([data-motion="full"]) ::view-transition-old(*),
+  html:not([data-motion="full"]) ::view-transition-new(*) {
     animation: none !important;
   }
 
@@ -1165,8 +1319,9 @@ html[data-motion="reduced"] .animate-spin {
   animation-timing-function: linear !important;
 }
 
-html[data-motion="reduced"] ::view-transition-old(root),
-html[data-motion="reduced"] ::view-transition-new(root) {
+html[data-motion="reduced"] ::view-transition-group(*),
+html[data-motion="reduced"] ::view-transition-old(*),
+html[data-motion="reduced"] ::view-transition-new(*) {
   animation: none !important;
 }
 

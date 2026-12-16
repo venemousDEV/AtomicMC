@@ -3,7 +3,7 @@
 // hover/focus checkbox slot, toolbar/bulk crossfade slot and polite footer
 // live here so every table shares the same motion and responsive rules.
 
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ComponentProps, ReactNode, Ref } from "react";
 import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
@@ -57,24 +57,30 @@ export function DataTableRow({
   removing = false,
   enterIndex,
   children,
-}: {
-  className?: string;
+  ref,
+  ...props
+}: Omit<ComponentProps<"div">, "children"> & {
   selected?: boolean;
   removing?: boolean;
   enterIndex?: number;
   children: ReactNode;
+  ref?: Ref<HTMLDivElement>;
 }) {
-  const style =
-    enterIndex === undefined
+  const style = {
+    ...(enterIndex === undefined
       ? undefined
-      : ({ "--stagger-index": Math.min(enterIndex, 7) } as CSSProperties);
+      : ({ "--stagger-index": Math.min(enterIndex, 7) } as CSSProperties)),
+    ...(props.style ?? {}),
+  };
 
   return (
     <div
+      {...props}
+      ref={ref}
       role="row"
       data-selected={selected ? "true" : undefined}
       data-removing={removing ? "true" : undefined}
-      style={style}
+      style={Object.keys(style).length > 0 ? style : undefined}
       className={cn(
         "dt-row",
         enterIndex !== undefined && "item-enter",

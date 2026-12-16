@@ -1,4 +1,4 @@
-// Header for the full instance page: identity, version badges and the main
+// Header for the full instance page: identity, version wording and the main
 // play/stop/install action.
 
 import { useState } from "react";
@@ -7,17 +7,24 @@ import {
   Download,
   FolderOpen,
   LoaderCircle,
-  Pencil,
   Play,
   Square,
 } from "lucide-react";
 
 import { InlineInstanceName } from "@/components/instances/InlineInstanceName";
-import { InstanceIcon } from "@/components/instances/InstanceIcon";
+import { InstanceTile } from "@/components/instances/InstanceTile";
 import { formatLoaderName } from "@/components/instances/instanceFormat";
+import {
+  instanceNameTransitionName,
+  instanceTileTransitionName,
+} from "@/components/instances/instanceTint";
 import { StatusBadge } from "@/components/StatusBadge";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import type { Instance } from "@/lib/instances";
 
 interface InstancePageHeaderProps {
@@ -43,7 +50,7 @@ interface InstancePageHeaderProps {
   onOpenFolder: () => void;
 }
 
-/** Large instance header shown above the instance tabs. */
+/** Header shown above the instance tabs. */
 export function InstancePageHeader({
   instance,
   installed,
@@ -61,33 +68,42 @@ export function InstancePageHeader({
   const loaderText =
     instance.loader.trim().toLowerCase() === "none"
       ? "Vanilla"
-      : `${formatLoaderName(instance.loader)}${instance.loaderVersion ? ` ${instance.loaderVersion}` : ""}`;
+      : `${formatLoaderName(instance.loader)}${
+          instance.loaderVersion ? ` ${instance.loaderVersion}` : ""
+        }`;
 
   return (
-    <header className="flex shrink-0 items-center justify-between gap-4 border-b border-border bg-surface-variant px-4 py-3">
+    <header className="flex shrink-0 flex-wrap items-center justify-between gap-4 border-b border-border bg-card px-4 py-3">
       <div className="flex min-w-0 items-center gap-3">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          onClick={onBack}
-          aria-label="Back to instances"
-          title="Back to instances"
-        >
-          <ArrowLeft />
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={onBack}
+              aria-label="Back to instances"
+            >
+              <ArrowLeft strokeWidth={1.75} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">Back to instances</TooltipContent>
+        </Tooltip>
 
-        <div className="shrink-0 rounded-md border border-border">
-          <InstanceIcon
-            icon={instance.icon}
-            instanceId={instance.id}
-            boxClassName="size-14"
-            glyphClassName="size-7"
-          />
-        </div>
+        <span
+          className="inline-flex shrink-0"
+          data-vt-tile=""
+          style={{ viewTransitionName: instanceTileTransitionName(instance.id) }}
+        >
+          <InstanceTile instance={instance} size={48} running={running} />
+        </span>
 
         <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div
+            data-vt-name=""
+            style={{ viewTransitionName: instanceNameTransitionName(instance.id) }}
+            className="min-w-0"
+          >
             <InlineInstanceName
               value={instance.name}
               editing={editing}
@@ -96,49 +112,64 @@ export function InstancePageHeader({
               onSave={onRename}
               editOnClick
               heading
-              className="h-8 text-[24px] font-bold leading-8 tracking-[-0.2px] text-foreground"
             />
-            {!editing && (
-              <Pencil className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-            )}
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary" className="tabular-nums">
-              {instance.mcVersion}
-            </Badge>
-            <Badge className="tabular-nums">{loaderText}</Badge>
-          </div>
+          <p className="truncate text-secondary text-muted-foreground">
+            {loaderText} on Minecraft {instance.mcVersion}
+          </p>
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
         {running && <StatusBadge status="running" label="Running" />}
 
-        <Button
-          type="button"
-          variant="secondary"
-          size="lg"
-          onClick={onOpenFolder}
-          disabled={busy}
-        >
-          <FolderOpen />
-          Open folder
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon"
+              onClick={onOpenFolder}
+              disabled={busy}
+              aria-label="Open instance folder"
+            >
+              <FolderOpen strokeWidth={1.75} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">Open instance folder</TooltipContent>
+        </Tooltip>
 
         {running ? (
-          <Button type="button" size="lg" onClick={onStop} disabled={busy}>
-            {busy ? <LoaderCircle className="animate-spin" /> : <Square />}
-            Stop
+          <Button
+            type="button"
+            size="lg"
+            variant="destructive"
+            onClick={onStop}
+            disabled={busy}
+          >
+            {busy ? (
+              <LoaderCircle className="animate-spin" strokeWidth={1.75} />
+            ) : (
+              <Square strokeWidth={1.75} />
+            )}
+            Stop game
           </Button>
         ) : !installed ? (
           <Button type="button" size="lg" onClick={onInstall} disabled={busy}>
-            {busy ? <LoaderCircle className="animate-spin" /> : <Download />}
+            {busy ? (
+              <LoaderCircle className="animate-spin" strokeWidth={1.75} />
+            ) : (
+              <Download strokeWidth={1.75} />
+            )}
             Install
           </Button>
         ) : (
           <Button type="button" size="lg" onClick={onPlay} disabled={busy}>
-            {busy ? <LoaderCircle className="animate-spin" /> : <Play />}
+            {busy ? (
+              <LoaderCircle className="animate-spin" strokeWidth={1.75} />
+            ) : (
+              <Play strokeWidth={1.75} />
+            )}
             Play
           </Button>
         )}

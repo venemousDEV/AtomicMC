@@ -1,16 +1,18 @@
-// Continue hero banner displayed above the grid view. Highlights the most
-// recently played instance (or the first instance with "Ready to play" when none
-// was played), using its newest screenshot under a ~76% navy overlay (with AA-safe
-// text over bright screenshots) or the single permitted brand-gradient fallback.
+// Continue-playing strip shown above the instance toolbar. It picks the most
+// recently played instance and shows its tint, live state and main action.
 
-import { Download, LoaderCircle, Play, ScrollText, Square } from "lucide-react";
-import { cn } from "cn";
+import { useEffect, useRef, useState } from "react";
+import { Download, LoaderCircle, Play, Square } from "lucide-react";
 
 import { StatusBadge } from "@/components/StatusBadge";
 import type { InstanceInlineProgress } from "@/components/instances/InstanceCard";
-import { InstanceIcon } from "@/components/instances/InstanceIcon";
-import { formatLastPlayed, formatLoaderName } from "@/components/instances/instanceFormat";
-import { useInstanceCover } from "@/components/instances/useInstanceCover";
+import { InstanceTile } from "@/components/instances/InstanceTile";
+import {
+  formatLastPlayed,
+  formatLoaderName,
+  formatPlayTime,
+} from "@/components/instances/instanceFormat";
+import { instanceTint } from "@/components/instances/instanceTint";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import type { Instance } from "@/lib/instances";
@@ -20,208 +22,177 @@ interface ContinueHeroBannerProps {
   installed: boolean;
   running: boolean;
   launching: boolean;
-  hasLog: boolean;
   installProgress: InstanceInlineProgress | null;
-  onOpen: (instance: Instance) => void;
+  cancelling?: boolean;
+  onOpen: (instance: Instance, source?: HTMLElement | null) => void;
   onPlay: (instance: Instance) => void;
   onInstall: (instance: Instance) => void;
+  onCancelInstall?: () => void;
   onKill: (instance: Instance) => void;
-  onShowLog: (instance: Instance) => void;
 }
 
-/** Featured hero card above the instance grid. */
+/** Formats elapsed seconds as m:ss or h:mm:ss for the live running label. */
+function formatElapsed(totalSeconds: number): string {
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  if (hours > 0) return `${hours}:${pad(minutes)}:${pad(seconds)}`;
+  return `${minutes}:${pad(seconds)}`;
+}
+
+/** Continue-playing strip highlighting the most recent instance. */
 export function ContinueHeroBanner({
   instance,
   installed,
   running,
   launching,
-  hasLog,
   installProgress,
+  cancelling = false,
   onOpen,
   onPlay,
   onInstall,
+  onCancelInstall,
   onKill,
-  onShowLog,
 }: ContinueHeroBannerProps) {
-  const { containerRef, coverUrl, loaded, onImageLoad } = useInstanceCover(instance.id, 720);
-  const hasCover = coverUrl !== null;
+  const sectionRef = useRef<HTMLElement>(null);
+  const [runningSeconds, setRunningSeconds] = useState(0);
+
+  // Count up from the moment this strip sees the game running.
+  useEffect(() => {
+    if (!running) {
+      setRunningSeconds(0);
+      return;
+    }
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      setRunningSeconds(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [running]);
+
   const loaderLabel = formatLoaderName(instance.loader);
   const lastPlayedLabel =
-    instance.lastPlayed !== null ? formatLastPlayed(instance.lastPlayed) : "Ready to play";
+    instance.lastPlayed !== null
+      ? formatLastPlayed(instance.lastPlayed)
+      : "Ready to play";
+  const playTimeLabel =
+    instance.playTime > 0 ? formatPlayTime(instance.playTime) : "";
+  const subtitle = running
+    ? `Running for ${formatElapsed(runningSeconds)}`
+    : launching
+      ? "Starting Minecraft..."
+      : installProgress !== null
+        ? `${installProgress.stageLabel}, ${installProgress.percent}%`
+        : `${loaderLabel} on Minecraft ${instance.mcVersion} · ${lastPlayedLabel}${
+            playTimeLabel ? `, ${playTimeLabel}` : ""
+          }`;
+
+  function handleOpen() {
+    onOpen(instance, sectionRef.current);
+  }
 
   return (
     <section
-      ref={containerRef}
+      ref={sectionRef}
       aria-label={`Continue ${instance.name}`}
-      className={cn(
-        "relative overflow-hidden rounded-md border border-border p-6 text-sidebar-foreground transition-state",
-        hasCover ? "bg-cover-fallback" : "bg-brand-gradient",
-      )}
+      data-tint={instanceTint(instance.id)}
+      className="continue-strip flex flex-wrap items-center gap-4 rounded-lg border border-border p-4"
     >
-      {hasCover && (
-        <>
-          <img
-            src={coverUrl}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            onLoad={onImageLoad}
-            className={cn(
-              "pointer-events-none absolute inset-0 size-full object-cover transition-opacity duration-[var(--motion-surface-enter-duration)] ease-[var(--motion-surface-enter-ease)]",
-              loaded ? "opacity-100" : "opacity-0",
+      <button
+        type="button"
+        onClick={handleOpen}
+        aria-label={`Open ${instance.name}`}
+        className="shrink-0 rounded-md"
+      >
+        <InstanceTile instance={instance} size={56} running={running} />
+      </button>
+
+      <div className="flex min-w-48 flex-1 flex-col">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-vt-name=""
+            onClick={handleOpen}
+            className="min-w-0 truncate text-left text-title font-medium text-foreground transition-state hover:text-primary"
+          >
+            {instance.name}
+          </button>
+          {running && <StatusBadge status="running" className="shrink-0" />}
+        </div>
+        <p className="mt-1 truncate text-secondary text-muted-foreground">
+          {subtitle}
+        </p>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2">
+        {running ? (
+          <Button
+            type="button"
+            size="lg"
+            variant="destructive"
+            onClick={() => onKill(instance)}
+          >
+            <Square strokeWidth={1.75} />
+            Stop game
+          </Button>
+        ) : launching ? (
+          <Button type="button" size="lg" disabled>
+            <LoaderCircle className="animate-spin" strokeWidth={1.75} />
+            Starting...
+          </Button>
+        ) : installProgress !== null ? (
+          <Button
+            type="button"
+            size="lg"
+            variant="secondary"
+            onClick={onCancelInstall}
+            disabled={cancelling || onCancelInstall === undefined}
+          >
+            {cancelling ? (
+              <>
+                <LoaderCircle className="animate-spin" strokeWidth={1.75} />
+                Cancelling...
+              </>
+            ) : (
+              "Cancel"
             )}
-          />
-          <div aria-hidden className="pointer-events-none absolute inset-0 bg-cover-overlay" />
-        </>
-      )}
-
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 flex-1 items-center gap-4">
-          {!hasCover && (
-            <button
-              type="button"
-              onClick={() => onOpen(instance)}
-              aria-label={`Open ${instance.name}`}
-              title={`Open ${instance.name}`}
-              className="shrink-0 rounded-md transition-state hover:scale-[1.03] active:scale-[0.96]"
-            >
-              <InstanceIcon
-                icon={instance.icon}
-                instanceId={instance.id}
-                boxClassName="size-14 bg-white/10"
-                glyphClassName="size-7"
-              />
-            </button>
-          )}
-
-          <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-bold leading-4 tracking-[0.5px] text-sidebar-foreground/95 uppercase">
-              Continue
-            </p>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              {hasCover && (
-                <button
-                  type="button"
-                  onClick={() => onOpen(instance)}
-                  aria-label={`Open ${instance.name}`}
-                  title={`Open ${instance.name}`}
-                  className="-m-1 flex size-8 shrink-0 items-center justify-center rounded-sm transition-state hover:scale-[1.06] active:scale-[0.95]"
-                >
-                  <InstanceIcon
-                    icon={instance.icon}
-                    instanceId={instance.id}
-                    boxClassName="size-6 rounded-sm bg-cover-fallback/80"
-                    glyphClassName="size-3.5"
-                  />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onOpen(instance)}
-                className="min-w-0 truncate text-left text-[24px] font-bold leading-8 tracking-[-0.2px] text-sidebar-foreground transition-state hover:text-sidebar-muted"
-              >
-                {instance.name}
-              </button>
-              {running && (
-                <StatusBadge
-                  status="running"
-                  className="shrink-0 dark:bg-cover-fallback/90"
-                />
-              )}
-            </div>
-
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] leading-4 text-sidebar-foreground/95">
-              <span className="rounded-full bg-cover-fallback/80 px-2.5 py-0.5 font-bold text-sidebar-foreground tabular-nums">
-                {instance.mcVersion}
-              </span>
-              <span className="rounded-full bg-cover-fallback/80 px-2.5 py-0.5 font-bold text-sidebar-muted">
-                {loaderLabel}
-              </span>
-              <span className="font-bold text-sidebar-foreground/95 tabular-nums">
-                {lastPlayedLabel}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          {(running || hasLog) && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="lg"
-              onClick={() => onShowLog(instance)}
-              className="text-sidebar-foreground/95 hover:bg-sidebar-hover hover:text-sidebar-foreground"
-            >
-              <ScrollText strokeWidth={1.75} />
-              Show logs
-            </Button>
-          )}
-
-          {running ? (
-            <Button
-              type="button"
-              size="lg"
-              variant="destructive"
-              onClick={() => onKill(instance)}
-            >
-              <Square strokeWidth={1.75} />
-              Stop
-            </Button>
-          ) : launching ? (
-            <Button
-              type="button"
-              size="lg"
-              disabled
-              className="bg-hero-cta text-hero-cta-foreground"
-            >
-              <LoaderCircle className="animate-spin" strokeWidth={1.75} />
-              Starting…
-            </Button>
-          ) : !installed ? (
-            <Button
-              type="button"
-              size="lg"
-              onClick={() => onInstall(instance)}
-              disabled={installProgress !== null}
-              className="bg-hero-cta text-hero-cta-foreground hover:bg-hero-cta/90"
-            >
-              <Download strokeWidth={1.75} />
-              Install
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              size="lg"
-              onClick={() => onPlay(instance)}
-              className="bg-hero-cta text-hero-cta-foreground hover:bg-hero-cta/90"
-            >
-              <Play strokeWidth={1.75} />
-              Play
-            </Button>
-          )}
-        </div>
+          </Button>
+        ) : !installed ? (
+          <Button
+            type="button"
+            size="lg"
+            onClick={() => onInstall(instance)}
+          >
+            <Download strokeWidth={1.75} />
+            Install
+          </Button>
+        ) : (
+          <Button type="button" size="lg" onClick={() => onPlay(instance)}>
+            <Play strokeWidth={1.75} />
+            Play
+          </Button>
+        )}
       </div>
 
       <div
-        className="collapse-grid relative z-10"
+        className="collapse-grid w-full"
         data-collapsed={installProgress === null ? "true" : "false"}
         aria-hidden={installProgress === null}
       >
         <div className="collapse-inner">
-          <div className="pt-4">
-            <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] leading-4">
-              <span className="truncate text-sidebar-foreground/95">
+          <div className="pt-1">
+            <div className="mb-1.5 flex items-center justify-between gap-2 text-meta">
+              <span className="truncate text-muted-foreground">
                 {installProgress?.stageLabel ?? ""}
               </span>
-              <span className="shrink-0 font-mono font-bold text-sidebar-indicator tabular-nums">
+              <span className="shrink-0 text-muted-foreground tabular-nums">
                 {installProgress?.percent ?? 0}%
               </span>
             </div>
             <Progress
               value={installProgress?.percent ?? 0}
               aria-label={`${instance.name} progress`}
-              className="h-1.5 bg-white/15"
             />
           </div>
         </div>

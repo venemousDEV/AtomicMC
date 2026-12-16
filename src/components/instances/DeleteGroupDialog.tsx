@@ -1,4 +1,4 @@
-// Confirmation dialog for deleting a group. Only the group is removed — its
+// Confirmation dialog for deleting a group. Only the group is removed: its
 // instances are moved to "ungrouped" and keep all their files.
 
 import { useState } from "react";
@@ -35,7 +35,7 @@ export function DeleteGroupDialog({ group, onClose, onDeleted }: DeleteGroupDial
     setDeleting(true);
     try {
       await deleteGroup(group);
-      toast.success(`Deleted group “${group}”`);
+      toast.success(`Deleted group "${group}"`);
       onDeleted(group);
       onClose();
     } catch (err: unknown) {
@@ -49,15 +49,17 @@ export function DeleteGroupDialog({ group, onClose, onDeleted }: DeleteGroupDial
     <AlertDialog open={group !== null} onOpenChange={(open) => !open && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete “{group}”?</AlertDialogTitle>
+          <AlertDialogTitle>{`Delete group "${group ?? ""}"?`}</AlertDialogTitle>
           <AlertDialogDescription>
-            The group is removed and its instances move back to “ungrouped”.
-            The instances themselves, including their saves and mods, are not
+            The group is removed and its instances move back to Ungrouped. The
+            instances themselves, including their saves and mods, are not
             touched.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel autoFocus disabled={deleting}>
+            Cancel
+          </AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             disabled={deleting}
@@ -69,8 +71,8 @@ export function DeleteGroupDialog({ group, onClose, onDeleted }: DeleteGroupDial
           >
             {deleting ? (
               <>
-                <LoaderCircle className="animate-spin" />
-                Deleting…
+                <LoaderCircle className="animate-spin" strokeWidth={1.75} />
+                Deleting...
               </>
             ) : (
               "Delete group"
