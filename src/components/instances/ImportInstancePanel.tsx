@@ -251,17 +251,22 @@ export const ImportInstancePanel = forwardRef<
   const stageLabel = stage === "done" ? "Finishing import" : (STAGE_LABELS[stage] ?? stage);
 
   return (
-    <div className="flex max-w-2xl flex-col gap-4">
+    <div className="flex w-full flex-col gap-4">
       {importing ? (
-        <section className="flex flex-col gap-3 rounded-md border border-border bg-surface-container p-4">
+        <section
+          aria-label="Import progress"
+          className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4"
+        >
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-[15px] font-bold leading-5 text-foreground">Importing instance</h2>
-            <span className="text-[12px] font-bold text-muted-foreground tabular-nums">{percent}%</span>
+            <h2 className="text-title font-medium text-foreground">Importing instance</h2>
+            <span className="text-body font-medium text-foreground tabular-nums">
+              {percent}%
+            </span>
           </div>
 
           <Progress value={percent} aria-label="Import progress" />
 
-          <div className="flex items-center justify-between gap-3 text-[12px] text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-secondary text-muted-foreground">
             <span>{stageLabel}</span>
             <span className="tabular-nums">
               {progress
@@ -270,15 +275,12 @@ export const ImportInstancePanel = forwardRef<
             </span>
           </div>
 
-          <p
-            className="truncate font-mono text-[12px] leading-4 text-muted-foreground"
-            title={progress?.currentFile ?? undefined}
-          >
+          <p className="min-w-0 truncate font-mono text-meta text-muted-foreground">
             {progress?.currentFile ?? "Starting…"}
           </p>
 
           {progress !== null && progress.bytesTotal > 0 && (
-            <p className="text-[12px] leading-4 text-muted-foreground tabular-nums">
+            <p className="text-meta text-muted-foreground tabular-nums">
               {formatBytes(progress.bytesDone)} / {formatBytes(progress.bytesTotal)}
               {speed > 0 ? ` · ${formatSpeed(speed)}` : ""}
             </p>
@@ -287,13 +289,13 @@ export const ImportInstancePanel = forwardRef<
           <div className="flex justify-end">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               onClick={() => void handleCancel()}
               disabled={cancelling}
             >
               {cancelling ? (
                 <>
-                  <LoaderCircle className="animate-spin" />
+                  <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden />
                   Cancelling…
                 </>
               ) : (
@@ -306,31 +308,33 @@ export const ImportInstancePanel = forwardRef<
         <ErrorState
           message={error}
           onRetry={() => void handleRetry()}
-          className="min-h-56"
+          retryLabel="Try again"
+          className="py-8"
         />
       ) : (
         <section
-          className={`flex flex-col items-center gap-3 rounded-md border border-dashed px-6 py-12 text-center transition-state ${
-            dragOver ? "border-primary bg-primary/5" : "border-border bg-surface-container"
+          aria-label="Import file"
+          className={`flex flex-col items-center gap-4 rounded-lg border border-dashed px-6 py-12 text-center transition-state ${
+            dragOver ? "border-primary bg-muted" : "border-border bg-card"
           }`}
         >
-          <div className="flex size-11 items-center justify-center rounded-md border border-border bg-surface-variant text-muted-foreground">
+          <div className="flex size-12 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
             <FileArchive className="size-5" strokeWidth={1.75} aria-hidden />
           </div>
-          <div className="flex flex-col gap-1">
-            <h2 className="text-[15px] font-bold leading-5 text-foreground">Choose an instance file</h2>
-            <p className="text-[13px] leading-[18px] text-muted-foreground">
+          <div className="flex max-w-md flex-col gap-1">
+            <h2 className="text-title font-medium text-foreground">Choose an instance file</h2>
+            <p className="text-secondary text-muted-foreground">
               Import a Modrinth modpack or a Prism/MultiMC instance archive.
             </p>
           </div>
           <Button type="button" variant="secondary" onClick={() => void handleBrowse()}>
             Choose file
           </Button>
-          <p className="text-[12px] leading-4 text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             Supported formats: .mrpack and .zip
           </p>
           {selectedPath !== null && (
-            <p className="max-w-lg truncate font-mono text-[11px] text-muted-foreground" title={selectedPath}>
+            <p className="max-w-full font-mono text-meta break-all text-muted-foreground">
               {selectedPath}
             </p>
           )}

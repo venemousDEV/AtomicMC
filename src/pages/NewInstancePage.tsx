@@ -1,9 +1,25 @@
 // Full-page flow for creating an instance. The user can create a vanilla or
 // mod-loaded instance from scratch, or import an existing pack/archive.
+// Fields validate when focus leaves them, submit failures collect into an
+// error summary, and leaving with unsaved input asks for confirmation first.
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { CircleAlert, LoaderCircle, Plus } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  type BlockerFunction,
+  useBeforeUnload,
+  useBlocker,
+  useNavigate,
+  useSearchParams,
+} from "react-router";
 import { toast } from "sonner";
 
 import { ErrorState } from "@/components/ErrorState";
@@ -19,9 +35,20 @@ import {
   type NewInstanceSource,
 } from "@/components/instances/NewInstanceSourceList";
 import { VersionPicker } from "@/components/instances/VersionPicker";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import { createInstance, listInstances, type Instance } from "@/lib/instances";
 import type { Loader } from "@/lib/loaders";
 
@@ -49,14 +76,23 @@ export default function NewInstancePage() {
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
   const [selectedVersion, setSelectedVersion] = useState<string | null>(null);
+  // Only a manual pick counts as a form edit; the automatic latest release is
+  // just the default, so it should not trigger the unsaved-changes prompt.
+  const [versionTouched, setVersionTouched] = useState(false);
   const [versionError, setVersionError] = useState<string | null>(null);
   const [loader, setLoader] = useState<Loader>("none");
   const [loaderVersion, setLoaderVersion] = useState("");
   const [loaderError, setLoaderError] = useState<string | null>(null);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
 
   const importPanelRef = useRef<ImportInstancePanelHandle>(null);
+  // Set when navigation is intentional (created/imported), so the route
+  // blocker lets the programmatic redirect through.
+  const allowLeaveRef = useRef(false);
+  const allowCloseRef = useRef(false);
+  const [closeRequested, setCloseRequested] = useState(false);
 
   /** Loads existing names so duplicates can be checked before creation. */
   const loadInstances = useCallback(async () => {
@@ -88,26 +124,60 @@ export default function NewInstancePage() {
     setNameError(validateInstanceName(name, instances));
   }
 
-  /** Validates the form and creates the instance through the backend. */
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (creating || instances === null) return;
+  /** Checks the loader version when its dropdown loses focus. */
+  function handleLoaderVersionBlur() {
+    if (loader === "none") return;
+    setLoaderError(loaderVersion === "" ? "Choose a loader version" : null);
+  }
 
-    const nextNameError = validateInstanceName(name, instances);
-    const mcVersion = selectedVersion;
-    const nextVersionError = mcVersion === null ? "Choose a Minecraft version" : null;
+  /** Moves keyboard focus to a field named in the submit error summary. */
+  function focusField(id: string) {
+    const element = document.getElementById(id);
+    if (element === null) return;
+    element.focus();
+    element.scrollIntoView({ block: "center" });
+  }
+
+  /** Validates every field; returns the first field id to focus, if any. */
+  function validateForm(validInstances: Instance[]): {
+    nextNameError: string | null;
+    nextVersionError: string | null;
+    nextLoaderError: string | null;
+    firstInvalidId: string | null;
+  } {
+    const nextNameError = validateInstanceName(name, validInstances);
+    const nextVersionError =
+      selectedVersion === null ? "Choose a Minecraft version" : null;
     const nextLoaderError =
       loader !== "none" && loaderVersion === "" ? "Choose a loader version" : null;
 
     setNameError(nextNameError);
     setVersionError(nextVersionError);
     setLoaderError(nextLoaderError);
+
+    let firstInvalidId: string | null = null;
+    if (nextNameError !== null) firstInvalidId = "new-instance-name";
+    else if (nextVersionError !== null) firstInvalidId = "new-instance-version";
+    else if (nextLoaderError !== null) firstInvalidId = "loader-version-select";
+
+    return { nextNameError, nextVersionError, nextLoaderError, firstInvalidId };
+  }
+
+  /** Validates the form and creates the instance through the backend. */
+  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (creating || instances === null) return;
+
+    setSubmitAttempted(true);
+    const result = validateForm(instances);
     if (
-      nextNameError !== null ||
-      nextVersionError !== null ||
-      nextLoaderError !== null ||
-      mcVersion === null
+      result.nextNameError !== null ||
+      result.nextVersionError !== null ||
+      result.nextLoaderError !== null ||
+      selectedVersion === null ||
+      result.firstInvalidId !== null
     ) {
+      if (result.firstInvalidId !== null) focusField(result.firstInvalidId);
       return;
     }
 
@@ -115,12 +185,13 @@ export default function NewInstancePage() {
     try {
       const created = await createInstance({
         name: name.trim(),
-        mcVersion,
+        mcVersion: selectedVersion,
         loader,
         loaderVersion: loader === "none" ? null : loaderVersion,
       });
       toast.success(`Created instance “${created.name}”`);
-      // This task intentionally returns to the Instances page after success.
+      // The Instances page is the destination after a successful create.
+      allowLeaveRef.current = true;
       navigate("/");
     } catch (err: unknown) {
       toast.error("Could not create the instance", { description: String(err) });
@@ -138,42 +209,167 @@ export default function NewInstancePage() {
     navigate("/");
   }
 
+  // Typed values are unsaved until the instance is created.
+  const dirty =
+    source === "scratch" &&
+    !creating &&
+    (name.trim() !== "" ||
+      versionTouched ||
+      loader !== "none" ||
+      loaderVersion !== "");
+
+  // Block route changes while the scratch form has unsaved input.
+  const shouldBlock = useCallback<BlockerFunction>(
+    ({ currentLocation, nextLocation }) =>
+      !allowLeaveRef.current &&
+      dirty &&
+      currentLocation.pathname !== nextLocation.pathname,
+    [dirty],
+  );
+  const blocker = useBlocker(shouldBlock);
+
+  // Warn when the app window itself is closed with unsaved input.
+  const beforeUnload = useCallback(
+    (event: BeforeUnloadEvent) => {
+      if (!dirty) return;
+      event.preventDefault();
+      event.returnValue = "";
+    },
+    [dirty],
+  );
+  useBeforeUnload(beforeUnload, { capture: true });
+
+  // Ask before the native window closes with unsaved input.
+  useEffect(() => {
+    if (!dirty || !isTauri()) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void getCurrentWindow()
+      .onCloseRequested((event) => {
+        if (allowCloseRef.current) return;
+        event.preventDefault();
+        setCloseRequested(true);
+      })
+      .then((stop) => {
+        if (disposed) stop();
+        else unlisten = stop;
+      })
+      .catch((err: unknown) => {
+        console.error("Could not watch the window close event", err);
+      });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [dirty]);
+
+  useEffect(() => {
+    if (!dirty) setCloseRequested(false);
+  }, [dirty]);
+
+  useEffect(() => {
+    if (!dirty && blocker.state === "blocked") blocker.reset();
+  }, [blocker, dirty]);
+
+  // Summary shown after a submit attempt that left fields invalid.
+  const errorItems = [
+    nameError === null
+      ? null
+      : { id: "new-instance-name", message: nameError },
+    versionError === null
+      ? null
+      : { id: "new-instance-version", message: versionError },
+    loaderError === null
+      ? null
+      : { id: "loader-version-select", message: loaderError },
+  ].filter((item): item is { id: string; message: string } => item !== null);
+
+  const loadingInstances = instances === null && instancesError === null;
+  const showSkeleton = useDelayedLoading(loadingInstances);
+
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background">
+    <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         title="New instance"
         backTo="/"
         onBack={() => void handleCancel()}
         backLabel="Back to instances"
         compact
-        className="shrink-0 items-center border-b border-border px-6 pt-4 pb-3"
+        className="shrink-0 items-center border-b border-border pb-4"
       />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <NewInstanceSourceList
-          source={source}
-          onSourceChange={handleSourceChange}
-          disabled={creating || importing}
-        />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-form flex-col gap-6 py-6">
+          <NewInstanceSourceList
+            source={source}
+            onSourceChange={handleSourceChange}
+            disabled={creating || importing}
+          />
 
-        <section className="min-w-0 flex-1 overflow-y-auto p-6">
           {source === "scratch" ? (
             instancesError !== null ? (
               <ErrorState
-                message={`Could not load existing instance names. ${instancesError}`}
+                message="Could not load existing instance names."
+                details={instancesError}
                 onRetry={() => void loadInstances()}
+                secondaryAction={{
+                  label: "Back to instances",
+                  onClick: () => void handleCancel(),
+                }}
                 className="min-h-72"
               />
             ) : instances === null ? (
-              <LoadingSkeleton variant="rows" count={5} className="max-w-2xl" />
+              showSkeleton ? (
+                <LoadingSkeleton
+                  variant="rows"
+                  count={4}
+                  label="Loading instance names"
+                />
+              ) : (
+                <div aria-busy="true" className="min-h-72" />
+              )
             ) : (
               <form
                 id="new-instance-form"
                 onSubmit={(event) => void handleCreate(event)}
-                className="flex max-w-2xl flex-col gap-6"
+                noValidate
+                className="flex flex-col gap-6"
               >
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="new-instance-name">Instance name</Label>
+                {submitAttempted && errorItems.length > 0 && (
+                  <div
+                    role="alert"
+                    className="flex flex-col gap-2 rounded-lg border border-danger bg-card p-4"
+                  >
+                    <p className="flex items-center gap-2 text-body font-medium text-foreground">
+                      <CircleAlert
+                        className="size-4 shrink-0 text-danger"
+                        strokeWidth={1.75}
+                        aria-hidden
+                      />
+                      Check the highlighted fields
+                    </p>
+                    <ul className="flex flex-col gap-1">
+                      {errorItems.map((item) => (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            onClick={() => focusField(item.id)}
+                            className="inline-flex min-h-8 items-center rounded-sm text-left text-secondary text-danger underline-offset-2 transition-state hover:underline"
+                          >
+                            {item.message}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="new-instance-name" className="gap-0.5">
+                    Instance name
+                    <span aria-hidden className="text-danger">*</span>
+                    <span className="sr-only"> (required)</span>
+                  </Label>
                   <Input
                     id="new-instance-name"
                     value={name}
@@ -185,25 +381,58 @@ export default function NewInstancePage() {
                     placeholder="My instance"
                     maxLength={100}
                     autoFocus
+                    aria-required="true"
                     aria-invalid={nameError !== null}
-                    aria-describedby={nameError !== null ? "new-instance-name-error" : undefined}
+                    aria-describedby={
+                      nameError !== null ? "new-instance-name-error" : "new-instance-name-help"
+                    }
                   />
-                  {nameError !== null && (
+                  {nameError !== null ? (
                     <p
                       id="new-instance-name-error"
-                      className="mt-0.5 flex items-center gap-1.5 text-[12px] leading-4 text-destructive-text"
+                      role="alert"
+                      className="flex items-center gap-1.5 text-meta text-danger"
                     >
-                      <CircleAlert className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
+                      <CircleAlert
+                        className="size-3.5 shrink-0"
+                        strokeWidth={1.75}
+                        aria-hidden
+                      />
                       {nameError}
+                    </p>
+                  ) : (
+                    <p
+                      id="new-instance-name-help"
+                      className="text-meta text-muted-foreground"
+                    >
+                      Used as the folder name and shown on the Instances page.
                     </p>
                   )}
                 </div>
 
-                <div className="flex flex-col gap-2">
-                  <Label>Minecraft version</Label>
+                <div
+                  id="new-instance-version"
+                  role="group"
+                  aria-labelledby="new-instance-version-label"
+                  aria-describedby={
+                    versionError !== null ? "new-instance-version-error" : undefined
+                  }
+                  tabIndex={-1}
+                  className="flex flex-col gap-2 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+                >
+                  <Label id="new-instance-version-label" className="gap-0.5">
+                    Minecraft version
+                    <span aria-hidden className="text-danger">*</span>
+                    <span className="sr-only"> (required)</span>
+                  </Label>
                   <VersionPicker
                     selected={selectedVersion}
+                    onAutoSelect={(version) => {
+                      setSelectedVersion(version);
+                      setVersionError(null);
+                    }}
                     onSelect={(version) => {
+                      setVersionTouched(true);
                       setSelectedVersion(version);
                       setVersionError(null);
                       setLoaderVersion("");
@@ -211,8 +440,16 @@ export default function NewInstancePage() {
                     }}
                   />
                   {versionError !== null && (
-                    <p className="flex items-center gap-1.5 text-[12px] leading-4 text-destructive-text">
-                      <CircleAlert className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
+                    <p
+                      id="new-instance-version-error"
+                      role="alert"
+                      className="flex items-center gap-1.5 text-meta text-danger"
+                    >
+                      <CircleAlert
+                        className="size-3.5 shrink-0"
+                        strokeWidth={1.75}
+                        aria-hidden
+                      />
                       {versionError}
                     </p>
                   )}
@@ -223,6 +460,8 @@ export default function NewInstancePage() {
                   loaderVersion={loaderVersion}
                   mcVersion={selectedVersion ?? ""}
                   layout="inline"
+                  versionError={loaderError ?? undefined}
+                  onVersionBlur={handleLoaderVersionBlur}
                   onLoaderChange={(nextLoader) => {
                     setLoader(nextLoader);
                     setLoaderVersion("");
@@ -233,74 +472,151 @@ export default function NewInstancePage() {
                     if (version !== "") setLoaderError(null);
                   }}
                 />
-                {loaderError !== null && (
-                  <p className="flex items-center gap-1.5 text-[12px] leading-4 text-destructive-text">
-                    <CircleAlert className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
-                    {loaderError}
-                  </p>
-                )}
               </form>
             )
           ) : (
             <ImportInstancePanel
               ref={importPanelRef}
-              onImported={() => navigate("/")}
+              onImported={() => {
+                allowLeaveRef.current = true;
+                navigate("/");
+              }}
               onBusyChange={setImporting}
             />
           )}
-        </section>
+        </div>
       </div>
 
-      <footer className="flex min-h-14 shrink-0 items-center justify-between gap-4 border-t border-border bg-surface-variant px-6 py-2">
-        <p className="hidden min-w-0 truncate text-[12px] leading-4 text-muted-foreground sm:block">
-          Target location: <span className="font-mono text-link">%APPDATA%\AtomicMC\instances</span>
-        </p>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => void handleCancel()}
-            disabled={creating}
-          >
-            Cancel
-          </Button>
-
-          {source === "scratch" ? (
-            <Button
-              type="submit"
-              form="new-instance-form"
-              disabled={creating || instances === null || instancesError !== null}
-            >
-              {creating ? (
-                <>
-                  <LoaderCircle className="animate-spin" />
-                  Creating…
-                </>
-              ) : (
-                <>
-                  <Plus />
-                  Create instance
-                </>
-              )}
-            </Button>
-          ) : (
+      <footer className="shrink-0 border-t border-border">
+        <div className="mx-auto flex w-full max-w-form flex-wrap items-center justify-between gap-3 py-3">
+          <p className="hidden min-w-0 truncate text-meta text-muted-foreground sm:block">
+            Target location:{" "}
+            <span className="font-mono">{"%APPDATA%\\AtomicMC\\instances"}</span>
+          </p>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             <Button
               type="button"
-              disabled={importing}
-              onClick={() => void importPanelRef.current?.chooseFile()}
+              variant="secondary"
+              onClick={() => void handleCancel()}
+              disabled={creating}
             >
-              {importing ? (
-                <>
-                  <LoaderCircle className="animate-spin" />
-                  Importing…
-                </>
-              ) : (
-                "Choose file"
-              )}
+              Cancel
             </Button>
-          )}
+
+            {source === "scratch" ? (
+              <Button
+                type="submit"
+                form="new-instance-form"
+                disabled={creating || instances === null || instancesError !== null}
+              >
+                {creating ? (
+                  <>
+                    <LoaderCircle
+                      className="animate-spin"
+                      strokeWidth={1.75}
+                      aria-hidden
+                    />
+                    Creating…
+                  </>
+                ) : (
+                  <>
+                    <Plus strokeWidth={1.75} aria-hidden />
+                    Create instance
+                  </>
+                )}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                disabled={importing}
+                onClick={() => void importPanelRef.current?.chooseFile()}
+              >
+                {importing ? (
+                  <>
+                    <LoaderCircle
+                      className="animate-spin"
+                      strokeWidth={1.75}
+                      aria-hidden
+                    />
+                    Importing…
+                  </>
+                ) : (
+                  "Choose file"
+                )}
+              </Button>
+            )}
+          </div>
         </div>
       </footer>
+
+      <AlertDialog
+        open={blocker.state === "blocked"}
+        onOpenChange={(open) => {
+          if (!open && blocker.state === "blocked") blocker.reset();
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Leave without creating?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The details on this page have not been used to create an instance
+              yet.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => {
+                if (blocker.state === "blocked") blocker.reset();
+              }}
+            >
+              Keep editing
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (blocker.state === "blocked") {
+                  allowLeaveRef.current = true;
+                  blocker.proceed();
+                }
+              }}
+            >
+              Leave page
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={closeRequested}
+        onOpenChange={(open) => {
+          if (!open) setCloseRequested(false);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Close without creating?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The details on this page have not been used to create an instance
+              yet.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setCloseRequested(false)}>
+              Keep editing
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                allowCloseRef.current = true;
+                setCloseRequested(false);
+                void getCurrentWindow().close();
+              }}
+            >
+              Close window
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

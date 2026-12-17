@@ -1,6 +1,6 @@
 // Version picker for the new-instance page. It loads the Mojang manifest,
-// filters releases/snapshots/old versions, searches live and highlights the
-// latest release.
+// filters releases/snapshots/old versions, searches live, virtualizes the
+// list and highlights both the selected version and the latest release.
 
 import {
   useCallback,
@@ -10,19 +10,35 @@ import {
   useRef,
   useState,
 } from "react";
-import { Check, LoaderCircle, RotateCw, Search } from "lucide-react";
+import { Check } from "lucide-react";
 import { cn } from "cn";
 
+import { ErrorState } from "@/components/ErrorState";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { VirtualList } from "@/components/ui/virtual-list";
+import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import { listVersions, type McVersion } from "@/lib/versions";
 
-/** The three version groups shown as toggle chips above the list. */
+/** The three version groups shown as a segmented switch above the list. */
 const FILTERS = [
-  { key: "release", label: "Release", matches: (version: McVersion) => version.versionType === "release" },
-  { key: "snapshot", label: "Snapshot", matches: (version: McVersion) => version.versionType === "snapshot" },
-  { key: "old", label: "Old versions", matches: (version: McVersion) => version.versionType.startsWith("old_") },
+  {
+    key: "release",
+    label: "Release",
+    matches: (version: McVersion) => version.versionType === "release",
+  },
+  {
+    key: "snapshot",
+    label: "Snapshot",
+    matches: (version: McVersion) => version.versionType === "snapshot",
+  },
+  {
+    key: "old",
+    label: "Old versions",
+    matches: (version: McVersion) => version.versionType.startsWith("old_"),
+  },
 ] as const;
 
 type FilterKey = (typeof FILTERS)[number]["key"];
@@ -44,12 +60,21 @@ function versionTypeLabel(version: McVersion): string {
 interface VersionPickerProps {
   /** Currently selected version id (or none). */
   selected: string | null;
-  /** Called when the user clicks a version in the list. */
+  /** Called when the user picks a version in the list. */
   onSelect: (id: string) => void;
+  /**
+   * Called when the latest release is picked automatically on first load.
+   * Falls back to `onSelect` when omitted.
+   */
+  onAutoSelect?: (id: string) => void;
 }
 
 /** Lets the user pick a Minecraft version from the Mojang manifest. */
-export function VersionPicker({ selected, onSelect }: VersionPickerProps) {
+export function VersionPicker({
+  selected,
+  onSelect,
+  onAutoSelect,
+}: VersionPickerProps) {
   const [versions, setVersions] = useState<McVersion[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -59,8 +84,10 @@ export function VersionPicker({ selected, onSelect }: VersionPickerProps) {
   // parent updates the selected value.
   const selectedRef = useRef(selected);
   const onSelectRef = useRef(onSelect);
+  const onAutoSelectRef = useRef(onAutoSelect);
   selectedRef.current = selected;
   onSelectRef.current = onSelect;
+  onAutoSelectRef.current = onAutoSelect;
 
   /** Loads the manifest and selects its latest release on first load. */
   const load = useCallback(
@@ -75,7 +102,11 @@ export function VersionPicker({ selected, onSelect }: VersionPickerProps) {
           const latest = result.find((version) => version.versionType === "release");
           if (latest !== undefined) {
             selectedRef.current = latest.id;
-            onSelectRef.current(latest.id);
+            if (onAutoSelectRef.current !== undefined) {
+              onAutoSelectRef.current(latest.id);
+            } else {
+              onSelectRef.current(latest.id);
+            }
           }
         }
       } catch (err: unknown) {
@@ -112,86 +143,85 @@ export function VersionPicker({ selected, onSelect }: VersionPickerProps) {
     [versions],
   );
 
+  const loading = versions === null && error === null;
+  const showSkeleton = useDelayedLoading(loading);
+
   if (error !== null) {
     return (
-      <div className="rounded-md border border-dashed p-4 text-center">
-        <p className="text-[12px] leading-4 text-destructive-text">
-          Could not load Minecraft versions. {error}
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="mt-2"
-          onClick={() => void load({ value: false }, true)}
-        >
-          <RotateCw />
-          Retry
-        </Button>
-      </div>
+      <ErrorState
+        message="Couldn't load the Minecraft version list."
+        details={error}
+        onRetry={() => void load({ value: false }, true)}
+        retryLabel="Retry"
+        className="py-6"
+      />
     );
   }
 
+  const trimmedQuery = deferredQuery.trim();
+  const activeFilterLabel =
+    FILTERS.find((candidate) => candidate.key === filter)?.label ?? "Minecraft";
+  const noMatchText =
+    trimmedQuery === ""
+      ? `No ${activeFilterLabel.toLowerCase()} versions available`
+      : `No versions match “${trimmedQuery}”`;
+
   return (
-    <div className="flex flex-col gap-2">
-      <div
-        role="group"
-        aria-label="Minecraft version type"
-        className="flex w-fit items-center gap-0.5 rounded-md border border-control-border bg-surface-container p-0.5"
-      >
-        {FILTERS.map((candidate) => {
-          const active = candidate.key === filter;
-          return (
-            <button
-              key={candidate.key}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setFilter(candidate.key)}
-              className={cn(
-                "min-h-8 rounded-sm px-2.5 py-1 text-[12px] font-bold leading-4",
-                "transition-state focus-visible:ring-2 focus-visible:ring-ring",
-                active
-                  ? "bg-selected text-selected-foreground"
-                  : "text-muted-foreground hover:bg-surface-container-high hover:text-foreground",
-              )}
-            >
-              {candidate.label}
-            </button>
-          );
-        })}
-      </div>
+    <div className="flex flex-col gap-3">
+      <SegmentedControl<FilterKey>
+        value={filter}
+        onValueChange={setFilter}
+        ariaLabel="Minecraft version type"
+        className="self-start"
+        options={FILTERS.map((candidate) => ({
+          value: candidate.key,
+          label: candidate.label,
+        }))}
+      />
 
-      <div className="relative w-full">
-        <Search
-          className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <Input
-          type="search"
-          aria-label="Search Minecraft versions"
-          placeholder="Search version (e.g. 1.21.4)…"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          className="pl-9"
-        />
-      </div>
+      <SearchField
+        value={query}
+        onChange={setQuery}
+        placeholder="version number"
+        disabled={versions === null}
+      />
 
-      <div className="rounded-md border border-border bg-surface-container p-2">
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
         {versions === null ? (
-          <div className="flex h-44 items-center justify-center gap-2 text-[12px] text-muted-foreground">
-            <LoaderCircle className="size-4 animate-spin" />
-            Loading versions…
-          </div>
+          showSkeleton ? (
+            <VersionListSkeleton />
+          ) : (
+            <div aria-busy="true" className="h-56" />
+          )
         ) : visible.length === 0 ? (
-          <div className="flex h-44 items-center justify-center text-[12px] text-muted-foreground">
-            No versions match
+          <div className="flex h-56 flex-col items-center justify-center gap-3 px-4 text-center">
+            <p className="text-secondary text-muted-foreground">{noMatchText}</p>
+            {trimmedQuery !== "" ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setQuery("")}
+              >
+                Clear search
+              </Button>
+            ) : filter !== "release" ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setFilter("release")}
+              >
+                Show releases
+              </Button>
+            ) : null}
           </div>
         ) : (
           <VirtualList
             items={visible}
             getItemKey={(version) => version.id}
-            estimateSize={() => 36}
-            className="h-44 rounded-md border bg-background"
+            estimateSize={() => 40}
+            className="h-56"
             ariaLabel="Minecraft versions"
           >
             {(version) => {
@@ -204,36 +234,28 @@ export function VersionPicker({ selected, onSelect }: VersionPickerProps) {
                   onClick={() => onSelect(version.id)}
                   aria-pressed={isSelected}
                   className={cn(
-                    "relative flex h-9 w-full items-center justify-between gap-3 px-3 text-left text-[12px] transition-state",
+                    "flex h-10 w-full items-center justify-between gap-3 px-3 text-left text-secondary transition-state",
                     isSelected
-                      ? "bg-selected text-selected-foreground"
-                      : isLatest
-                        ? "bg-selected/40 text-foreground hover:bg-selected/60"
-                        : "text-foreground hover:bg-surface-container-high",
+                      ? "bg-muted font-medium text-foreground"
+                      : "text-foreground hover:bg-muted",
                   )}
                 >
-                  {isSelected && (
-                    <span
-                      aria-hidden
-                      className="absolute top-1 bottom-1 left-0 w-[3px] rounded-[2px] bg-indicator"
-                    />
-                  )}
                   <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate font-bold tabular-nums">{version.id}</span>
+                    <span className="truncate tabular-nums">{version.id}</span>
                     {isLatest && (
-                      <span className="shrink-0 rounded-full bg-selected px-1.5 py-0.5 text-[10px] font-bold text-selected-foreground">
+                      <Badge variant="outline" className="shrink-0">
                         Latest
-                      </span>
+                      </Badge>
                     )}
                   </span>
-                  <span className="flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground">
+                  <span className="flex shrink-0 items-center gap-2 text-meta text-muted-foreground">
                     <span>
                       {versionTypeLabel(version)}
                       {year ? ` · ${year}` : ""}
                     </span>
                     {isSelected && (
                       <Check
-                        className="size-3.5 text-selected-foreground"
+                        className="size-4 text-primary"
                         strokeWidth={2}
                         aria-hidden
                       />
@@ -246,11 +268,43 @@ export function VersionPicker({ selected, onSelect }: VersionPickerProps) {
         )}
       </div>
 
-      {selected !== null && (
-        <p className="text-[12px] leading-4 text-muted-foreground">
-          Selected version: <span className="font-bold text-foreground tabular-nums">{selected}</span>
-        </p>
-      )}
+      <p
+        role="status"
+        aria-live="polite"
+        className="text-meta text-muted-foreground"
+      >
+        {versions === null ? (
+          "Loading versions…"
+        ) : selected !== null ? (
+          <>
+            Selected version:{" "}
+            <span className="font-medium text-foreground tabular-nums">
+              {selected}
+            </span>
+          </>
+        ) : (
+          "Choose a version from the list."
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** Skeleton rows shaped like the version list while the manifest loads. */
+function VersionListSkeleton() {
+  return (
+    <div aria-busy="true" aria-live="polite" className="h-56">
+      <span className="sr-only">Loading versions</span>
+      {Array.from({ length: 5 }).map((_, index) => (
+        <div
+          key={index}
+          aria-hidden
+          className="flex h-10 items-center justify-between gap-4 border-t border-border px-3 first:border-t-0"
+        >
+          <div className="skeleton h-3.5 w-24 max-w-full rounded" />
+          <div className="skeleton h-3 w-20 rounded" />
+        </div>
+      ))}
     </div>
   );
 }

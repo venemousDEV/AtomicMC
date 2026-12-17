@@ -1567,6 +1567,60 @@ html.vt-running .page-enter {
   }
 }
 
+/* --- Add content ---------------------------------------------------------- */
+
+/* Results table: icon, project text, downloads, install action. */
+.browse-grid {
+  grid-template-columns: 40px minmax(0, 1fr) 96px 112px;
+}
+
+.browse-frame .dt-head {
+  border-bottom: none;
+}
+
+/* Filter panel opens with grid rows; three fields collapse to one column on
+   narrow content widths. */
+.browse-filters-wrap {
+  container: browse-filters / inline-size;
+}
+
+.browse-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background-color: var(--card);
+}
+
+@container browse-filters (max-width: 560px) {
+  .browse-filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 680px) {
+  .browse-col-downloads {
+    display: none;
+  }
+
+  .browse-grid {
+    grid-template-columns: 40px minmax(0, 1fr) 112px;
+  }
+}
+
+@container (max-width: 520px) {
+  .browse-grid {
+    grid-template-columns: 40px minmax(0, 1fr) 104px;
+    gap: 12px;
+  }
+
+  .browse-author {
+    display: none;
+  }
+}
+
 /* --- Reduced motion ------------------------------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {

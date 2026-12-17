@@ -3,7 +3,7 @@
 // meta API for the selected Minecraft version.
 
 import { useEffect, useState } from "react";
-import { RotateCw } from "lucide-react";
+import { CircleAlert, RotateCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -37,6 +37,8 @@ interface LoaderPickerProps {
   onVersionChange: (version: string) => void;
   /** Message shown under the version field when it is not filled in yet. */
   versionError?: string;
+  /** Called when the loader-version select loses focus. */
+  onVersionBlur?: () => void;
   /** Shows the two fields side by side on the new-instance page. */
   layout?: "stacked" | "inline";
 }
@@ -49,6 +51,7 @@ export function LoaderPicker({
   onLoaderChange,
   onVersionChange,
   versionError,
+  onVersionBlur,
   layout = "stacked",
 }: LoaderPickerProps) {
   const [versions, setVersions] = useState<string[] | null>(null);
@@ -119,8 +122,10 @@ export function LoaderPicker({
 
       {loader !== "none" && (
         <div className="flex min-w-0 flex-col gap-2">
-          <Label htmlFor="loader-version-select">
+          <Label htmlFor="loader-version-select" className="gap-0.5">
             {loaderLabel(loader)} version
+            <span aria-hidden className="text-danger">*</span>
+            <span className="sr-only"> (required)</span>
           </Label>
           <Select
             value={loaderVersion || NO_VERSION}
@@ -130,10 +135,12 @@ export function LoaderPicker({
             <SelectTrigger
               id="loader-version-select"
               aria-label={`${loaderLabel(loader)} version`}
+              aria-required="true"
               aria-invalid={error !== null || versionError !== undefined}
               aria-describedby={
                 versionError !== undefined ? "loader-version-error" : undefined
               }
+              onBlur={onVersionBlur}
             >
               <SelectValue />
             </SelectTrigger>
@@ -147,7 +154,12 @@ export function LoaderPicker({
             </SelectContent>
           </Select>
           {versionError !== undefined && (
-            <p id="loader-version-error" role="alert" className="text-meta text-danger">
+            <p
+              id="loader-version-error"
+              role="alert"
+              className="flex items-center gap-1.5 text-meta text-danger"
+            >
+              <CircleAlert className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
               {versionError}
             </p>
           )}

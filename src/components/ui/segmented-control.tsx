@@ -31,6 +31,8 @@ interface SegmentedControlProps<T extends string> {
   className?: string;
   /** Compact icon-only segments (the label stays as the accessible name). */
   iconOnly?: boolean;
+  /** Prevents changing the selected segment while a task is running. */
+  disabled?: boolean;
 }
 
 /** Equal-width segmented control with a sliding selected-fill indicator. */
@@ -41,6 +43,7 @@ export function SegmentedControl<T extends string>({
   ariaLabel,
   className,
   iconOnly = false,
+  disabled = false,
 }: SegmentedControlProps<T>) {
   const { containerRef, measure } = useSlidingIndicator<HTMLDivElement>(
     '[data-indicator-active="true"]',
@@ -52,6 +55,7 @@ export function SegmentedControl<T extends string>({
       ref={containerRef}
       role="tablist"
       aria-label={ariaLabel}
+      aria-disabled={disabled || undefined}
       className={cn(
         "relative inline-flex flex-wrap items-center gap-1 rounded-md border border-input bg-card p-1",
         className,
@@ -78,11 +82,13 @@ export function SegmentedControl<T extends string>({
             role="tab"
             aria-selected={selected}
             aria-label={optionLabel}
+            disabled={disabled}
             data-indicator-active={selected ? "true" : undefined}
             onClick={() => onValueChange(option.value)}
             className={cn(
               "relative z-10 inline-flex h-8 items-center justify-center gap-1.5 rounded-sm px-3",
               "text-secondary whitespace-nowrap transition-state active:duration-100",
+              "disabled:cursor-not-allowed disabled:opacity-50",
               iconOnly ? "min-w-9" : "",
               selected
                 ? "font-medium text-foreground"

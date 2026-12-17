@@ -1,26 +1,31 @@
-// Full-page Modrinth browser for one instance. Replaces the old browse
-// dialog: the search box and the type/category/loader/game-version filters
-// are pre-filled from the instance, and each result installs with one click
-// (required dependencies are resolved by the backend).
+// Full-page Modrinth browser for one instance. The type switch, search box
+// and card/list filters are pre-filled from the instance, and each result
+// installs with one click (required dependencies are resolved by the backend).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft,
-  Blocks,
   Check,
+  ChevronRight,
   Download,
+  ListFilter,
   LoaderCircle,
-  Search,
+  X,
 } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { cn } from "cn";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
-import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { Button } from "@/components/ui/button";
+import {
+  DataTableFrame,
+  DataTableHead,
+  DataTableRow,
+} from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { SearchField } from "@/components/ui/search-field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Select,
   SelectContent,
@@ -28,18 +33,33 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { VirtualList } from "@/components/ui/virtual-list";
+import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import { getInstance, type Instance } from "@/lib/instances";
 import { LOADERS, loaderLabel, type Loader } from "@/lib/loaders";
 import {
   CATEGORIES,
-  PROJECT_TYPES,
   installMod,
   listInstalledMods,
-  projectTypeLabel,
   searchMods,
   type SearchHit,
 } from "@/lib/mods";
+
+/** Content types the browser can show (all are supported by the backend). */
+const ADD_CONTENT_TYPES = ["mod", "resourcepack", "shader", "datapack"] as const;
+type BrowseType = (typeof ADD_CONTENT_TYPES)[number];
+
+const TYPE_LABELS: Record<BrowseType, string> = {
+  mod: "Mods",
+  resourcepack: "Resource packs",
+  shader: "Shader packs",
+  datapack: "Datapacks",
+};
+
+/** Whether a query-string value is one of the content types. */
+function isBrowseType(value: string | null): value is BrowseType {
+  return value !== null && (ADD_CONTENT_TYPES as readonly string[]).includes(value);
+}
 
 /** Short download counts: 251754158 → "251.8M". */
 function formatDownloads(count: number): string {
@@ -56,18 +76,79 @@ function filterLoaderLabel(loader: string): string {
     : loader;
 }
 
-/** The type pills use the singular form the design uses. */
-function projectTypePillLabel(type: string): string {
-  if (type === "resourcepack") return "Resource pack";
-  if (type === "shader") return "Shader pack";
-  return "Mod";
+/** Capitalizes a category id for the chip label. */
+function formatCategoryLabel(category: string): string {
+  return category === "" ? category : category.charAt(0).toUpperCase() + category.slice(1);
 }
 
-/** The page title for the project type that is currently selected. */
-function browseTitle(type: string): string {
-  if (type === "resourcepack") return "Browse resource packs";
-  if (type === "shader") return "Browse shader packs";
-  return "Browse mods";
+/** Breadcrumb back to Instances and the instance tab this page was opened from. */
+function BrowseBreadcrumb({
+  instanceName,
+  backHref,
+}: {
+  instanceName?: string;
+  backHref?: string;
+}) {
+  return (
+    <nav aria-label="Breadcrumb" className="min-w-0">
+      <ol className="flex min-w-0 flex-wrap items-center gap-1 text-secondary text-muted-foreground">
+        <li className="min-w-0">
+          <Link
+            to="/"
+            className="inline-flex h-10 items-center rounded-sm px-1 transition-state hover:text-foreground"
+          >
+            Instances
+          </Link>
+        </li>
+        <li aria-hidden>
+          <ChevronRight className="size-4 shrink-0" strokeWidth={1.75} />
+        </li>
+        {instanceName !== undefined && backHref !== undefined && (
+          <>
+            <li className="min-w-0">
+              <Link
+                to={backHref}
+                className="inline-flex h-10 max-w-full min-w-0 items-center rounded-sm px-1 transition-state hover:text-foreground"
+              >
+                <span className="truncate">{instanceName}</span>
+              </Link>
+            </li>
+            <li aria-hidden>
+              <ChevronRight className="size-4 shrink-0" strokeWidth={1.75} />
+            </li>
+          </>
+        )}
+        <li aria-current="page" className="inline-flex h-10 items-center px-1 text-foreground">
+          Add content
+        </li>
+      </ol>
+    </nav>
+  );
+}
+
+/** Real Modrinth icon with a letter tile as the fallback. */
+function ProjectIcon({ url, title }: { url: string | null; title: string }) {
+  const [failed, setFailed] = useState(false);
+  if (url !== null && url !== "" && !failed) {
+    return (
+      <img
+        src={url}
+        alt=""
+        loading="lazy"
+        onError={() => setFailed(true)}
+        className="size-10 shrink-0 rounded-lg border border-border bg-muted object-cover"
+      />
+    );
+  }
+  const letter = title.trim().charAt(0).toLocaleUpperCase() || "?";
+  return (
+    <span
+      aria-hidden
+      className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-title font-medium text-muted-foreground"
+    >
+      {letter}
+    </span>
+  );
 }
 
 /** Search over Modrinth with the instance filters and one-click installs. */
@@ -78,10 +159,7 @@ export default function BrowseModsPage() {
 
   // The Resource packs / Shader packs tabs link here with the type preset.
   const presetType = searchParams.get("type");
-  const initialType =
-    presetType !== null && (PROJECT_TYPES as readonly string[]).includes(presetType)
-      ? presetType
-      : "mod";
+  const initialType: BrowseType = isBrowseType(presetType) ? presetType : "mod";
 
   const [instance, setInstance] = useState<Instance | null>(null);
   const [loadingInstance, setLoadingInstance] = useState(true);
@@ -89,13 +167,15 @@ export default function BrowseModsPage() {
 
   // Filters start from the instance so the results fit it.
   const [query, setQuery] = useState("");
-  const [projectType, setProjectType] = useState(initialType);
+  const [projectType, setProjectType] = useState<BrowseType>(initialType);
   // Loaders only apply to mods, so packs start without one.
   const [loader, setLoader] = useState(initialType === "mod" ? "fabric" : "");
   const [gameVersion, setGameVersion] = useState("");
   const [category, setCategory] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [results, setResults] = useState<SearchHit[] | null>(null);
+  const [totalHits, setTotalHits] = useState(0);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   /** The project currently being installed (spinner on its button). */
@@ -108,8 +188,13 @@ export default function BrowseModsPage() {
   const searchRequest = useRef(0);
   /** Bumped to force a search when only the game version changed. */
   const [searchNonce, setSearchNonce] = useState(0);
-  /** The version used by the last request; avoids a duplicate search on blur. */
+  /** The version used by the last request; avoids a duplicate search on focus loss. */
   const lastSearchedVersion = useRef("");
+  /** Stagger only the first batch of results. */
+  const [staggerFirstLoad, setStaggerFirstLoad] = useState(true);
+
+  const showSkeleton = useDelayedLoading(searching);
+  const showInitialSkeleton = useDelayedLoading(loadingInstance);
 
   /** Loads the instance (for the filter defaults) and its installed mods. */
   const load = useCallback(async () => {
@@ -152,15 +237,19 @@ export default function BrowseModsPage() {
       setSearching(true);
       setSearchError(null);
       setResults(null);
+      setTotalHits(0);
       try {
         const response = await searchMods({
           query: query.trim() === "" ? null : query.trim(),
-          projectType: projectType === "" ? null : projectType,
+          projectType,
           loader: projectType === "mod" && loader !== "" ? loader : null,
           gameVersion: version === "" ? null : version,
           category: category === "" ? null : category,
         });
-        if (requestId === searchRequest.current) setResults(response.hits);
+        if (requestId === searchRequest.current) {
+          setResults(response.hits);
+          setTotalHits(response.total_hits);
+        }
       } catch (err: unknown) {
         if (requestId !== searchRequest.current) return;
         setSearchError(String(err));
@@ -173,9 +262,9 @@ export default function BrowseModsPage() {
   );
 
   // Search when the page opens or a filter changes. Typing is debounced so a
-  // query does not create one Modrinth request per keystroke; Enter in the
-  // search box searches immediately. The game version only applies on Enter
-  // or blur, so typing a version number does not search on every digit.
+  // query does not create one Modrinth request per keystroke. The game version
+  // only applies on Enter or when focus leaves the field, so typing a version
+  // does not search on every digit.
   useEffect(() => {
     if (instance === null) return;
     const timer = window.setTimeout(() => {
@@ -188,8 +277,15 @@ export default function BrowseModsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [instance, query, projectType, loader, category, searchNonce, runSearch]);
 
-  /** Picks a result type; loaders only apply to mods, so packs clear it. */
-  function selectProjectType(type: string) {
+  // Stagger the rows that appear on the first successful search only.
+  useEffect(() => {
+    if (results === null) return;
+    const timer = window.setTimeout(() => setStaggerFirstLoad(false), 450);
+    return () => window.clearTimeout(timer);
+  }, [results]);
+
+  /** Picks a content type; loaders only apply to mods, so packs clear it. */
+  function selectProjectType(type: BrowseType) {
     setProjectType(type);
     if (type === "mod") {
       // Back to mods: use the loader the instance was created with.
@@ -199,16 +295,19 @@ export default function BrowseModsPage() {
     }
   }
 
-  /** Restores the instance defaults and an empty query. */
+  /** Clears the search text and every active filter chip. */
   function clearFilters() {
-    if (instance === null) return;
     setQuery("");
     setCategory("");
-    setGameVersion(instance.mcVersion);
-    // The type comes back to the one this page was opened with.
-    selectProjectType(initialType);
-    // The other filters may already be at their defaults, so ask the effect
-    // above to run once more with the restored game version.
+    setLoader("");
+    setGameVersion("");
+    // Ask the search effect to run again even if only the version changed.
+    setSearchNonce((current) => current + 1);
+  }
+
+  /** Removes the version chip and runs the search again without it. */
+  function clearGameVersion() {
+    setGameVersion("");
     setSearchNonce((current) => current + 1);
   }
 
@@ -234,7 +333,7 @@ export default function BrowseModsPage() {
     }
   }
 
-  // The back arrow returns to the tab the user came from: the Mods tab, or
+  // The breadcrumb leads back to the tab the user came from: the Mods tab, or
   // the Resource packs / Shader packs tab when a type was preset.
   const backTab =
     initialType === "resourcepack"
@@ -250,342 +349,384 @@ export default function BrowseModsPage() {
         ? "Back to shader packs"
         : "Back to mods";
 
-  // Instance loading and failure keep the back arrow and title so the user is
+  // Instance loading and failure keep the breadcrumb and title so the user is
   // never stuck on a blank page.
-  if (loadingInstance || instanceError !== null) {
+  if (loadingInstance || instanceError !== null || instance === null) {
+    const loading = loadingInstance || (instanceError === null && instance === null);
     return (
-      <div className="flex h-full min-h-0 flex-col bg-background">
-        <header className="flex shrink-0 items-center gap-3 border-b border-border px-6 pt-4 pb-3">
-          <Button asChild variant="ghost" size="icon-sm">
-            <Link to={backHref} aria-label={backLabel} title={backLabel}>
-              <ArrowLeft strokeWidth={1.75} />
-            </Link>
-          </Button>
-          <h1 className="text-[18px] font-bold leading-6 tracking-normal text-foreground">
-            {browseTitle(projectType)}
-          </h1>
+      <div className="flex h-full min-h-0 flex-col gap-4">
+        <header className="flex shrink-0 flex-col">
+          <BrowseBreadcrumb />
+          <h1 className="mt-1 text-page-title font-medium text-foreground">Add content</h1>
         </header>
 
-        <div className="flex min-h-0 flex-1 items-center justify-center p-6">
-          {loadingInstance ? (
-            <LoadingSkeleton variant="rows" count={6} className="w-full max-w-3xl" />
+        <DataTableFrame className="browse-frame min-h-0 flex-1">
+          {loading ? (
+            showInitialSkeleton ? (
+              <BrowseTableSkeleton />
+            ) : (
+              <div aria-busy="true" className="min-h-48 flex-1" />
+            )
           ) : (
             <ErrorState
-              message={`This instance could not be loaded. ${instanceError ?? ""}`}
+              message="This instance could not be loaded."
+              details={instanceError ?? undefined}
               onRetry={() => void load()}
               secondaryAction={{
                 label: backLabel,
                 onClick: () => navigate(backHref),
               }}
-              className="w-full max-w-lg"
+              className="flex-1 border-0"
             />
           )}
-        </div>
+        </DataTableFrame>
       </div>
     );
   }
 
-  const typeText = projectTypeLabel(projectType).toLowerCase();
+  const typeText = TYPE_LABELS[projectType].toLowerCase();
   const versionText = gameVersion.trim() === "" ? "any version" : gameVersion.trim();
   // Loaders are only meaningful for mods, so leave them out for packs.
   const loaderText = projectType === "mod" ? ` with ${filterLoaderLabel(loader)}` : "";
-  const noResultsText =
-    query.trim() === ""
-      ? `No ${typeText} matched these filters for ${versionText}${loaderText}. Clear a filter and try again.`
-      : `No ${typeText} matched “${query.trim()}” for ${versionText}${loaderText}. Check the spelling or clear the filters.`;
+  const trimmedQuery = query.trim();
+
+  const activeChips: Array<{ key: string; label: string; onRemove: () => void }> = [];
+  if (projectType === "mod" && loader !== "") {
+    activeChips.push({
+      key: "loader",
+      label: `Loader: ${filterLoaderLabel(loader)}`,
+      onRemove: () => setLoader(""),
+    });
+  }
+  if (gameVersion.trim() !== "") {
+    activeChips.push({
+      key: "version",
+      label: `Version: ${gameVersion.trim()}`,
+      onRemove: clearGameVersion,
+    });
+  }
+  if (category !== "") {
+    activeChips.push({
+      key: "category",
+      label: `Category: ${formatCategoryLabel(category)}`,
+      onRemove: () => setCategory(""),
+    });
+  }
+
+  const emptyTitle =
+    trimmedQuery === ""
+      ? `No ${typeText} match these filters`
+      : `No ${typeText} match “${trimmedQuery}”`;
+  const emptyDescription =
+    trimmedQuery === ""
+      ? `Nothing matched ${versionText}${loaderText}. Clear a filter and try again.`
+      : `Nothing matched “${trimmedQuery}” for ${versionText}${loaderText}. Try another search or clear the filters.`;
+
+  let footerText = "Searching Modrinth";
+  if (showSkeleton || searching) {
+    footerText = "Searching Modrinth";
+  } else if (searchError !== null) {
+    footerText = "Search not completed";
+  } else if (results === null) {
+    footerText = "Starting search";
+  } else if (results.length === 0) {
+    footerText = "0 results";
+  } else {
+    footerText = `Showing 1 to ${results.length} of ${Math.max(totalHits, results.length)} results`;
+  }
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background">
-      <header className="flex shrink-0 flex-col gap-3 border-b border-border px-6 pt-4 pb-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <Button asChild variant="ghost" size="icon-sm">
-              <Link to={backHref} aria-label={backLabel} title={backLabel}>
-                <ArrowLeft strokeWidth={1.75} />
-              </Link>
-            </Button>
-            <h1 className="truncate text-[18px] font-bold leading-6 tracking-normal text-foreground">
-              {browseTitle(projectType)}
-            </h1>
-          </div>
+    <div className="flex h-full min-h-0 flex-col gap-4">
+      <header className="flex shrink-0 flex-col">
+        <BrowseBreadcrumb instanceName={instance.name} backHref={backHref} />
 
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Source switch: only Modrinth exists for now. */}
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-page-title font-medium text-foreground">Add content</h1>
+          <SegmentedControl<BrowseType>
+            value={projectType}
+            onValueChange={selectProjectType}
+            ariaLabel="Content type"
+            options={ADD_CONTENT_TYPES.map((type) => ({
+              value: type,
+              label: TYPE_LABELS[type],
+            }))}
+          />
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            placeholder={`${typeText} by name or author`}
+            className="min-w-0 flex-1"
+          />
+          <Button
+            type="button"
+            variant="secondary"
+            className="px-3"
+            aria-expanded={filtersOpen}
+            aria-controls="browse-filters-panel"
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            <ListFilter strokeWidth={1.75} aria-hidden />
+            Filters
+          </Button>
+        </div>
+
+        {/* Filters expand with the grid-rows technique; the panel stays inert
+            while collapsed so its controls cannot be tabbed into. */}
+        <div
+          className="browse-filters-wrap collapse-grid"
+          data-collapsed={!filtersOpen}
+        >
+          <div className="collapse-inner">
             <div
-              role="group"
-              aria-label="Mod source"
-              className="inline-flex items-center gap-0.5 rounded-md border border-control-border bg-surface-container p-0.5"
+              id="browse-filters-panel"
+              aria-hidden={!filtersOpen || undefined}
+              inert={!filtersOpen || undefined}
+              className="browse-filter-panel mt-3"
             >
-              <button
-                type="button"
-                aria-pressed="true"
-                className="rounded-sm bg-selected px-3 py-1 text-[12px] font-bold leading-4 text-selected-foreground"
-              >
-                Modrinth
-              </button>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span tabIndex={0} className="rounded-sm">
-                    <button
-                      type="button"
-                      disabled
-                      className="cursor-not-allowed px-3 py-1 text-[12px] font-bold leading-4 text-muted-foreground opacity-50"
+              <div className="browse-filter-grid">
+                <div className="flex min-w-0 flex-col gap-2">
+                  <Label htmlFor="browse-filter-loader">Loader</Label>
+                  <Select
+                    value={loader === "" ? "any" : loader}
+                    onValueChange={(value) => setLoader(value === "any" ? "" : value)}
+                    // Loaders only apply to mods; packs ignore the filter.
+                    disabled={projectType !== "mod"}
+                  >
+                    <SelectTrigger
+                      id="browse-filter-loader"
+                      aria-label={
+                        projectType === "mod" ? "Loader" : "Loader (not used by packs)"
+                      }
+                      className="w-full"
                     >
-                      CurseForge
-                    </button>
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>Coming soon</TooltipContent>
-              </Tooltip>
-            </div>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="any">Any loader</SelectItem>
+                      {LOADERS.map((name) => (
+                        <SelectItem key={name} value={name}>
+                          {loaderLabel(name)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-            <div className="relative w-64 max-w-full">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
-              <Input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void runSearch(gameVersion.trim());
-                }}
-                placeholder="Search mods, authors..."
-                aria-label="Search mods"
-                className="pl-8"
-              />
+                <div className="flex min-w-0 flex-col gap-2">
+                  <Label htmlFor="browse-filter-version">Minecraft version</Label>
+                  <Input
+                    id="browse-filter-version"
+                    value={gameVersion}
+                    onChange={(event) => setGameVersion(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") void runSearch(gameVersion.trim());
+                    }}
+                    onBlur={() => {
+                      // Only search when the typed version actually changed.
+                      if (gameVersion.trim() !== lastSearchedVersion.current) {
+                        void runSearch(gameVersion.trim());
+                      }
+                    }}
+                    placeholder="Any version"
+                    className="tabular-nums"
+                  />
+                </div>
+
+                <div className="flex min-w-0 flex-col gap-2">
+                  <Label htmlFor="browse-filter-category">Category</Label>
+                  <Select
+                    value={category === "" ? "all" : category}
+                    onValueChange={(value) => setCategory(value === "all" ? "" : value)}
+                  >
+                    <SelectTrigger
+                      id="browse-filter-category"
+                      aria-label="Category"
+                      className="w-full"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All categories</SelectItem>
+                      {CATEGORIES.map((name) => (
+                        <SelectItem key={name} value={name}>
+                          {formatCategoryLabel(name)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Filter row: type pills plus category, loader and game version. */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase">
-              Type
-            </span>
-            {PROJECT_TYPES.map((type) => {
-              const selected = projectType === type;
-              return (
-                <button
-                  key={type}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => selectProjectType(type)}
-                  className={cn(
-                    "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-bold leading-4 transition-state",
-                    selected
-                      ? "bg-selected text-selected-foreground"
-                      : "bg-muted text-muted-foreground hover:bg-surface-container-high hover:text-foreground",
-                  )}
-                >
-                  {selected && <Check className="size-3" aria-hidden />}
-                  {projectTypePillLabel(type)}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Select
-              value={category === "" ? "all" : category}
-              onValueChange={(value) => setCategory(value === "all" ? "" : value)}
-            >
-              <SelectTrigger size="sm" className="w-[150px]" aria-label="Category">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All categories</SelectItem>
-                {CATEGORIES.map((name) => (
-                  <SelectItem key={name} value={name}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select
-              value={loader === "" ? "any" : loader}
-              onValueChange={(value) => setLoader(value === "any" ? "" : value)}
-              // Loaders only apply to mods; packs ignore the filter.
-              disabled={projectType !== "mod"}
-            >
-              <SelectTrigger
-                size="sm"
-                className="w-[130px]"
-                aria-label={projectType === "mod" ? "Loader" : "Loader (not used by packs)"}
-                title={projectType === "mod" ? undefined : "Loaders only apply to mods"}
+        {activeChips.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2" aria-label="Active filters">
+            {activeChips.map((chip) => (
+              <span
+                key={chip.key}
+                className="inline-flex h-10 items-center gap-1 rounded-md bg-muted pr-0 pl-3 text-secondary text-foreground"
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="any">Any loader</SelectItem>
-                {LOADERS.map((name) => (
-                  <SelectItem key={name} value={name}>
-                    {loaderLabel(name)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Input
-              value={gameVersion}
-              onChange={(event) => setGameVersion(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") void runSearch(gameVersion.trim());
-              }}
-              onBlur={() => {
-                // Only search when the typed version actually changed.
-                if (gameVersion.trim() !== lastSearchedVersion.current) {
-                  void runSearch(gameVersion.trim());
-                }
-              }}
-              placeholder="Game version"
-              aria-label="Minecraft version"
-              className="h-8 w-[110px] tabular-nums"
-            />
+                {chip.label}
+                <button
+                  type="button"
+                  onClick={chip.onRemove}
+                  aria-label={`Remove ${chip.label} filter`}
+                  className="inline-flex size-10 items-center justify-center rounded-md text-muted-foreground transition-state hover:text-foreground"
+                >
+                  <X className="size-4" strokeWidth={1.75} aria-hidden />
+                </button>
+              </span>
+            ))}
           </div>
-        </div>
+        )}
       </header>
 
       {/* Framed results table. */}
-      <div className="flex min-h-0 flex-1 flex-col p-6">
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border bg-surface-container">
-          <div className="grid grid-cols-[40px_minmax(0,1fr)_96px_128px] items-center border-b border-outline-variant bg-surface-variant px-4 py-2 text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase">
-            <span />
-            <span>Project</span>
-            <span>Downloads</span>
-            <span className="pr-1 text-right">Action</span>
-          </div>
+      <DataTableFrame className="browse-frame min-h-0 flex-1">
+        {showSkeleton ? (
+          <BrowseTableSkeleton />
+        ) : searchError !== null ? (
+          <ErrorState
+            message="The Modrinth search didn't finish."
+            details={searchError}
+            onRetry={() => void runSearch(gameVersion.trim())}
+            retryLabel="Try again"
+            className="flex-1 border-0"
+          />
+        ) : results === null ? (
+          <div aria-busy="true" className="min-h-48 flex-1" />
+        ) : results.length === 0 ? (
+          <EmptyState
+            title={emptyTitle}
+            description={emptyDescription}
+            action={{
+              label: "Clear all filters",
+              onClick: clearFilters,
+            }}
+            className="flex-1"
+          />
+        ) : (
+          <>
+            <DataTableHead className="browse-grid">
+              <span aria-hidden />
+              <span className="truncate">Project</span>
+              <span className="browse-col-downloads truncate">Downloads</span>
+              <span className="truncate text-right">Action</span>
+            </DataTableHead>
 
-          <div className="flex min-h-0 flex-1 flex-col">
-            {searchError !== null ? (
-              <ErrorState
-                message={`The search could not be completed. ${searchError}`}
-                onRetry={() => void runSearch(gameVersion.trim())}
-                className="m-4 flex-1 border-0"
-              />
-            ) : results === null ? (
-              <ResultsSkeleton />
-            ) : results.length === 0 ? (
-              <EmptyState
-                title="No results found"
-                description={noResultsText}
-                action={{ label: "Clear filters", onClick: clearFilters }}
-                className="m-4 flex-1 border-0"
-              />
-            ) : (
-              <div
-                className="min-h-0 flex-1 overflow-y-auto"
-                role="list"
-                aria-label="Modrinth search results"
-              >
-                {results.map((hit) => {
-                  const isInstalled =
-                    installedIds.has(hit.project_id) ||
-                    installedNames.has(hit.title.toLowerCase());
-                  const isInstalling = installing === hit.project_id;
-                  return (
-                    <div
-                      key={hit.project_id}
-                      role="listitem"
-                      className="grid grid-cols-[40px_minmax(0,1fr)_96px_128px] items-center border-b border-outline-variant px-4 py-3 transition-state last:border-b-0 hover:bg-surface-container-high/40"
-                    >
-                      {hit.icon_url !== null ? (
-                        <img
-                          src={hit.icon_url}
-                          alt=""
-                          loading="lazy"
-                          className="size-8 rounded-md border border-border object-cover"
-                        />
-                      ) : (
-                        <div className="flex size-8 items-center justify-center rounded-md border border-border bg-surface-variant text-link">
-                          <Blocks className="size-4" aria-hidden />
-                        </div>
-                      )}
+            <VirtualList
+              items={results}
+              getItemKey={(hit) => hit.project_id}
+              estimateSize={() => 64}
+              className="min-h-0 flex-1"
+              ariaLabel="Modrinth search results"
+            >
+              {(hit, index) => {
+                const isInstalled =
+                  installedIds.has(hit.project_id) ||
+                  installedNames.has(hit.title.toLowerCase());
+                const isInstalling = installing === hit.project_id;
+                return (
+                  <DataTableRow
+                    className="browse-grid dt-row-grid"
+                    enterIndex={staggerFirstLoad ? Math.min(index, 7) : undefined}
+                  >
+                    <ProjectIcon url={hit.icon_url} title={hit.title} />
 
-                      <div className="min-w-0 pr-4">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="min-w-0 flex-1 truncate text-[13px] font-bold leading-[18px] text-foreground">
-                            {hit.title}
-                          </span>
-                          <span className="max-w-[45%] shrink-0 truncate text-[12px] leading-4 text-muted-foreground">
-                            by {hit.author ?? "unknown author"}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 truncate text-[12px] leading-4 text-muted-foreground">
-                          {hit.description}
-                        </p>
+                    <div className="min-w-0">
+                      <div className="flex min-w-0 items-baseline gap-2">
+                        <span className="min-w-0 shrink truncate text-body font-medium text-foreground">
+                          {hit.title}
+                        </span>
+                        <span className="browse-author min-w-0 shrink text-meta text-muted-foreground">
+                          by {hit.author ?? "unknown author"}
+                        </span>
                       </div>
-
-                      <span className="flex items-center gap-1 text-[12px] leading-4 text-muted-foreground tabular-nums">
-                        <Download className="size-3" aria-hidden />
-                        {formatDownloads(hit.downloads)}
-                      </span>
-
-                      <div className="flex justify-end">
-                        {isInstalled ? (
-                          <span
-                            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface-variant px-3 text-[12px] font-bold leading-4 text-link"
-                            aria-label={`${hit.title} is already installed`}
-                          >
-                            <Check className="size-3.5" aria-hidden />
-                            Installed
-                          </span>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant="tonal"
-                            onClick={() => void handleInstall(hit)}
-                            disabled={installing !== null}
-                            aria-label={
-                              isInstalling ? `Installing ${hit.title}` : `Install ${hit.title}`
-                            }
-                          >
-                            {isInstalling ? (
-                              <LoaderCircle className="animate-spin" />
-                            ) : (
-                              <Download />
-                            )}
-                            {isInstalling ? "Installing..." : "Install"}
-                          </Button>
-                        )}
-                      </div>
+                      <p className="dt-secondary truncate text-meta text-muted-foreground">
+                        {hit.description}
+                      </p>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
 
-        {/* Announces search progress for screen readers without a live block. */}
-        <span className="sr-only" aria-live="polite">
-          {searching ? "Searching Modrinth" : results === null ? "" : `${results.length} results`}
-        </span>
-      </div>
+                    <span className="browse-col-downloads flex items-center gap-1.5 text-secondary text-muted-foreground tabular-nums">
+                      <Download className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
+                      {formatDownloads(hit.downloads)}
+                    </span>
+
+                    <div className="flex justify-end">
+                      {isInstalled ? (
+                        <span
+                          aria-label={`${hit.title} is already installed`}
+                          className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-muted px-3 text-secondary text-muted-foreground"
+                        >
+                          <Check className="size-4 text-primary" strokeWidth={2} aria-hidden />
+                          Installed
+                        </span>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="tonal"
+                          onClick={() => void handleInstall(hit)}
+                          disabled={installing !== null}
+                          aria-label={
+                            isInstalling ? `Installing ${hit.title}` : `Install ${hit.title}`
+                          }
+                        >
+                          {isInstalling ? (
+                            <LoaderCircle
+                              className="animate-spin"
+                              strokeWidth={1.75}
+                              aria-hidden
+                            />
+                          ) : (
+                            <Download strokeWidth={1.75} aria-hidden />
+                          )}
+                          {isInstalling ? "Installing…" : "Install"}
+                        </Button>
+                      )}
+                    </div>
+                  </DataTableRow>
+                );
+              }}
+            </VirtualList>
+          </>
+        )}
+      </DataTableFrame>
+
+      {/* Polite status line under the results table. */}
+      <p
+        role="status"
+        aria-live="polite"
+        className="shrink-0 text-meta text-muted-foreground"
+      >
+        {footerText}
+      </p>
     </div>
   );
 }
 
-/** Skeleton rows shaped like the result table, shown while a search runs. */
-function ResultsSkeleton() {
+/** Skeleton rows shaped like the result table, shown while loading. */
+function BrowseTableSkeleton() {
   return (
-    <div aria-busy="true" aria-live="polite" className="divide-y divide-outline-variant">
-      <span className="sr-only">Searching Modrinth</span>
+    <div
+      aria-busy="true"
+      aria-live="polite"
+      className="browse-skeleton min-h-0 flex-1 overflow-hidden"
+    >
+      <span className="sr-only">Loading Modrinth results</span>
       {Array.from({ length: 6 }).map((_, index) => (
-        <div
-          key={index}
-          className="grid grid-cols-[40px_minmax(0,1fr)_96px_128px] items-center px-4 py-3"
-        >
-          <div className="skeleton size-8 animate-pulse rounded-md bg-surface-variant" />
-          <div className="flex min-w-0 flex-col gap-1.5 pr-4">
-            <div className="skeleton h-3.5 w-36 max-w-full animate-pulse rounded bg-surface-variant" />
-            <div className="skeleton h-2.5 w-72 max-w-full animate-pulse rounded bg-surface-variant" />
+        <div key={index} className="dt-row browse-grid dt-row-grid" aria-hidden>
+          <div className="skeleton size-10 shrink-0 rounded-lg" />
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="skeleton h-3.5 w-40 max-w-full rounded" />
+            <div className="skeleton h-2.5 w-64 max-w-full rounded" />
           </div>
-          <div className="skeleton h-3 w-12 animate-pulse rounded bg-surface-variant" />
-          <div className="skeleton ml-auto h-7 w-20 animate-pulse rounded-md bg-surface-variant" />
+          <div className="browse-col-downloads skeleton h-3 w-12 rounded" />
+          <div className="skeleton ml-auto h-10 w-24 max-w-full rounded-md" />
         </div>
       ))}
     </div>
