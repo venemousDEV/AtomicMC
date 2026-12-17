@@ -1,10 +1,11 @@
-// The shared table of the "Resource packs" and "Shader packs" tabs. Both tabs
-// show the same kind of list (installed packs with an on/off switch and a
-// Remove action), so they share this one component.
+// Rows of the "Packs" tab (resource packs and shaders share this list).
+// Each row has an enable/disable switch, the pack name and file name, and a
+// menu with Remove.
 
-import { MoreHorizontal, Palette, Sparkles, Trash2 } from "lucide-react";
+import { EllipsisVertical, Palette, Sparkles, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { DataTableRow } from "@/components/ui/data-table";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,25 +13,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { VirtualList } from "@/components/ui/virtual-list";
+import type { GamePack } from "@/lib/instancePacks";
 import { cn } from "cn";
 
-import { formatModSize } from "@/lib/mods";
-import type { GamePack } from "@/lib/instancePacks";
-
-/** The column template shared by the header and every row. */
-export const PACK_TABLE_COLUMNS = "grid-cols-[36px_minmax(0,1fr)_100px_64px_36px]";
-
-/** The header cells of the pack table (the name depends on the pack kind). */
-export function packTableHeaders(kind: "resource" | "shader") {
-  return [
-    { label: "" },
-    { label: kind === "resource" ? "Resource pack" : "Shader pack" },
-    { label: "Size" },
-    { label: "State", className: "text-center" },
-    { label: "" },
-  ];
-}
+/** The column template shared by the pack header and every row. */
+export const PACK_TABLE_COLUMNS = "packs-grid dt-row-grid";
 
 /** A friendly name for a pack file, e.g. "Bare_Bones_1.21.x.zip" → "Bare Bones 1.21.x". */
 function packName(filename: string): string {
@@ -51,7 +44,7 @@ interface PackListTableProps {
   onRemove: (pack: GamePack) => void;
 }
 
-/** The rows of the pack table (the framed table itself is drawn by the tab). */
+/** The rows of the pack table. */
 export function PackListTable({
   packs,
   kind,
@@ -66,97 +59,82 @@ export function PackListTable({
     <VirtualList
       items={packs}
       getItemKey={(pack) => pack.filename}
-      estimateSize={() => 60}
+      estimateSize={() => 64}
       className="min-h-0 flex-1"
-      rowClassName="border-b border-outline-variant last:border-b-0"
-      measure
       ariaLabel={`Installed ${label.toLowerCase()}s`}
     >
-      {(pack) => (
-        <div
-          className={cn(
-            "grid items-center px-4 py-2.5 transition-state hover:bg-surface-container-high/40",
-            !pack.enabled && "bg-surface-variant/20 opacity-60 hover:opacity-100",
-            PACK_TABLE_COLUMNS,
-          )}
-        >
-          <div
-            className={cn(
-              "flex size-6 items-center justify-center rounded-sm border border-border bg-surface-variant",
-              pack.enabled ? "text-link" : "text-muted-foreground",
-            )}
-          >
-            <Icon className="size-3.5" aria-hidden />
-          </div>
-
-          <div className="min-w-0 pr-3">
-            <div className="flex min-w-0 items-center gap-2">
-              <p
-                className={cn(
-                  "truncate text-[13px] font-bold leading-[18px]",
-                  pack.enabled ? "text-foreground" : "text-muted-foreground line-through",
-                )}
-              >
-                {packName(pack.filename)}
-              </p>
-              {!pack.enabled && (
-                <span className="shrink-0 text-[11px] leading-4 text-muted-foreground">
-                  (Disabled)
-                </span>
-              )}
+      {(pack) => {
+        const busy = busyFile === pack.filename;
+        return (
+          <DataTableRow className={PACK_TABLE_COLUMNS}>
+            <div className="flex items-center">
+              <Switch
+                checked={pack.enabled}
+                onCheckedChange={() => onToggle(pack)}
+                disabled={busy}
+                aria-label={
+                  pack.enabled ? `Disable ${pack.filename}` : `Enable ${pack.filename}`
+                }
+              />
             </div>
-            <p
-              className="truncate font-mono text-[11px] leading-4 text-muted-foreground"
-              title={pack.filename}
-            >
-              {pack.filename}
-            </p>
-          </div>
 
-          <span className="truncate pr-2 text-[12px] leading-4 text-muted-foreground tabular-nums">
-            {formatModSize(pack.size)}
-          </span>
-
-          <div className="flex justify-center">
-            <Switch
-              checked={pack.enabled}
-              onCheckedChange={() => onToggle(pack)}
-              disabled={busyFile === pack.filename}
-              aria-label={
-                pack.enabled ? `Disable ${pack.filename}` : `Enable ${pack.filename}`
-              }
-              // Invisible 32px-tall hit area around the small track.
-              className="relative after:absolute after:-inset-1.5 after:content-['']"
-            />
-          </div>
-
-          <div className="flex justify-end">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`${pack.filename} options`}
-                  title={`${pack.filename} options`}
-                  disabled={busyFile === pack.filename}
+            <div className="flex min-w-0 items-center gap-3">
+              <span
+                className={cn(
+                  "flex size-9 shrink-0 items-center justify-center rounded-md bg-muted",
+                  pack.enabled ? "text-primary" : "text-muted-foreground",
+                )}
+                aria-hidden
+              >
+                <Icon className="size-4" strokeWidth={1.75} />
+              </span>
+              <div className="min-w-0">
+                <p
+                  className={cn(
+                    "truncate text-body font-medium",
+                    pack.enabled ? "text-foreground" : "text-muted-foreground",
+                  )}
                 >
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-40">
-                <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={() => onRemove(pack)}
-                >
-                  <Trash2 />
-                  Remove
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
-      )}
+                  {packName(pack.filename)}
+                </p>
+                <p className="dt-secondary truncate font-mono text-meta text-muted-foreground">
+                  {pack.filename}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <DropdownMenu>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`${pack.filename} actions`}
+                        disabled={busy}
+                      >
+                        <EllipsisVertical strokeWidth={1.75} aria-hidden />
+                      </Button>
+                    </DropdownMenuTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">More actions</TooltipContent>
+                </Tooltip>
+                <DropdownMenuContent align="end" className="min-w-40">
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onSelect={() => onRemove(pack)}
+                  >
+                    <Trash2 strokeWidth={1.75} aria-hidden />
+                    Remove
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </DataTableRow>
+        );
+      }}
     </VirtualList>
   );
 }

@@ -1,13 +1,12 @@
-// The "Screenshots" tab of the instance page: a gallery of the pictures the
-// game saved in the instance's screenshots folder, grouped by the day they
-// were taken. The tiles can be selected in bulk (a checkbox shows on hover)
-// and clicking a picture opens the full-size viewer.
+// The "Screenshots" tab of the instance page: a searchable gallery of the
+// pictures the game saved in the instance's screenshots folder. Tiles can be
+// selected in bulk (a checkbox shows on hover) and clicking one opens the
+// full-size viewer.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FolderOpen,
   LoaderCircle,
-  RefreshCw,
   SquareCheckBig,
   Trash2,
 } from "lucide-react";
@@ -28,9 +27,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { VirtualList } from "@/components/ui/virtual-list";
-import { cn } from "cn";
-
+import { DataTableBulkBar, DataTableToolbarSlot } from "@/components/ui/data-table";
+import { SearchField } from "@/components/ui/search-field";
+import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import { openInstancePath, type Instance } from "@/lib/instances";
 import {
   deleteScreenshot,
@@ -43,26 +42,10 @@ interface ScreenshotsPanelProps {
   instance: Instance;
 }
 
-/** One day of screenshots under one date header. */
-interface ScreenshotGroup {
-  /** The day as "yyyy-mm-dd", used to tell the groups apart. */
-  key: string;
-  /** The header text, e.g. "Today — Nov 17, 2026". */
-  title: string;
-  /** The screenshots of that day, newest first. */
-  shots: Screenshot[];
-}
-
-/** The date part of a timestamp as "yyyy-mm-dd" (local time). */
-function dateKey(date: Date): string {
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-/** A date as "Nov 17, 2026". */
-function formatDate(date: Date): string {
+/** A date as "Dec 1, 2026". */
+function formatDate(timestamp: number): string {
+  const date = new Date(timestamp);
+  if (!Number.isFinite(date.getTime())) return "Unknown date";
   return date.toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
@@ -70,38 +53,12 @@ function formatDate(date: Date): string {
   });
 }
 
-/** The header of a day: "Today", "Yesterday" or the plain date. */
-function groupTitle(date: Date, now: Date): string {
-  const today = dateKey(now);
-  const yesterday = dateKey(
-    new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1),
-  );
-  const key = dateKey(date);
-  if (key === today) return `Today — ${formatDate(date)}`;
-  if (key === yesterday) return `Yesterday — ${formatDate(date)}`;
-  return formatDate(date);
-}
-
-/** Splits the screenshots (newest first) into one group per day. */
-function groupByDate(shots: Screenshot[], now = new Date()): ScreenshotGroup[] {
-  const groups: ScreenshotGroup[] = [];
-  for (const shot of shots) {
-    const date = new Date(shot.modified);
-    const key = dateKey(date);
-    let group = groups.length > 0 ? groups[groups.length - 1] : undefined;
-    if (group === undefined || group.key !== key) {
-      group = { key, title: groupTitle(date, now), shots: [] };
-      groups.push(group);
-    }
-    group.shots.push(shot);
-  }
-  return groups;
-}
-
-/** The screenshots tab: a grid of thumbnails grouped by day. */
+/** The screenshots tab: a grid of thumbnails with search and bulk delete. */
 export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
   const [shots, setShots] = useState<Screenshot[] | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   /** The screenshots the user picked (by file name). */
   const [selected, setSelected] = useState<Set<string>>(new Set());
   /** Whether the selection mode is on (all checkboxes stay visible). */
@@ -120,15 +77,25 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
   /** The picture buttons, so the focus can go back to a thumbnail. */
   const thumbRefs = useRef(new Map<string, HTMLButtonElement>());
 
+  const showSkeleton = useDelayedLoading(loading);
+  const requestId = useRef(0);
+
   /** Reloads the screenshot list (after deletes). */
   const refresh = useCallback(
-    async (showSkeleton = false) => {
-      if (showSkeleton) setShots(null);
+    async (showSkeletonOnStart = false) => {
+      const request = ++requestId.current;
+      if (showSkeletonOnStart) {
+        setLoading(true);
+        setShots(null);
+      }
       setError(null);
       try {
-        setShots(await listScreenshots(instance.id));
+        const list = await listScreenshots(instance.id);
+        if (request === requestId.current) setShots(list);
       } catch (err: unknown) {
-        setError(String(err));
+        if (request === requestId.current) setError(String(err));
+      } finally {
+        if (showSkeletonOnStart && request === requestId.current) setLoading(false);
       }
     },
     [instance.id],
@@ -150,10 +117,27 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
     setFocusRequest(null);
   }, [focusRequest, shots]);
 
-  const groups = useMemo(() => (shots === null ? [] : groupByDate(shots)), [shots]);
   // The selection mode is on while the user picked something, even if the
   // "Select" button was not pressed.
   const selecting = selectionMode || selected.size > 0;
+
+  const filteredShots = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return (shots ?? []).filter(
+      (shot) => needle === "" || shot.name.toLowerCase().includes(needle),
+    );
+  }, [shots, query]);
+
+  // Drop selected names that are no longer in the list after a refresh.
+  useEffect(() => {
+    if (shots === null) return;
+    setSelected((current) => {
+      if (current.size === 0) return current;
+      const names = new Set(shots.map((shot) => shot.name));
+      const next = new Set(Array.from(current).filter((name) => names.has(name)));
+      return next.size === current.size ? current : next;
+    });
+  }, [shots]);
 
   /** Adds or removes one screenshot from the selection. */
   function toggleSelect(screenshot: Screenshot) {
@@ -238,6 +222,7 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
       for (const name of names) next.delete(name);
       return next;
     });
+    setSelectionMode(false);
     // The picture that took the deleted one's place gets the focus.
     if (names.length === 1 && shots !== null) {
       const index = shots.findIndex((shot) => shot.name === names[0]);
@@ -249,117 +234,168 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
     await refresh();
   }
 
+  const showGallery =
+    !showSkeleton &&
+    error === null &&
+    shots !== null &&
+    shots.length > 0 &&
+    filteredShots.length > 0;
+
+  let footerText = "Loading screenshots";
+  if (!loading && !showSkeleton) {
+    if (error !== null) {
+      footerText = "Screenshots not loaded";
+    } else if (shots === null) {
+      footerText = "Loading screenshots";
+    } else if (shots.length === 0) {
+      footerText = "0 screenshots";
+    } else if (filteredShots.length === 0) {
+      footerText = `0 of ${shots.length} screenshots`;
+    } else {
+      footerText = `Showing 1 to ${filteredShots.length} of ${shots.length} screenshots`;
+    }
+  }
+
+  const toolbar = (
+    <div className="flex h-10 w-full min-w-0 items-center gap-2">
+      <SearchField
+        value={query}
+        onChange={setQuery}
+        placeholder="screenshots"
+        disabled={shots !== null && shots.length === 0}
+        className="min-w-0 flex-1"
+      />
+      <Button
+        type="button"
+        variant="secondary"
+        className="px-3"
+        onClick={toggleSelectionMode}
+        aria-pressed={selecting}
+      >
+        <SquareCheckBig strokeWidth={1.75} aria-hidden />
+        <span className="shots-select-label">
+          {selecting ? "Cancel selection" : "Select"}
+        </span>
+      </Button>
+      <Button
+        type="button"
+        variant="secondary"
+        className="px-3"
+        onClick={() => void handleOpenFolder()}
+      >
+        <FolderOpen strokeWidth={1.75} aria-hidden />
+        <span className="shots-folder-label">Open folder</span>
+      </Button>
+    </div>
+  );
+
+  const bulk = (
+    <DataTableBulkBar
+      count={selected.size}
+      onClear={() => {
+        if (deleting) return;
+        setSelected(new Set());
+        setSelectionMode(false);
+      }}
+      className="min-w-0"
+    >
+      <Button
+        type="button"
+        variant="destructive"
+        size="sm"
+        disabled={deleting}
+        onClick={() => setDeleteNames([...selected])}
+      >
+        <Trash2 strokeWidth={1.75} aria-hidden />
+        Delete selected
+      </Button>
+    </DataTableBulkBar>
+  );
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      {/* Top bar: the selection button, the folder action and the bulk delete. */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            onClick={toggleSelectionMode}
-            aria-pressed={selecting}
-            className={cn(
-              selecting && "relative border-primary/40 bg-primary/10 text-link",
-            )}
-          >
-            {/* The 3px bar shows the selection without relying on color. */}
-            {selecting && (
-              <span
-                aria-hidden
-                className="absolute inset-y-1.5 left-0 w-[3px] rounded-[2px] bg-link"
-              />
-            )}
-            <SquareCheckBig />
-            {selected.size > 0 ? `${selected.size} selected` : "Select"}
-          </Button>
-          <Button variant="secondary" onClick={() => void handleOpenFolder()}>
-            <FolderOpen />
-            Open folder
-          </Button>
-        </div>
+      <h2 className="shrink-0 text-title font-medium text-foreground">Screenshots</h2>
 
-        {selected.size > 0 ? (
-          <Button
-            variant="destructive"
-            onClick={() => setDeleteNames([...selected])}
-          >
-            <Trash2 />
-            Delete selected ({selected.size})
-          </Button>
-        ) : (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => void refresh()}
-            aria-label="Refresh the gallery"
-            title="Refresh the gallery"
-          >
-            <RefreshCw />
-          </Button>
-        )}
+      <div className="shrink-0">
+        <DataTableToolbarSlot
+          showBulk={selected.size > 0}
+          toolbar={toolbar}
+          bulk={bulk}
+        />
       </div>
 
-      {/* The gallery: one section per day, each with a grid of thumbnails. */}
-      {error !== null ? (
-        <ErrorState
-          message={`Could not load the screenshots. ${error}`}
-          onRetry={() => void refresh(true)}
-          className="m-0 flex-1"
-        />
-      ) : shots === null ? (
-        <ScreenshotsSkeleton />
-      ) : shots.length === 0 ? (
-        <EmptyState
-          title="No screenshots yet"
-          description="Screenshots taken in game appear here."
-          action={{ label: "Open folder", onClick: () => void handleOpenFolder() }}
-          className="m-0 flex-1"
-        />
-      ) : (
-        <VirtualList
-          items={groups}
-          getItemKey={(group) => group.key}
-          estimateSize={(group) => 40 + Math.ceil(group.shots.length / 3) * 130}
-          className="min-h-0 flex-1 pr-1"
-          measure
-          overscan={2}
-          ariaLabel="Screenshots"
-        >
-          {(group) => (
-            <section className="flex flex-col gap-2.5 pb-5">
-              <div className="flex items-center justify-between border-b border-outline-variant pb-1">
-                <h2 className="text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase">
-                  {group.title}
-                </h2>
-                <span className="text-[11px] leading-4 text-muted-foreground tabular-nums">
-                  {group.shots.length} screenshot{group.shots.length === 1 ? "" : "s"}
-                </span>
+      <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+        {showSkeleton ? (
+          <ScreenshotsSkeleton />
+        ) : loading && shots === null && error === null ? (
+          <div aria-busy="true" className="min-h-48" />
+        ) : error !== null ? (
+          <ErrorState
+            message="Couldn't read the screenshots folder."
+            details={error}
+            onRetry={() => void refresh(true)}
+            className="min-h-48"
+          />
+        ) : shots === null ? (
+          <div aria-busy="true" className="min-h-48" />
+        ) : shots.length === 0 ? (
+          <EmptyState
+            title="No screenshots yet"
+            description="Screenshots taken in game appear here."
+            action={{ label: "Open folder", onClick: () => void handleOpenFolder() }}
+            className="min-h-48"
+          />
+        ) : filteredShots.length === 0 ? (
+          <EmptyState
+            title={`No screenshots match “${query.trim()}”`}
+            description="Try a different file name or clear the search."
+            action={{
+              label: "Clear search",
+              onClick: () => setQuery(""),
+              variant: "secondary",
+            }}
+            className="min-h-48"
+          />
+        ) : showGallery ? (
+          <div className="shots-grid">
+            {filteredShots.map((screenshot) => (
+              <div key={screenshot.name} className="flex min-w-0 flex-col gap-2">
+                <ScreenshotThumb
+                  instanceId={instance.id}
+                  screenshot={screenshot}
+                  selected={selected.has(screenshot.name)}
+                  showCheckbox={selecting}
+                  onToggleSelect={toggleSelect}
+                  onOpen={openViewer}
+                  buttonRef={(element) => {
+                    if (element === null) {
+                      thumbRefs.current.delete(screenshot.name);
+                    } else {
+                      thumbRefs.current.set(screenshot.name, element);
+                    }
+                  }}
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-secondary text-foreground">
+                    {screenshot.name}
+                  </p>
+                  <p className="truncate text-meta text-muted-foreground">
+                    {formatDate(screenshot.modified)}
+                  </p>
+                </div>
               </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
 
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {group.shots.map((screenshot) => (
-                  <ScreenshotThumb
-                    key={screenshot.name}
-                    instanceId={instance.id}
-                    screenshot={screenshot}
-                    selected={selected.has(screenshot.name)}
-                    showCheckbox={selecting}
-                    onToggleSelect={toggleSelect}
-                    onOpen={openViewer}
-                    buttonRef={(element) => {
-                      if (element === null) {
-                        thumbRefs.current.delete(screenshot.name);
-                      } else {
-                        thumbRefs.current.set(screenshot.name, element);
-                      }
-                    }}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
-        </VirtualList>
-      )}
+      <p
+        role="status"
+        aria-live="polite"
+        className="shrink-0 text-meta text-muted-foreground"
+      >
+        {footerText}
+      </p>
 
       {/* The full-size viewer. */}
       {viewerIndex !== null && shots !== null && (
@@ -388,7 +424,7 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
           <AlertDialogHeader>
             <AlertDialogTitle>
               {deleteNames !== null && deleteNames.length === 1
-                ? `Delete screenshot '${deleteNames[0]}'?`
+                ? `Delete screenshot “${deleteNames[0]}”?`
                 : `Delete ${deleteNames?.length ?? 0} screenshots?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
@@ -412,7 +448,11 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
             >
               {deleting ? (
                 <>
-                  <LoaderCircle className="animate-spin" />
+                  <LoaderCircle
+                    className="animate-spin"
+                    strokeWidth={1.75}
+                    aria-hidden
+                  />
                   Deleting…
                 </>
               ) : (
@@ -426,26 +466,20 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
   );
 }
 
-/** Skeleton rows shaped like the gallery, shown while the list loads. */
+/** Skeleton tiles shaped like the gallery, shown while the list loads. */
 function ScreenshotsSkeleton() {
   return (
     <div
       aria-busy="true"
       aria-live="polite"
-      className="flex min-h-0 flex-1 flex-col gap-5 overflow-hidden"
+      className="shots-skeleton"
     >
       <span className="sr-only">Loading screenshots</span>
-      {[0, 1].map((group) => (
-        <div key={group} className="flex flex-col gap-2.5">
-          <div className="skeleton h-3 w-40 animate-pulse rounded bg-surface-variant" />
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {Array.from({ length: group === 0 ? 4 : 3 }).map((_, index) => (
-              <div
-                key={index}
-                className="skeleton aspect-video w-full animate-pulse rounded-md bg-surface-variant"
-              />
-            ))}
-          </div>
+      {Array.from({ length: 8 }).map((_, index) => (
+        <div key={index} className="flex min-w-0 flex-col gap-2" aria-hidden>
+          <div className="skeleton aspect-video w-full rounded-md" />
+          <div className="skeleton h-3.5 w-3/4 rounded" />
+          <div className="skeleton h-2.5 w-1/2 rounded" />
         </div>
       ))}
     </div>

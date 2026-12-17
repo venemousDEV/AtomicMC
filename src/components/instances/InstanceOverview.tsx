@@ -1,22 +1,25 @@
-// Overview tab for one instance: play statistics, autosaving notes, quick
-// actions and recently played worlds.
+// Overview tab for one instance: the key facts about the instance, its game
+// folder, autosaving notes, quick actions and recently played worlds.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Copy,
   FileArchive,
   FolderOpen,
+  Globe,
   LoaderCircle,
   PackageOpen,
   Share2,
-  Trees,
 } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 
 import { ErrorState } from "@/components/ErrorState";
-import { LoadingSkeleton } from "@/components/LoadingSkeleton";
-import { formatLastPlayed, formatPlayTime } from "@/components/instances/instanceFormat";
+import {
+  formatLastPlayed,
+  formatLoaderName,
+  formatPlayTime,
+} from "@/components/instances/instanceFormat";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -26,6 +29,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import { updateInstance, type Instance } from "@/lib/instances";
 import { formatWorldSize, listWorlds, type World } from "@/lib/worlds";
 
@@ -42,6 +46,28 @@ interface InstanceOverviewProps {
   onExport: (kind: "mrpack" | "zip") => void;
   /** Opens the instance's game folder. */
   onOpenFolder: () => void;
+}
+
+/** Formats a millisecond timestamp as a short date like "Nov 2, 2026". */
+function formatCreatedDate(timestamp: number): string {
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return "Unknown";
+  return new Date(timestamp).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+/** One label/value row of the overview facts. */
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-t border-border py-3 first:border-t-0">
+      <span className="shrink-0 text-secondary text-muted-foreground">{label}</span>
+      <span className="min-w-0 truncate text-right text-secondary text-foreground">
+        {value}
+      </span>
+    </div>
+  );
 }
 
 /** The first tab of an instance page. */
@@ -149,46 +175,69 @@ export function InstanceOverview({
     void loadWorlds();
   }, [loadWorlds]);
 
+  const showWorldsSkeleton = useDelayedLoading(worlds === null && worldsError === null);
+
   const recentWorlds = (worlds ?? [])
     .filter((world) => world.lastPlayed !== null)
     .sort((left, right) => (right.lastPlayed ?? 0) - (left.lastPlayed ?? 0))
     .slice(0, 3);
 
+  const loaderValue =
+    instance.loader === "none"
+      ? "Vanilla"
+      : `${formatLoaderName(instance.loader)}${
+          instance.loaderVersion ? ` ${instance.loaderVersion}` : ""
+        }`;
+
   return (
-    <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <section className="flex flex-col gap-1 rounded-md border border-border bg-surface-container p-3.5">
-          <span className="text-[12px] leading-4 text-muted-foreground">Last played</span>
-          <span className="text-[15px] font-bold leading-5 text-foreground">
-            {formatLastPlayed(instance.lastPlayed)}
-          </span>
-          <span className="text-[12px] leading-4 text-muted-foreground">
-            {instance.lastPlayed === null
-              ? "This instance has not been played yet"
-              : new Date(instance.lastPlayed).toLocaleString()}
-          </span>
-        </section>
+    <div className="flex flex-col gap-5 pb-1">
+      <h2 className="text-title font-medium text-foreground">Overview</h2>
 
-        <section className="flex flex-col gap-1 rounded-md border border-border bg-surface-container p-3.5">
-          <span className="text-[12px] leading-4 text-muted-foreground">Total playtime</span>
-          <span className="text-[15px] font-bold leading-5 text-foreground tabular-nums">
-            {formatPlayTime(instance.playTime)}
-          </span>
-          <span className="text-[12px] leading-4 text-muted-foreground">
-            Total time spent in Minecraft
-          </span>
-        </section>
-      </div>
+      <section aria-label="Instance details" className="flex flex-col">
+        <InfoRow label="Minecraft" value={instance.mcVersion} />
+        <InfoRow label="Mod loader" value={loaderValue} />
+        <InfoRow label="Java" value={instance.javaPath ?? "Automatic"} />
+        <InfoRow label="Last played" value={formatLastPlayed(instance.lastPlayed)} />
+        <InfoRow
+          label="Play time"
+          value={formatPlayTime(instance.playTime) || "Not played yet"}
+        />
+        <InfoRow label="Created" value={formatCreatedDate(instance.created)} />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-3">
+          <span className="text-secondary text-muted-foreground">Game folder</span>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={onOpenFolder}
+            disabled={busy}
+          >
+            <FolderOpen strokeWidth={1.75} aria-hidden />
+            Open folder
+          </Button>
+        </div>
+      </section>
 
-      <section className="flex flex-col gap-2">
+      <section className="flex flex-col gap-2 border-t border-border pt-4">
         <div className="flex items-center justify-between gap-3">
-          <Label htmlFor="instance-overview-notes">Notes</Label>
-          <span className="flex items-center gap-1 text-[12px] text-muted-foreground" aria-live="polite">
-            {notesState === "saving" && <LoaderCircle className="size-3 animate-spin" />}
-            {notesState === "saving" && "Saving…"}
+          <Label htmlFor="instance-overview-notes">Notes (optional)</Label>
+          <span
+            className="flex min-h-10 items-center gap-1.5 text-meta text-muted-foreground"
+            aria-live="polite"
+          >
+            {notesState === "saving" && (
+              <>
+                <LoaderCircle className="size-3 animate-spin" strokeWidth={1.75} aria-hidden />
+                Saving…
+              </>
+            )}
             {notesState === "saved" && "Saved"}
             {notesState === "error" && (
-              <Button variant="link" size="xs" onClick={() => queueNotesSave(notes)}>
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
+                onClick={() => queueNotesSave(notes)}
+              >
                 Retry
               </Button>
             )}
@@ -199,16 +248,19 @@ export function InstanceOverview({
           value={notes}
           onChange={(event) => handleNotesChange(event.target.value)}
           onBlur={handleNotesBlur}
-          placeholder="What this instance is for, seed, to-do…"
+          placeholder="Anything worth remembering about this instance"
           maxLength={2000}
-          className="min-h-28 resize-y"
+          className="min-h-24 resize-y"
         />
       </section>
 
-      <section className="flex flex-col gap-2">
-        <h2 className="text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase">
-          Quick actions
-        </h2>
+      <section className="flex flex-col gap-3 border-t border-border pt-4">
+        <div>
+          <h3 className="text-body font-medium text-foreground">Quick actions</h3>
+          <p className="mt-0.5 text-meta text-muted-foreground">
+            Duplicate this instance or export it as a file.
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
@@ -216,84 +268,79 @@ export function InstanceOverview({
             onClick={onDuplicate}
             disabled={busy}
           >
-            <Copy />
+            <Copy strokeWidth={1.75} aria-hidden />
             Duplicate
           </Button>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button type="button" variant="secondary" disabled={busy}>
-                <Share2 />
+                <Share2 strokeWidth={1.75} aria-hidden />
                 Export
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
               <DropdownMenuItem onSelect={() => onExport("mrpack")} disabled={busy}>
-                <PackageOpen />
+                <PackageOpen strokeWidth={1.75} aria-hidden />
                 Export as .mrpack
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => onExport("zip")} disabled={busy}>
-                <FileArchive />
+                <FileArchive strokeWidth={1.75} aria-hidden />
                 Export as .zip
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={onOpenFolder}
-            disabled={busy}
-          >
-            <FolderOpen />
-            Open folder
-          </Button>
         </div>
       </section>
 
-      <section className="flex flex-col gap-2">
+      <section className="flex flex-col gap-2 border-t border-border pt-4">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase">
-            Recently played worlds
-          </h2>
-          <Button asChild variant="link" size="sm">
-            <Link to={`/instances/${encodeURIComponent(instance.id)}/worlds`}>View all worlds</Link>
+          <h3 className="text-body font-medium text-foreground">Recently played worlds</h3>
+          <Button asChild variant="link" size="xs">
+            <Link to={`/instances/${encodeURIComponent(instance.id)}/worlds`}>
+              View all worlds
+            </Link>
           </Button>
         </div>
 
         {worldsError !== null ? (
           <ErrorState
             message="Could not load recently played worlds."
+            details={worldsError}
             onRetry={() => void loadWorlds()}
-            className="min-h-32"
+            className="border-0 bg-transparent py-6"
           />
         ) : worlds === null ? (
-          <LoadingSkeleton variant="rows" count={2} />
+          showWorldsSkeleton ? (
+            <RecentWorldsSkeleton />
+          ) : (
+            <div aria-busy="true" className="min-h-24" />
+          )
         ) : recentWorlds.length === 0 ? (
-          <div className="rounded-md border border-dashed border-border px-4 py-6 text-center text-[13px] text-muted-foreground">
+          <div className="rounded-lg border border-border bg-card px-4 py-6 text-center text-secondary text-muted-foreground">
             No recently played worlds yet.
           </div>
         ) : (
-          <div className="overflow-hidden rounded-md border border-border bg-surface-container">
+          <div className="overflow-hidden rounded-lg border border-border bg-card">
             {recentWorlds.map((world) => (
               <div
                 key={world.folder}
-                className="flex items-center justify-between gap-3 border-b border-outline-variant px-3.5 py-2.5 last:border-b-0"
+                className="flex items-center justify-between gap-3 border-t border-border px-3 py-2.5 first:border-t-0"
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-surface-variant text-link">
-                    <Trees className="size-4" aria-hidden />
-                  </div>
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                    <Globe className="size-4" strokeWidth={1.75} aria-hidden />
+                  </span>
                   <div className="min-w-0">
-                    <p className="truncate text-[15px] font-bold leading-5 text-foreground">
+                    <p className="truncate text-body font-medium text-foreground">
                       {world.name}
                     </p>
-                    <p className="truncate text-[12px] leading-4 text-muted-foreground">
+                    <p className="truncate text-meta text-muted-foreground">
                       {formatWorldSize(world.size)}
                     </p>
                   </div>
                 </div>
-                <span className="shrink-0 text-[12px] text-muted-foreground tabular-nums">
+                <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
                   {formatLastPlayed(world.lastPlayed)}
                 </span>
               </div>
@@ -301,6 +348,32 @@ export function InstanceOverview({
           </div>
         )}
       </section>
+    </div>
+  );
+}
+
+/** Placeholder rows for the recent-worlds list while it loads. */
+function RecentWorldsSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-live="polite"
+      className="overflow-hidden rounded-lg border border-border bg-card"
+    >
+      <span className="sr-only">Loading recently played worlds</span>
+      {Array.from({ length: 2 }).map((_, index) => (
+        <div
+          key={index}
+          className="flex items-center gap-3 border-t border-border px-3 py-2.5 first:border-t-0"
+          aria-hidden
+        >
+          <div className="skeleton size-10 shrink-0 rounded-md" />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className="skeleton h-3 w-32 max-w-full rounded-sm" />
+            <div className="skeleton h-2.5 w-20 max-w-full rounded-sm" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

@@ -1,9 +1,10 @@
-// The "Servers" tab of the instance page: shows and edits the instance's
-// multiplayer server list (servers.dat). The backend does not ping servers,
-// so the list shows only the name, address and stored icon.
+// The "Servers" side of the Worlds and servers tab: shows and edits the
+// instance's multiplayer server list (servers.dat). The backend does not ping
+// servers, so rows show only the name, address and stored icon.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  EllipsisVertical,
   LoaderCircle,
   Pencil,
   Plus,
@@ -12,12 +13,11 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { cn } from "cn";
 
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
-import { FramedTable } from "@/components/instances/FramedTable";
 import { ServerFormSlideOver } from "@/components/instances/ServerFormSlideOver";
+import { WorldsServersHeader } from "@/components/instances/WorldsServersHeader";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,23 +29,36 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { DataTableFrame, DataTableHead, DataTableRow } from "@/components/ui/data-table";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { SearchField } from "@/components/ui/search-field";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { VirtualList } from "@/components/ui/virtual-list";
+import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import type { Instance } from "@/lib/instances";
 import { listServers, saveServers, type GameServer } from "@/lib/servers";
-
-/** The column template shared by the table header and every row. */
-const TABLE_COLUMNS = "grid-cols-[40px_minmax(0,1fr)_160px]";
 
 interface ServersPanelProps {
   /** The instance whose server list is edited. */
   instance: Instance;
 }
 
-/** The servers tab: a framed list with add, edit and remove actions. */
+/** The servers side of the Worlds and servers tab. */
 export function ServersPanel({ instance }: ServersPanelProps) {
   const [servers, setServers] = useState<GameServer[] | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [query, setQuery] = useState("");
   /** Whether the add/edit slide-over is open. */
   const [formOpen, setFormOpen] = useState(false);
   /** The index of the server being edited; null when adding a server. */
@@ -54,18 +67,29 @@ export function ServersPanel({ instance }: ServersPanelProps) {
   const [removeIndex, setRemoveIndex] = useState<number | null>(null);
   const [removing, setRemoving] = useState(false);
 
+  const showSkeleton = useDelayedLoading(loading);
+  const requestId = useRef(0);
+
   /** Loads the server list from servers.dat. */
   const refresh = useCallback(
-    async (showSkeleton = false) => {
-      if (showSkeleton) setServers(null);
+    async (showSkeletonOnStart = false) => {
+      const request = ++requestId.current;
+      if (showSkeletonOnStart) {
+        setLoading(true);
+        setServers(null);
+      }
       setError(null);
       setRefreshing(true);
       try {
-        setServers(await listServers(instance.id));
+        const list = await listServers(instance.id);
+        if (request === requestId.current) setServers(list);
       } catch (err: unknown) {
-        setError(String(err));
+        if (request === requestId.current) setError(String(err));
       } finally {
-        setRefreshing(false);
+        if (request === requestId.current) {
+          setRefreshing(false);
+          if (showSkeletonOnStart) setLoading(false);
+        }
       }
     },
     [instance.id],
@@ -106,12 +130,17 @@ export function ServersPanel({ instance }: ServersPanelProps) {
     try {
       await saveServers(instance.id, nextServers);
       setServers(nextServers);
-      toast.success(editIndex === null ? `Added server “${server.name}”` : `Saved server “${server.name}”`);
+      toast.success(
+        editIndex === null
+          ? `Added server “${server.name}”`
+          : `Saved server “${server.name}”`,
+      );
       return true;
     } catch (err: unknown) {
-      toast.error(editIndex === null ? "Could not add the server" : "Could not save the server", {
-        description: String(err),
-      });
+      toast.error(
+        editIndex === null ? "Could not add the server" : "Could not save the server",
+        { description: String(err) },
+      );
       return false;
     }
   }
@@ -138,161 +167,197 @@ export function ServersPanel({ instance }: ServersPanelProps) {
   const editingServer = editIndex === null ? null : (servers?.[editIndex] ?? null);
   const removeTarget = removeIndex === null ? null : (servers?.[removeIndex] ?? null);
 
+  const needle = query.trim().toLowerCase();
+  const indexedServers = (servers ?? []).map((server, index) => ({ server, index }));
+  const filteredServers = indexedServers.filter(
+    ({ server }) =>
+      needle === "" ||
+      server.name.toLowerCase().includes(needle) ||
+      server.ip.toLowerCase().includes(needle),
+  );
+
+  const showTable =
+    !showSkeleton &&
+    error === null &&
+    servers !== null &&
+    servers.length > 0 &&
+    filteredServers.length > 0;
+
+  let footerText = "Loading servers";
+  if (!loading && !showSkeleton) {
+    if (error !== null) {
+      footerText = "Servers not loaded";
+    } else if (servers === null) {
+      footerText = "Loading servers";
+    } else if (servers.length === 0) {
+      footerText = "0 servers";
+    } else if (filteredServers.length === 0) {
+      footerText = `0 of ${servers.length} servers`;
+    } else {
+      footerText = `Showing 1 to ${filteredServers.length} of ${servers.length} servers`;
+    }
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      {/* Header row: the list title and its primary add action. */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <h2 className="text-[15px] font-bold leading-5 text-foreground">Multiplayer Servers</h2>
-          {servers !== null && (
-            <span className="text-[12px] leading-4 text-muted-foreground tabular-nums">
-              {servers.length} configured
-            </span>
-          )}
-        </div>
+      <WorldsServersHeader instanceId={instance.id} active="servers" />
 
-        <div className="flex shrink-0 items-center gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => void refresh()}
-            disabled={refreshing}
-            aria-label="Reload the server list"
-            title="Reload the server list"
-          >
-            <RefreshCw className={refreshing ? "animate-spin" : undefined} />
-          </Button>
-          <Button type="button" onClick={openAddForm} disabled={servers === null}>
-            <Plus />
-            Add server
-          </Button>
-        </div>
+      <div className="flex h-10 shrink-0 flex-wrap items-center gap-2">
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          placeholder="servers"
+          disabled={servers !== null && servers.length === 0}
+          className="min-w-48 flex-1"
+        />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon"
+              onClick={() => void refresh()}
+              disabled={refreshing || loading}
+              aria-label="Reload the server list"
+            >
+              <RefreshCw
+                className={refreshing ? "animate-spin" : undefined}
+                strokeWidth={1.75}
+                aria-hidden
+              />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">Reload the server list</TooltipContent>
+        </Tooltip>
+        <Button type="button" onClick={openAddForm} disabled={servers === null}>
+          <Plus strokeWidth={1.75} aria-hidden />
+          Add server
+        </Button>
       </div>
 
-      {/* The one framed list: its body swaps by state. */}
-      <FramedTable
-        template={TABLE_COLUMNS}
-        headers={[
-          { label: "" },
-          { label: "Server" },
-          { label: "Actions", className: "pr-2 text-right" },
-        ]}
-      >
-        {error !== null ? (
+      <DataTableFrame className="servers-frame min-h-0 flex-1">
+        {showSkeleton ? (
+          <ServersTableSkeleton />
+        ) : loading && servers === null && error === null ? (
+          <div aria-busy="true" className="min-h-48 flex-1" />
+        ) : error !== null ? (
           <ErrorState
-            message={`Could not load the servers. ${error}`}
+            message="Couldn't read the server list. The file may be out of date."
+            details={error}
             onRetry={() => void refresh(true)}
-            className="m-4 flex-1 border-0"
+            className="flex-1 border-0"
           />
         ) : servers === null ? (
-          <div
-            aria-busy="true"
-            aria-live="polite"
-            className="flex min-h-0 flex-1 flex-col divide-y divide-outline-variant"
-          >
-            <span className="sr-only">Loading servers</span>
-            {Array.from({ length: 6 }).map((_, index) => (
-              <div
-                key={index}
-                className="grid grid-cols-[40px_minmax(0,1fr)_160px] items-center px-4 py-3"
-              >
-                <div className="skeleton size-10 animate-pulse rounded-md bg-surface-variant" />
-                <div className="flex min-w-0 items-center gap-2 pr-3">
-                  <div className="skeleton h-3.5 w-28 max-w-full animate-pulse rounded bg-surface-variant" />
-                  <div className="skeleton h-3.5 w-36 max-w-full animate-pulse rounded bg-surface-variant" />
-                </div>
-                <div className="skeleton ml-auto h-8 w-28 animate-pulse rounded-md bg-surface-variant" />
-              </div>
-            ))}
-          </div>
+          <div aria-busy="true" className="min-h-48 flex-1" />
         ) : servers.length === 0 ? (
           <EmptyState
             title="No servers yet"
             description="Add a server to this instance's multiplayer list."
-            action={{ label: "Add server", onClick: openAddForm }}
-            className="m-4 flex-1 border-0"
+            action={{
+              label: "Add server",
+              onClick: openAddForm,
+              icon: <Plus strokeWidth={1.75} aria-hidden />,
+            }}
+            className="flex-1"
           />
-        ) : (
-          <VirtualList
-            items={servers}
-            getItemKey={(server, index) => `${index}:${server.name}:${server.ip}`}
-            estimateSize={() => 64}
-            className="min-h-0 flex-1"
-            rowClassName="border-b border-outline-variant last:border-b-0"
-            measure
-            ariaLabel="Multiplayer servers"
-          >
-            {(server, index) => (
-              <div
-                className={cn(
-                  "grid items-center px-4 py-3 transition-state hover:bg-surface-container-high/40",
-                  TABLE_COLUMNS,
-                )}
-              >
-                {server.icon !== "" ? (
-                  <img
-                    src={`data:image/png;base64,${server.icon}`}
-                    alt=""
-                    className="size-10 shrink-0 rounded-md border border-border bg-surface-container object-cover"
-                    loading="lazy"
-                  />
-                ) : (
-                  <div
-                    className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-surface-container-high text-muted-foreground"
-                    aria-hidden
-                  >
-                    <ServerIconGlyph className="size-5" strokeWidth={1.75} />
+        ) : filteredServers.length === 0 ? (
+          <EmptyState
+            title={`No servers match “${query.trim()}”`}
+            description="Try a different name or address."
+            action={{
+              label: "Clear search",
+              onClick: () => setQuery(""),
+              variant: "secondary",
+            }}
+            className="flex-1"
+          />
+        ) : showTable ? (
+          <>
+            <DataTableHead className="servers-grid">
+              <span aria-hidden />
+              <span className="truncate">Server</span>
+              <span aria-hidden />
+            </DataTableHead>
+            <VirtualList
+              items={filteredServers}
+              getItemKey={({ server, index }) => `${index}:${server.name}:${server.ip}`}
+              estimateSize={() => 64}
+              className="min-h-0 flex-1"
+              ariaLabel="Multiplayer servers"
+            >
+              {({ server, index }) => (
+                <DataTableRow className="servers-grid dt-row-grid">
+                  {server.icon !== "" ? (
+                    <img
+                      src={`data:image/png;base64,${server.icon}`}
+                      alt=""
+                      className="size-10 shrink-0 rounded-md border border-border bg-muted object-cover"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <span
+                      className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"
+                      aria-hidden
+                    >
+                      <ServerIconGlyph className="size-5" strokeWidth={1.75} />
+                    </span>
+                  )}
+
+                  <div className="min-w-0">
+                    <p className="truncate text-body font-medium text-foreground">
+                      {server.name}
+                    </p>
+                    <p className="truncate font-mono text-meta text-muted-foreground">
+                      {server.ip}
+                    </p>
                   </div>
-                )}
 
-                <div className="flex min-w-0 items-center gap-2 pr-3">
-                  <p
-                    className="max-w-[55%] truncate text-[13px] font-bold leading-[18px] text-foreground"
-                    title={server.name}
-                  >
-                    {server.name}
-                  </p>
-                  <p
-                    className="min-w-0 flex-1 truncate font-mono text-[11px] leading-4 text-muted-foreground"
-                    title={server.ip}
-                  >
-                    {server.ip}
-                  </p>
-                </div>
+                  <div className="flex justify-end">
+                    <DropdownMenu>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`${server.name} actions`}
+                            >
+                              <EllipsisVertical strokeWidth={1.75} aria-hidden />
+                            </Button>
+                          </DropdownMenuTrigger>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom">More actions</TooltipContent>
+                      </Tooltip>
+                      <DropdownMenuContent align="end" className="min-w-44">
+                        <DropdownMenuItem onSelect={() => openEditForm(index)}>
+                          <Pencil strokeWidth={1.75} aria-hidden />
+                          Edit server
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => setRemoveIndex(index)}
+                        >
+                          <Trash2 strokeWidth={1.75} aria-hidden />
+                          Remove server
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </DataTableRow>
+              )}
+            </VirtualList>
+          </>
+        ) : null}
+      </DataTableFrame>
 
-                <div className="flex items-center justify-end gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => openEditForm(index)}
-                    aria-label={`Edit ${server.name}`}
-                  >
-                    <Pencil />
-                    Edit
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-destructive-text hover:bg-destructive hover:text-destructive-foreground"
-                    onClick={() => setRemoveIndex(index)}
-                    aria-label={`Remove ${server.name}`}
-                  >
-                    <Trash2 />
-                    Remove
-                  </Button>
-                </div>
-              </div>
-            )}
-          </VirtualList>
-        )}
-
-        <div className="flex shrink-0 items-center justify-end border-t border-outline-variant bg-surface-variant/30 px-4 py-2 text-[12px] leading-4 text-muted-foreground">
-          Server list synchronized with <code className="ml-1 font-mono text-[11px] text-link">servers.dat</code>
-        </div>
-      </FramedTable>
+      <p
+        role="status"
+        aria-live="polite"
+        className="shrink-0 text-meta text-muted-foreground"
+      >
+        {footerText}
+      </p>
 
       <ServerFormSlideOver
         open={formOpen}
@@ -312,7 +377,7 @@ export function ServersPanel({ instance }: ServersPanelProps) {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove server '{removeTarget?.name}'?</AlertDialogTitle>
+            <AlertDialogTitle>Remove server “{removeTarget?.name}”?</AlertDialogTitle>
             <AlertDialogDescription>
               This removes the server from this instance's multiplayer list. This action cannot be
               undone.
@@ -333,7 +398,11 @@ export function ServersPanel({ instance }: ServersPanelProps) {
             >
               {removing ? (
                 <>
-                  <LoaderCircle className="animate-spin" />
+                  <LoaderCircle
+                    className="animate-spin"
+                    strokeWidth={1.75}
+                    aria-hidden
+                  />
                   Removing…
                 </>
               ) : (
@@ -343,6 +412,29 @@ export function ServersPanel({ instance }: ServersPanelProps) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+  );
+}
+
+/** Skeleton rows shaped like the server list, shown while it loads. */
+function ServersTableSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-live="polite"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+    >
+      <span className="sr-only">Loading servers</span>
+      {Array.from({ length: 6 }).map((_, index) => (
+        <div key={index} className="dt-row servers-grid dt-row-grid" aria-hidden>
+          <div className="skeleton size-10 rounded-md" />
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="skeleton h-3.5 w-28 max-w-full rounded" />
+            <div className="skeleton h-2.5 w-40 max-w-full rounded" />
+          </div>
+          <div className="skeleton ml-auto size-10 rounded-md" />
+        </div>
+      ))}
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { GameServer } from "@/lib/servers";
+import { cn } from "cn";
 
 interface ServerFormSlideOverProps {
   /** Whether the panel is open. */
@@ -100,17 +101,17 @@ export function ServerFormSlideOver({
           <Button type="submit" form="server-form" disabled={saving}>
             {saving ? (
               <>
-                <LoaderCircle className="animate-spin" />
+                <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden />
                 Saving…
               </>
             ) : editing ? (
               <>
-                <Save />
+                <Save strokeWidth={1.75} aria-hidden />
                 Save server
               </>
             ) : (
               <>
-                <Plus />
+                <Plus strokeWidth={1.75} aria-hidden />
                 Add server
               </>
             )}
@@ -126,7 +127,7 @@ export function ServerFormSlideOver({
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor="server-name">Name</Label>
-            <span className="text-[11px] leading-4 text-muted-foreground">Required</span>
+            <span className="text-meta text-muted-foreground">Required</span>
           </div>
           <Input
             id="server-name"
@@ -143,7 +144,10 @@ export function ServerFormSlideOver({
           />
           <p
             id="server-name-help"
-            className={nameError === null ? "text-[11px] leading-4 text-muted-foreground" : "text-[11px] leading-4 text-destructive-text"}
+            className={cn(
+              "text-meta",
+              nameError === null ? "text-muted-foreground" : "text-danger",
+            )}
           >
             {nameError ?? "The name shown in Minecraft's server list."}
           </p>
@@ -152,7 +156,7 @@ export function ServerFormSlideOver({
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor="server-address">Address</Label>
-            <span className="text-[11px] leading-4 text-muted-foreground">Required</span>
+            <span className="text-meta text-muted-foreground">Required</span>
           </div>
           <Input
             id="server-address"
@@ -171,7 +175,10 @@ export function ServerFormSlideOver({
           />
           <p
             id="server-address-help"
-            className={addressError === null ? "text-[11px] leading-4 text-muted-foreground" : "text-[11px] leading-4 text-destructive-text"}
+            className={cn(
+              "text-meta",
+              addressError === null ? "text-muted-foreground" : "text-danger",
+            )}
           >
             {addressError ?? "A hostname or IP address with an optional port."}
           </p>

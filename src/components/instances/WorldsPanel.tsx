@@ -1,27 +1,23 @@
-// The "Worlds" tab of the instance page: lists the worlds in the instance's
-// saves folder with their picture, name, game mode, last-played time and
-// size, plus backup, open-folder and delete actions.
+// The "Worlds" side of the Worlds and servers tab: lists the worlds in the
+// instance's saves folder with their picture, name, game mode, last-played
+// time and size, plus backup, open-folder and delete actions.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Archive,
+  EllipsisVertical,
   FolderOpen,
-  FolderSymlink,
   Globe,
   LoaderCircle,
   Play,
-  Search,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
-import { FramedTable } from "@/components/instances/FramedTable";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { VirtualList } from "@/components/ui/virtual-list";
+import { WorldsServersHeader } from "@/components/instances/WorldsServersHeader";
+import { formatLastPlayed } from "@/components/instances/instanceFormat";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,6 +28,23 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { DataTableFrame, DataTableHead, DataTableRow } from "@/components/ui/data-table";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { SearchField } from "@/components/ui/search-field";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { VirtualList } from "@/components/ui/virtual-list";
+import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import { openInstancePath, type Instance } from "@/lib/instances";
 import {
   backupWorld,
@@ -41,15 +54,6 @@ import {
   readWorldIcon,
   type World,
 } from "@/lib/worlds";
-import { cn } from "cn";
-
-/** The column template shared by the header and every row. Below the `lg`
- *  window width the "Last played" and "Size" columns hide, so the table still
- *  fits at the 900px minimum window size without clipping the row actions. */
-const TABLE_COLUMNS =
-  "grid-cols-[40px_minmax(0,1fr)_90px_130px] lg:grid-cols-[40px_minmax(0,1fr)_90px_110px_80px_130px]";
-/** Cells that only exist in the wide (lg) column template. */
-const WIDE_ONLY_CELL = "hidden lg:block";
 
 interface WorldsPanelProps {
   /** The instance whose worlds are listed. */
@@ -60,9 +64,10 @@ interface WorldsPanelProps {
   playing: boolean;
 }
 
-/** The worlds tab: one row per world with its actions. */
+/** The worlds side of the Worlds and servers tab. */
 export function WorldsPanel({ instance, onPlay, playing }: WorldsPanelProps) {
   const [worlds, setWorlds] = useState<World[] | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   /** The world whose backup/delete is currently running. */
@@ -70,15 +75,25 @@ export function WorldsPanel({ instance, onPlay, playing }: WorldsPanelProps) {
   /** The world the delete confirmation dialog is open for. */
   const [deleting, setDeleting] = useState<World | null>(null);
 
+  const showSkeleton = useDelayedLoading(loading);
+  const requestId = useRef(0);
+
   /** Reloads the world list (after deletes). */
   const refresh = useCallback(
-    async (showSkeleton = false) => {
-      if (showSkeleton) setWorlds(null);
+    async (showSkeletonOnStart = false) => {
+      const request = ++requestId.current;
+      if (showSkeletonOnStart) {
+        setLoading(true);
+        setWorlds(null);
+      }
       setError(null);
       try {
-        setWorlds(await listWorlds(instance.id));
+        const list = await listWorlds(instance.id);
+        if (request === requestId.current) setWorlds(list);
       } catch (err: unknown) {
-        setError(String(err));
+        if (request === requestId.current) setError(String(err));
+      } finally {
+        if (showSkeletonOnStart && request === requestId.current) setLoading(false);
       }
     },
     [instance.id],
@@ -147,174 +162,212 @@ export function WorldsPanel({ instance, onPlay, playing }: WorldsPanelProps) {
       world.folder.toLowerCase().includes(needle),
   );
 
+  const showTable =
+    !showSkeleton &&
+    error === null &&
+    worlds !== null &&
+    worlds.length > 0 &&
+    filteredWorlds.length > 0;
+
+  let footerText = "Loading worlds";
+  if (!loading && !showSkeleton) {
+    if (error !== null) {
+      footerText = "Worlds not loaded";
+    } else if (worlds === null) {
+      footerText = "Loading worlds";
+    } else if (worlds.length === 0) {
+      footerText = "0 worlds";
+    } else if (filteredWorlds.length === 0) {
+      footerText = `0 of ${worlds.length} worlds`;
+    } else {
+      footerText = `Showing 1 to ${filteredWorlds.length} of ${worlds.length} worlds`;
+    }
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      {/* Header row: filter box + the saves folder action. */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <div className="relative w-64 max-w-full">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <Input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Filter worlds..."
-            aria-label="Filter worlds"
-            className="pl-8"
-            disabled={worlds !== null && worlds.length === 0}
-          />
-        </div>
+      <WorldsServersHeader instanceId={instance.id} active="worlds" />
 
-        <Button variant="secondary" onClick={() => void handleOpenSavesFolder()}>
-          <FolderSymlink />
-          Open saves folder
+      <div className="flex h-10 shrink-0 flex-wrap items-center gap-2">
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          placeholder="worlds"
+          disabled={worlds !== null && worlds.length === 0}
+          className="min-w-48 flex-1"
+        />
+        <Button
+          type="button"
+          variant="secondary"
+          className="px-3"
+          onClick={() => void handleOpenSavesFolder()}
+        >
+          <FolderOpen strokeWidth={1.75} aria-hidden />
+          Open folder
         </Button>
       </div>
 
-      {/* The one framed table: header stays, the body swaps by state. */}
-      <FramedTable
-        template={TABLE_COLUMNS}
-        headers={[
-          { label: "" },
-          { label: "World" },
-          { label: "Mode" },
-          { label: "Last Played", className: WIDE_ONLY_CELL },
-          { label: "Size", className: WIDE_ONLY_CELL },
-          { label: "Actions", className: "pr-2 text-right" },
-        ]}
-      >
-        {error !== null ? (
+      <DataTableFrame className="worlds-frame min-h-0 flex-1">
+        {showSkeleton ? (
+          <WorldsTableSkeleton />
+        ) : loading && worlds === null && error === null ? (
+          <div aria-busy="true" className="min-h-48 flex-1" />
+        ) : error !== null ? (
           <ErrorState
-            message={`Could not load the worlds. ${error}`}
+            message="Couldn't read the saves folder. The list may be out of date."
+            details={error}
             onRetry={() => void refresh(true)}
-            className="m-4 flex-1 border-0"
+            className="flex-1 border-0"
           />
         ) : worlds === null ? (
-          <WorldsTableSkeleton />
+          <div aria-busy="true" className="min-h-48 flex-1" />
         ) : worlds.length === 0 ? (
           <EmptyState
             title="No worlds yet"
             description="Launch the game to create one."
             action={{
-              label: "Play",
-              icon: playing ? <LoaderCircle className="animate-spin" /> : <Play />,
+              label: playing ? "Starting…" : "Play",
+              icon: playing ? (
+                <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden />
+              ) : (
+                <Play strokeWidth={1.75} aria-hidden />
+              ),
               onClick: onPlay,
               disabled: playing,
             }}
-            className="m-4 flex-1 border-0"
+            className="flex-1"
           />
         ) : filteredWorlds.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-            <p className="text-[13px] leading-[18px] text-muted-foreground">
-              No worlds match “{query.trim()}”.
-            </p>
-            <Button size="sm" variant="secondary" onClick={() => setQuery("")}>
-              Clear search
-            </Button>
-          </div>
-        ) : (
-          <VirtualList
-            items={filteredWorlds}
-            getItemKey={(world) => world.folder}
-            estimateSize={() => 64}
-            className="min-h-0 flex-1"
-            rowClassName="border-b border-outline-variant last:border-b-0"
-            measure
-            ariaLabel="Worlds"
-          >
-            {(world) => (
-              <div
-                className={cn(
-                  "grid items-center px-4 py-3 transition-state hover:bg-surface-container-high/40",
-                  TABLE_COLUMNS,
-                )}
-              >
-                <WorldIcon instanceId={instance.id} world={world} />
-
-                <div className="min-w-0 pr-3">
-                  <p className="truncate text-[13px] font-bold leading-[18px] text-foreground">
-                    {world.name}
-                  </p>
-                  <p
-                    className="truncate font-mono text-[11px] leading-4 text-muted-foreground"
-                    title={world.folder}
+          <EmptyState
+            title={`No worlds match “${query.trim()}”`}
+            description="Try a different name or clear the search."
+            action={{
+              label: "Clear search",
+              onClick: () => setQuery(""),
+              variant: "secondary",
+            }}
+            className="flex-1"
+          />
+        ) : showTable ? (
+          <>
+            <DataTableHead className="worlds-grid">
+              <span aria-hidden />
+              <span className="truncate">World</span>
+              <span className="worlds-col-meta truncate">Last played</span>
+              <span className="worlds-col-meta truncate">Size</span>
+              <span aria-hidden />
+              <span aria-hidden />
+            </DataTableHead>
+            <VirtualList
+              items={filteredWorlds}
+              getItemKey={(world) => world.folder}
+              estimateSize={() => 64}
+              className="min-h-0 flex-1"
+              ariaLabel="Worlds"
+            >
+              {(world) => {
+                const busy = busyFolder === world.folder;
+                return (
+                  <DataTableRow
+                    className="worlds-grid dt-row-grid"
+                    removing={busy && deleting?.folder === world.folder}
                   >
-                    saves/{world.folder}/
-                  </p>
-                </div>
+                    <WorldIcon instanceId={instance.id} world={world} />
 
-                <div>
-                  {world.gameMode !== null ? (
-                    <Badge variant="outline" className={gameModeBadge(world.gameMode)}>
-                      {world.gameMode}
-                    </Badge>
-                  ) : (
-                    <span className="text-[12px] leading-4 text-muted-foreground">—</span>
-                  )}
-                </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-body font-medium text-foreground">
+                        {world.name}
+                      </p>
+                      <p className="dt-secondary truncate text-meta text-muted-foreground">
+                        {world.gameMode ?? "Unknown mode"}
+                      </p>
+                    </div>
 
-                <span
-                  className={cn(
-                    "truncate pr-2 text-[12px] leading-4 text-muted-foreground tabular-nums",
-                    WIDE_ONLY_CELL,
-                  )}
-                >
-                  {formatLastPlayed(world.lastPlayed)}
-                </span>
-                <span
-                  className={cn(
-                    "truncate pr-2 text-[12px] leading-4 text-muted-foreground tabular-nums",
-                    WIDE_ONLY_CELL,
-                  )}
-                >
-                  {formatWorldSize(world.size)}
-                </span>
+                    <span className="worlds-col-meta dt-cell tabular-nums">
+                      {formatLastPlayed(world.lastPlayed)}
+                    </span>
+                    <span className="worlds-col-meta dt-cell tabular-nums">
+                      {formatWorldSize(world.size)}
+                    </span>
 
-                <div className="flex items-center justify-end gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    onClick={() => void handleBackup(world)}
-                    disabled={busyFolder === world.folder}
-                    aria-label={`Back up ${world.name}`}
-                    title="Back up world"
-                  >
-                    {busyFolder === world.folder ? (
-                      <LoaderCircle className="animate-spin" />
-                    ) : (
-                      <Archive />
-                    )}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    onClick={() => void handleOpenWorldFolder(world)}
-                    aria-label={`Open the folder of ${world.name}`}
-                    title="Open world folder"
-                  >
-                    <FolderOpen />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    className="text-destructive-text hover:bg-destructive hover:text-destructive-foreground"
-                    onClick={() => setDeleting(world)}
-                    aria-label={`Delete ${world.name}`}
-                    title="Delete world"
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-              </div>
-            )}
-          </VirtualList>
-        )}
-      </FramedTable>
+                    <div className="flex justify-end">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => void handleOpenWorldFolder(world)}
+                            aria-label={`Open the folder of ${world.name}`}
+                          >
+                            <FolderOpen strokeWidth={1.75} aria-hidden />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom">Open world folder</TooltipContent>
+                      </Tooltip>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <DropdownMenu>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                disabled={busy}
+                                aria-label={`${world.name} actions`}
+                              >
+                                {busy && deleting?.folder !== world.folder ? (
+                                  <LoaderCircle
+                                    className="animate-spin"
+                                    strokeWidth={1.75}
+                                    aria-hidden
+                                  />
+                                ) : (
+                                  <EllipsisVertical strokeWidth={1.75} aria-hidden />
+                                )}
+                              </Button>
+                            </DropdownMenuTrigger>
+                          </TooltipTrigger>
+                          <TooltipContent side="bottom">More actions</TooltipContent>
+                        </Tooltip>
+                        <DropdownMenuContent align="end" className="min-w-44">
+                          <DropdownMenuItem
+                            disabled={busy}
+                            onSelect={() => void handleBackup(world)}
+                          >
+                            <Archive strokeWidth={1.75} aria-hidden />
+                            Back up world
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            variant="destructive"
+                            disabled={busy}
+                            onSelect={() => setDeleting(world)}
+                          >
+                            <Trash2 strokeWidth={1.75} aria-hidden />
+                            Delete world
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </DataTableRow>
+                );
+              }}
+            </VirtualList>
+          </>
+        ) : null}
+      </DataTableFrame>
+
+      <p
+        role="status"
+        aria-live="polite"
+        className="shrink-0 text-meta text-muted-foreground"
+      >
+        {footerText}
+      </p>
 
       <AlertDialog
         open={deleting !== null}
@@ -324,7 +377,7 @@ export function WorldsPanel({ instance, onPlay, playing }: WorldsPanelProps) {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete world '{deleting?.name}'?</AlertDialogTitle>
+            <AlertDialogTitle>Delete world “{deleting?.name}”?</AlertDialogTitle>
             <AlertDialogDescription>
               This permanently removes the world folder from this instance. This action cannot be
               undone — make a backup first if unsure.
@@ -345,7 +398,11 @@ export function WorldsPanel({ instance, onPlay, playing }: WorldsPanelProps) {
             >
               {busyFolder !== null ? (
                 <>
-                  <LoaderCircle className="animate-spin" />
+                  <LoaderCircle
+                    className="animate-spin"
+                    strokeWidth={1.75}
+                    aria-hidden
+                  />
                   Deleting…
                 </>
               ) : (
@@ -357,20 +414,6 @@ export function WorldsPanel({ instance, onPlay, playing }: WorldsPanelProps) {
       </AlertDialog>
     </div>
   );
-}
-
-/**
- * The game-mode badge colors: Survival is the accent color, Creative (and
- * the other neutral modes) is a plain surface, Hardcore is destructive.
- */
-function gameModeBadge(gameMode: string): string {
-  if (gameMode === "Hardcore") {
-    return "border-destructive-text/40 bg-destructive/20 text-destructive-text";
-  }
-  if (gameMode === "Survival") {
-    return "border-link/40 bg-link/15 text-link";
-  }
-  return "border-border bg-surface-variant text-foreground";
 }
 
 /** The world's own picture (icon.png), or a neutral globe placeholder. */
@@ -394,42 +437,22 @@ function WorldIcon({ instanceId, world }: { instanceId: string; world: World }) 
 
   if (icon === null) {
     return (
-      <div className="flex size-8 items-center justify-center rounded-md border border-border bg-surface-variant text-muted-foreground">
-        <Globe className="size-4" aria-hidden />
-      </div>
+      <span
+        className="flex size-10 items-center justify-center rounded-md bg-muted text-muted-foreground"
+        aria-hidden
+      >
+        <Globe className="size-5" strokeWidth={1.75} />
+      </span>
     );
   }
   return (
     <img
       src={icon}
       alt=""
-      className="size-8 rounded-md border border-border object-cover"
+      className="size-10 rounded-md border border-border object-cover"
       loading="lazy"
     />
   );
-}
-
-/** The "last played" column: a short "time ago" text or a date. */
-function formatLastPlayed(lastPlayed: number | null): string {
-  if (lastPlayed === null) return "Never";
-  const elapsed = Date.now() - lastPlayed;
-  const minute = 60 * 1000;
-  const hour = 60 * minute;
-  const day = 24 * hour;
-  if (elapsed < minute) return "Just now";
-  if (elapsed < hour) {
-    const minutes = Math.floor(elapsed / minute);
-    return `${minutes} min ago`;
-  }
-  if (elapsed < day) {
-    const hours = Math.floor(elapsed / hour);
-    return `${hours} hour${hours === 1 ? "" : "s"} ago`;
-  }
-  if (elapsed < 7 * day) {
-    const days = Math.floor(elapsed / day);
-    return `${days} day${days === 1 ? "" : "s"} ago`;
-  }
-  return new Date(lastPlayed).toLocaleDateString();
 }
 
 /** Skeleton rows shaped like the world table, shown while the list loads. */
@@ -438,34 +461,24 @@ function WorldsTableSkeleton() {
     <div
       aria-busy="true"
       aria-live="polite"
-      className="flex min-h-0 flex-1 flex-col divide-y divide-outline-variant overflow-hidden"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
     >
       <span className="sr-only">Loading worlds</span>
       {Array.from({ length: 6 }).map((_, index) => (
-        <div key={index} className={cn("grid items-center px-4 py-3", TABLE_COLUMNS)}>
-          <div className="skeleton size-8 animate-pulse rounded-md bg-surface-variant" />
-          <div className="flex min-w-0 flex-col gap-1.5 pr-3">
-            <div className="skeleton h-3.5 w-32 max-w-full animate-pulse rounded bg-surface-variant" />
-            <div className="skeleton h-2.5 w-40 max-w-full animate-pulse rounded bg-surface-variant" />
+        <div
+          key={index}
+          className="dt-row worlds-grid dt-row-grid"
+          aria-hidden
+        >
+          <div className="skeleton size-10 rounded-md" />
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="skeleton h-3.5 w-32 max-w-full rounded" />
+            <div className="skeleton h-2.5 w-24 max-w-full rounded" />
           </div>
-          <div className="skeleton h-4 w-16 animate-pulse rounded-full bg-surface-variant" />
-          <div
-            className={cn(
-              "skeleton h-3 w-20 animate-pulse rounded bg-surface-variant",
-              WIDE_ONLY_CELL,
-            )}
-          />
-          <div
-            className={cn(
-              "skeleton h-3 w-12 animate-pulse rounded bg-surface-variant",
-              WIDE_ONLY_CELL,
-            )}
-          />
-          <div className="skeleton ml-auto flex gap-1">
-            <div className="skeleton size-6 animate-pulse rounded bg-surface-variant" />
-            <div className="skeleton size-6 animate-pulse rounded bg-surface-variant" />
-            <div className="skeleton size-6 animate-pulse rounded bg-surface-variant" />
-          </div>
+          <div className="worlds-col-meta skeleton h-3 w-20 rounded" />
+          <div className="worlds-col-meta skeleton h-3 w-12 rounded" />
+          <div className="skeleton ml-auto size-10 rounded-md" />
+          <div className="skeleton ml-auto size-10 rounded-md" />
         </div>
       ))}
     </div>

@@ -20,6 +20,11 @@ import {
   BUILT_IN_ICONS,
   useCustomIconUrl,
 } from "@/components/instances/InstanceIcon";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { CUSTOM_ICON } from "@/lib/instances";
 
 /** Image types accepted by the backend icon command. */
@@ -119,7 +124,7 @@ export function IconPicker({
               Cancel
             </Button>
             <Button type="button" onClick={useSelectedIcon}>
-              <Check />
+              <Check strokeWidth={1.75} aria-hidden />
               Use icon
             </Button>
           </>
@@ -127,8 +132,8 @@ export function IconPicker({
       >
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
-            <span className="text-[12px] font-bold leading-4 text-foreground">
-              Custom Graphic
+            <span className="text-body font-medium text-foreground">
+              Custom image
             </span>
             <Button
               type="button"
@@ -136,17 +141,17 @@ export function IconPicker({
               className="h-auto min-h-12 w-full justify-center whitespace-normal border-dashed py-3"
               onClick={() => void handleUpload()}
             >
-              <Upload />
+              <Upload strokeWidth={1.75} aria-hidden />
               Upload custom image
             </Button>
-            <p className="text-center text-[11px] leading-4 text-muted-foreground">
+            <p className="text-center text-meta text-muted-foreground">
               PNG, JPG/JPEG, GIF or WebP up to 2 MB. A 128x128 px square works best.
             </p>
           </div>
 
           <div className="flex items-center gap-3">
             <div className="h-px flex-1 bg-border" />
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+            <span className="text-meta font-medium text-muted-foreground">
               Built-in icons
             </span>
             <div className="h-px flex-1 bg-border" />
@@ -154,7 +159,7 @@ export function IconPicker({
 
           <div className="grid grid-cols-5 gap-3">
             <IconTile
-              title="Default"
+              label="Default"
               selected={pendingIcon === ""}
               onClick={() => {
                 setPendingUploadPath(null);
@@ -165,7 +170,7 @@ export function IconPicker({
             {BUILT_IN_ICONS.map((builtIn) => (
               <IconTile
                 key={builtIn.key}
-                title={builtIn.name}
+                label={builtIn.name}
                 selected={pendingIcon === builtIn.key}
                 onClick={() => {
                   setPendingUploadPath(null);
@@ -177,9 +182,10 @@ export function IconPicker({
             ))}
           </div>
 
-          {(pendingUploadPath !== null || (pendingIcon === CUSTOM_ICON && customUrl !== null)) && (
-            <div className="flex items-center gap-3 rounded-md border border-border bg-surface-container p-3">
-              <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-surface-variant">
+          {(pendingUploadPath !== null ||
+            (pendingIcon === CUSTOM_ICON && customUrl !== null)) && (
+            <div className="flex items-center gap-3 rounded-md border border-border bg-card p-3">
+              <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted">
                 {pendingUploadPath !== null ? (
                   <ImagePlus className="size-5 text-muted-foreground" aria-hidden />
                 ) : customUrl !== null ? (
@@ -187,27 +193,31 @@ export function IconPicker({
                 ) : null}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[12px] font-bold leading-4 text-foreground">
+                <p className="truncate text-secondary font-medium text-foreground">
                   {pendingUploadPath !== null
                     ? "New custom image selected"
                     : "Custom image selected"}
                 </p>
-                <p className="truncate text-[11px] leading-4 text-muted-foreground">
+                <p className="truncate text-meta text-muted-foreground">
                   {pendingUploadPath !== null
                     ? "The image will be saved with this instance."
                     : "The image is stored with this instance."}
                 </p>
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                onClick={handleRemoveCustom}
-                aria-label="Remove custom image"
-                title="Remove custom image"
-              >
-                <Trash2 />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={handleRemoveCustom}
+                    aria-label="Remove custom image"
+                  >
+                    <Trash2 strokeWidth={1.75} aria-hidden />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">Remove custom image</TooltipContent>
+              </Tooltip>
             </div>
           )}
         </div>
@@ -218,13 +228,13 @@ export function IconPicker({
 
 /** One built-in icon in the selection grid. */
 function IconTile({
-  title,
+  label,
   selected,
   onClick,
   Icon,
   iconClassName,
 }: {
-  title: string;
+  label: string;
   selected: boolean;
   onClick: () => void;
   Icon: LucideIcon;
@@ -233,31 +243,33 @@ function IconTile({
   return (
     <button
       type="button"
-      title={title}
-      aria-label={title}
+      aria-label={label}
       aria-pressed={selected}
       onClick={onClick}
       className={cn(
         "relative flex aspect-square min-h-12 items-center justify-center rounded-md border",
         "transition-state outline-none focus-visible:ring-2 focus-visible:ring-ring",
         selected
-          ? "border-border bg-selected"
-          : "border-border bg-surface-container hover:bg-surface-container-high",
+          ? "border-input bg-muted"
+          : "border-border bg-card hover:bg-muted",
       )}
     >
       {selected && (
         <span
           aria-hidden
-          className="absolute inset-y-1.5 left-0 w-[3px] rounded-[2px] bg-indicator"
+          className="absolute inset-y-1.5 left-0 w-1 rounded-sm bg-primary"
         />
       )}
       <Icon
-        className={cn("size-6", selected ? "text-selected-foreground" : (iconClassName ?? "text-link"))}
+        className={cn(
+          "size-6",
+          selected ? "text-foreground" : (iconClassName ?? "text-primary"),
+        )}
         strokeWidth={1.5}
         aria-hidden
       />
       {selected && (
-        <span className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full bg-indicator text-background">
+        <span className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground">
           <Check className="size-2.5" strokeWidth={2.5} aria-hidden />
         </span>
       )}

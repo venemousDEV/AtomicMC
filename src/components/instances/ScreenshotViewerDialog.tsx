@@ -16,6 +16,11 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { copyImageToClipboard } from "@/lib/clipboard";
 import { readScreenshotCached, type Screenshot } from "@/lib/screenshots";
 
@@ -123,48 +128,71 @@ export function ScreenshotViewerDialog({
         }}
       >
         {/* Top bar: the file name, the counter and the actions. */}
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-surface-variant/90 px-5 py-3">
-          <DialogTitle className="flex min-w-0 items-center gap-3 text-[13px] font-bold leading-[18px]">
-            <ImageIcon className="size-4 shrink-0 text-link" aria-hidden />
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-5 py-3">
+          <DialogTitle className="flex min-w-0 items-center gap-3 text-body font-medium">
+            <ImageIcon className="size-4 shrink-0 text-primary" aria-hidden />
             <span className="truncate text-foreground">{current.name}</span>
-            <span className="shrink-0 text-[12px] font-normal text-muted-foreground tabular-nums">
+            <span className="shrink-0 text-meta font-normal text-muted-foreground tabular-nums">
               ({index + 1} of {screenshots.length})
             </span>
           </DialogTitle>
 
           <div className="flex shrink-0 items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={() => void handleCopy()} disabled={copying || dataUrl === null}>
-              {copying ? <LoaderCircle className="animate-spin" /> : <Copy />}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleCopy()}
+              disabled={copying || dataUrl === null}
+            >
+              {copying ? (
+                <LoaderCircle className="animate-spin" aria-hidden />
+              ) : (
+                <Copy strokeWidth={1.75} aria-hidden />
+              )}
               Copy image
             </Button>
             <Button
               variant="ghost"
               size="sm"
-              className="text-destructive-text hover:bg-destructive hover:text-destructive-foreground"
+              className="text-danger hover:bg-muted"
               onClick={() => onDelete(current)}
             >
-              <Trash2 />
+              <Trash2 strokeWidth={1.75} aria-hidden />
               Delete
             </Button>
-            <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close viewer" title="Close viewer">
-              <X />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={onClose}
+                  aria-label="Close viewer"
+                >
+                  <X strokeWidth={1.75} aria-hidden />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">Close viewer</TooltipContent>
+            </Tooltip>
           </div>
         </header>
 
         {/* The picture with the Previous and Next buttons around it. */}
-        <div className="flex min-h-0 flex-1 items-center justify-between gap-4 p-4">
-          <Button
-            variant="secondary"
-            size="icon-lg"
-            onClick={showPrevious}
-            disabled={isFirst}
-            aria-label="Previous screenshot"
-            title="Previous screenshot"
-            className="shrink-0 rounded-full"
-          >
-            <ChevronLeft />
-          </Button>
+        <div className="flex min-h-0 flex-1 items-center justify-between gap-4 bg-background p-4">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="secondary"
+                size="icon-lg"
+                onClick={showPrevious}
+                disabled={isFirst}
+                aria-label="Previous screenshot"
+                className="shrink-0 rounded-full"
+              >
+                <ChevronLeft strokeWidth={1.75} aria-hidden />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="right">Previous screenshot</TooltipContent>
+          </Tooltip>
 
           <div className="flex min-h-0 flex-1 items-center justify-center">
             {dataUrl !== null ? (
@@ -174,21 +202,28 @@ export function ScreenshotViewerDialog({
                 className="max-h-full max-w-full rounded-md border border-border object-contain"
               />
             ) : (
-              <LoaderCircle className="size-5 animate-spin text-muted-foreground" aria-hidden />
+              <LoaderCircle
+                className="size-5 animate-spin text-muted-foreground"
+                aria-hidden
+              />
             )}
           </div>
 
-          <Button
-            variant="secondary"
-            size="icon-lg"
-            onClick={showNext}
-            disabled={isLast}
-            aria-label="Next screenshot"
-            title="Next screenshot"
-            className="shrink-0 rounded-full"
-          >
-            <ChevronRight />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="secondary"
+                size="icon-lg"
+                onClick={showNext}
+                disabled={isLast}
+                aria-label="Next screenshot"
+                className="shrink-0 rounded-full"
+              >
+                <ChevronRight strokeWidth={1.75} aria-hidden />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="left">Next screenshot</TooltipContent>
+          </Tooltip>
         </div>
       </DialogContent>
     </Dialog>

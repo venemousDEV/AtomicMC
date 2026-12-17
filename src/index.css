@@ -1459,6 +1459,114 @@ html.vt-running .page-enter {
   animation: live-pulse var(--loop-pulse) ease-in-out infinite;
 }
 
+/* --- Phase 5: packs, worlds, servers, screenshots, logs and settings ------- */
+
+.packs-grid {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 16px;
+}
+
+.packs-frame .dt-head,
+.worlds-frame .dt-head,
+.servers-frame .dt-head {
+  border-bottom: none;
+}
+
+.worlds-grid {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 40px 40px;
+  align-items: center;
+  gap: 16px;
+}
+
+.worlds-col-meta {
+  display: none;
+}
+
+@container (min-width: 640px) {
+  .worlds-grid {
+    grid-template-columns: 40px minmax(0, 1fr) 110px 80px 40px 40px;
+  }
+
+  .worlds-col-meta {
+    display: block;
+  }
+}
+
+.servers-grid {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 16px;
+}
+
+.shots-grid,
+.shots-skeleton {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 16px;
+  align-content: start;
+}
+
+@container instance-page (max-width: 520px) {
+  .shots-select-label,
+  .shots-folder-label {
+    display: none;
+  }
+}
+
+.log-line {
+  line-height: 18px;
+}
+
+.log-time {
+  min-width: 56px;
+}
+
+.log-level {
+  min-width: 44px;
+}
+
+.settings-list {
+  container: settings / inline-size;
+}
+
+.settings-row {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.settings-row-label {
+  min-width: 0;
+}
+
+.settings-row-control {
+  width: 100%;
+  min-width: 0;
+}
+
+@container settings (min-width: 620px) {
+  .settings-row:not([data-wide="true"]) {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+  }
+
+  .settings-row:not([data-wide="true"]) .settings-row-label {
+    flex: 1 1 0%;
+    max-width: 320px;
+  }
+
+  .settings-row:not([data-wide="true"]) .settings-row-control {
+    flex: none;
+    width: 320px;
+  }
+}
+
 /* --- Reduced motion ------------------------------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {

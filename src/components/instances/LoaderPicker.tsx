@@ -147,17 +147,13 @@ export function LoaderPicker({
             </SelectContent>
           </Select>
           {versionError !== undefined && (
-            <p
-              id="loader-version-error"
-              role="alert"
-              className="text-[12px] leading-4 text-destructive-text"
-            >
+            <p id="loader-version-error" role="alert" className="text-meta text-danger">
               {versionError}
             </p>
           )}
           {error !== null && (
             <div className="flex flex-col items-start gap-1">
-              <p className="text-[12px] leading-4 text-destructive-text">
+              <p className="text-meta text-danger">
                 Could not load loader versions. {error}
               </p>
               <Button
@@ -166,7 +162,7 @@ export function LoaderPicker({
                 size="xs"
                 onClick={() => setReloadKey((current) => current + 1)}
               >
-                <RotateCw />
+                <RotateCw strokeWidth={1.75} aria-hidden />
                 Retry
               </Button>
             </div>

@@ -3,15 +3,16 @@
 // Minecraft sessions do not slow down the UI.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Copy, LoaderCircle, Play, Search, Trash2 } from "lucide-react";
+import { Copy, LoaderCircle, Play, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 
 import { EmptyState } from "@/components/EmptyState";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DataTableFrame } from "@/components/ui/data-table";
+import { SearchField } from "@/components/ui/search-field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { VirtualList, type VirtualListHandle } from "@/components/ui/virtual-list";
 import { clearGameLogs, useGameLogLines } from "@/hooks/useGameLogs";
 import type { GameLogLine } from "@/lib/launch";
@@ -36,6 +37,8 @@ interface GameLogPanelProps {
 const ERROR_LEVEL_PATTERN = /(?:^|\/)\s*\[?(?:ERROR|FATAL|SEVERE)\]?(?::|\s|$)/i;
 /** Explicit warning labels used by Minecraft and the Java runtime. */
 const WARN_LEVEL_PATTERN = /(?:^|\/)\s*\[?(?:WARN|WARNING)\]?(?::|\s|$)/i;
+/** A leading timestamp such as "14:22:01" or "[14:22:01]". */
+const TIMESTAMP_PATTERN = /^\[?(\d{2}:\d{2}:\d{2})\]?\s*/;
 
 /** Finds the level marker Minecraft puts in a log line, when there is one. */
 function getLogLevel(entry: GameLogLine): LogLevel {
@@ -45,18 +48,11 @@ function getLogLevel(entry: GameLogLine): LogLevel {
   return entry.stream === "stderr" ? "error" : "info";
 }
 
-/** The visible text color for one log level. */
-function logTextClass(level: LogLevel): string {
-  if (level === "error") return "text-destructive-text";
-  if (level === "warn") return "text-link";
-  return "text-foreground";
-}
-
-/** The visible label color for one log level. */
-function logLabelClass(level: LogLevel): string {
-  if (level === "error") return "text-destructive-text";
-  if (level === "warn") return "text-link";
-  return "text-muted-foreground";
+/** Splits an optional leading timestamp from the rest of the line. */
+function splitTimestamp(line: string): { time: string | null; text: string } {
+  const match = TIMESTAMP_PATTERN.exec(line);
+  if (match === null) return { time: null, text: line };
+  return { time: match[1], text: line.slice(match[0].length) };
 }
 
 /** Shows the game output with search, filtering and copy controls. */
@@ -71,12 +67,6 @@ export function GameLogPanel({
   const [query, setQuery] = useState("");
   const [levelFilter, setLevelFilter] = useState<LogLevelFilter>("all");
   const [autoScroll, setAutoScroll] = useState(true);
-
-  const levelCounts = useMemo(() => {
-    const counts: Record<LogLevel, number> = { info: 0, warn: 0, error: 0 };
-    for (const entry of lines) counts[getLogLevel(entry)] += 1;
-    return counts;
-  }, [lines]);
 
   const visibleLines = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -124,149 +114,158 @@ export function GameLogPanel({
           label: running ? "Game running" : "Starting…",
           onClick: onPlay,
           disabled: true,
-          icon: starting ? <LoaderCircle className="animate-spin" /> : undefined,
+          icon: starting ? (
+            <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden />
+          ) : undefined,
         }
-      : { label: "Play", onClick: onPlay, icon: <Play /> };
+      : {
+          label: "Play",
+          onClick: onPlay,
+          icon: <Play strokeWidth={1.75} aria-hidden />,
+        };
+
+  const footerText = !hasLines
+    ? "0 lines"
+    : visibleLines.length === 0
+      ? `0 of ${lines.length.toLocaleString("en-US")} lines`
+      : `Showing the last ${visibleLines.length.toLocaleString("en-US")} of ${lines.length.toLocaleString("en-US")} lines`;
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <form role="search" onSubmit={(event) => event.preventDefault()}>
-            <div className="relative w-48 max-w-full">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
-              <Input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search logs..."
-                aria-label="Search logs"
-                className="h-8 pl-8"
-                disabled={!hasLines}
-              />
-            </div>
-          </form>
+    <div className="flex h-full min-h-0 flex-col gap-4">
+      <h2 className="shrink-0 text-title font-medium text-foreground">Logs</h2>
 
-          <Tabs
-            value={levelFilter}
-            onValueChange={(value) => {
-              if (value === "all" || value === "info" || value === "warn" || value === "error") {
-                setLevelFilter(value);
-              }
-            }}
-            className="block"
-          >
-            <TabsList aria-label="Log level">
-              <TabsTrigger value="all" disabled={!hasLines}>
-                All <span className="tabular-nums">({lines.length})</span>
-              </TabsTrigger>
-              <TabsTrigger value="info" disabled={!hasLines}>
-                Info <span className="tabular-nums">({levelCounts.info})</span>
-              </TabsTrigger>
-              <TabsTrigger value="warn" disabled={!hasLines}>
-                Warn <span className="tabular-nums">({levelCounts.warn})</span>
-              </TabsTrigger>
-              <TabsTrigger value="error" disabled={!hasLines}>
-                Error <span className="tabular-nums">({levelCounts.error})</span>
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          placeholder="log lines"
+          disabled={!hasLines}
+          className="min-w-48 flex-1"
+        />
 
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-          <label
-            htmlFor="game-log-auto-scroll"
-            className="flex min-h-8 cursor-pointer items-center gap-2 text-[12px] font-bold leading-4 text-muted-foreground"
-          >
-            Auto-scroll
-            <Switch
-              id="game-log-auto-scroll"
-              checked={autoScroll}
-              onCheckedChange={setAutoScroll}
-              disabled={!hasLines}
-              aria-label="Auto-scroll logs"
-            />
-          </label>
+        <SegmentedControl<LogLevelFilter>
+          value={levelFilter}
+          ariaLabel="Log level"
+          onValueChange={setLevelFilter}
+          options={[
+            { value: "all", label: "All" },
+            { value: "info", label: "Info" },
+            { value: "warn", label: "Warn" },
+            { value: "error", label: "Error" },
+          ]}
+          className={cn(!hasLines && "pointer-events-none opacity-50")}
+        />
 
-          <span className="h-5 w-px bg-border" aria-hidden />
-
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => void copyLog()}
+        <label
+          htmlFor="game-log-auto-scroll"
+          className="flex min-h-10 cursor-pointer items-center gap-2 text-secondary text-muted-foreground"
+        >
+          Auto-scroll
+          <Switch
+            id="game-log-auto-scroll"
+            checked={autoScroll}
+            onCheckedChange={setAutoScroll}
             disabled={!hasLines}
-          >
-            <Copy />
-            Copy log
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={clearLog}
-            disabled={!hasLines}
-          >
-            <Trash2 />
-            Clear
-          </Button>
-        </div>
+            aria-label="Auto-scroll logs"
+          />
+        </label>
+
+        <Button
+          type="button"
+          variant="secondary"
+          className="px-3"
+          onClick={() => void copyLog()}
+          disabled={!hasLines}
+        >
+          <Copy strokeWidth={1.75} aria-hidden />
+          Copy log
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          className="px-3"
+          onClick={clearLog}
+          disabled={!hasLines}
+        >
+          <Trash2 strokeWidth={1.75} aria-hidden />
+          Clear
+        </Button>
       </div>
 
-      <div className="flex min-h-[320px] flex-1 overflow-hidden rounded-md border border-border bg-surface-container">
+      <DataTableFrame className="log-frame min-h-0 flex-1">
         {!hasLines ? (
           <EmptyState
             title="Logs appear here when the game runs."
             action={emptyAction}
-            className="flex-1 border-0 font-sans"
+            className="flex-1"
           />
         ) : visibleLines.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center font-sans">
-            <p className="text-[13px] leading-[18px] text-muted-foreground">
-              No log lines match the current filters.
-            </p>
-            <Button type="button" variant="secondary" size="sm" onClick={clearFilters}>
-              Clear filters
-            </Button>
-          </div>
+          <EmptyState
+            title="No log lines match the current filters"
+            description="Try a different level or clear the search."
+            action={{
+              label: "Clear filters",
+              onClick: clearFilters,
+              variant: "secondary",
+            }}
+            className="flex-1"
+          />
         ) : (
           <VirtualList
             ref={listRef}
             items={visibleLines}
             getItemKey={(entry) => entry.id}
             estimateSize={() => 22}
-            className="min-h-0 flex-1 font-mono text-[11px] leading-[18px]"
+            className="min-h-0 flex-1 p-2 font-mono text-meta"
             measure
             overscan={24}
             ariaLabel="Minecraft game log"
           >
             {(entry) => {
               const level = getLogLevel(entry);
+              const { time, text } = splitTimestamp(entry.line);
               return (
                 <div
                   className={cn(
-                    "flex items-start gap-2 rounded-sm px-2 py-0.5 transition-state hover:bg-surface-variant/40",
-                    level === "warn" && "border-l-2 border-link bg-link/5",
-                    level === "error" && "border-l-2 border-destructive-text bg-destructive/10",
+                    "log-line flex items-start gap-2 rounded-sm border-l-2 border-transparent px-2 py-0.5 transition-state hover:bg-muted",
+                    level === "warn" && "border-warning",
+                    level === "error" && "border-danger",
                   )}
                 >
+                  {time !== null && (
+                    <span className="log-time shrink-0 text-muted-foreground select-none">
+                      {time}
+                    </span>
+                  )}
                   <span
-                    className={cn("shrink-0 font-bold select-none", logLabelClass(level))}
+                    className={cn(
+                      "log-level shrink-0 font-medium select-none",
+                      level === "error"
+                        ? "text-danger"
+                        : level === "warn"
+                          ? "text-warning"
+                          : "text-muted-foreground",
+                    )}
                   >
-                    [{level.toUpperCase()}]
+                    {level.toUpperCase()}
                   </span>
-                  <span className={cn("min-w-0 whitespace-pre-wrap break-words", logTextClass(level))}>
-                    {entry.line}
+                  <span className="min-w-0 whitespace-pre-wrap break-words text-foreground">
+                    {text}
                   </span>
                 </div>
               );
             }}
           </VirtualList>
         )}
-      </div>
+      </DataTableFrame>
+
+      <p
+        role="status"
+        aria-live="polite"
+        className="shrink-0 text-meta text-muted-foreground"
+      >
+        {footerText}
+      </p>
     </div>
   );
 }
