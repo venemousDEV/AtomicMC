@@ -387,6 +387,37 @@
   animation-fill-mode: backwards;
 }
 
+/* Docked progress panel: enters 24px from the right, exits with opacity only. */
+@keyframes dock-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes dock-panel-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+.dock-panel {
+  animation: dock-panel-in var(--motion-200) var(--ease-out) backwards;
+}
+
+.dock-panel[data-state="closed"] {
+  animation: dock-panel-out var(--motion-150) var(--ease-in) backwards;
+}
+
 @keyframes skeleton-pulse {
   0%,
   100% {

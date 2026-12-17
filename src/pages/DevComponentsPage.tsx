@@ -3,7 +3,6 @@
 // never linked from the sidebar.
 
 import { useEffect, useState } from "react"
-import { cn } from "cn"
 import { Info, LoaderCircle, Play, Plus, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 
@@ -108,10 +107,10 @@ export default function DevComponentsPage() {
     window.setTimeout(() => setDemoProgress(100), 900)
   }
 
-  /** Closes the docked panel and removes it after its 120ms exit. */
+  /** Closes the docked panel and removes it after its 150ms exit. */
   function closeDock() {
     setDockState("closing")
-    window.setTimeout(() => setDockState("closed"), 200)
+    window.setTimeout(() => setDockState("closed"), 150)
   }
 
   return (
@@ -150,9 +149,14 @@ export default function DevComponentsPage() {
           <Button variant="destructive">Delete</Button>
           <Button variant="ghost">Ghost</Button>
           <Button variant="link">Link</Button>
-          <Button variant="ghost" size="icon" aria-label="Add instance">
-            <Plus />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label="Add instance">
+                <Plus />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Add instance</TooltipContent>
+          </Tooltip>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button disabled>Disabled</Button>
@@ -180,7 +184,7 @@ export default function DevComponentsPage() {
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="dev-name">Instance name</Label>
             <Input id="dev-name" placeholder="My Fabric world" />
-            <p className="text-[12px] leading-4 text-muted-foreground">
+            <p className="text-meta text-muted-foreground">
               Shown in the instance list.
             </p>
           </div>
@@ -188,7 +192,7 @@ export default function DevComponentsPage() {
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="dev-invalid">Invalid field</Label>
             <Input id="dev-invalid" aria-invalid defaultValue="AB" />
-            <p className="text-[12px] leading-4 text-destructive-text">
+            <p className="text-meta text-danger">
               Use 3 to 16 letters, digits or underscores.
             </p>
           </div>
@@ -220,7 +224,7 @@ export default function DevComponentsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-6">
-          <label className="flex items-center gap-2 text-[13px] leading-[18px]">
+          <label className="flex items-center gap-2 text-secondary">
             <Checkbox
               checked={checked}
               onCheckedChange={setChecked}
@@ -228,22 +232,22 @@ export default function DevComponentsPage() {
             />
             Enable snapshots
           </label>
-          <label className="flex items-center gap-2 text-[13px] leading-[18px]">
+          <label className="flex items-center gap-2 text-secondary">
             <Checkbox disabled aria-label="Disabled checkbox" />
             Disabled
           </label>
-          <label className="flex items-center gap-2 text-[13px] leading-[18px]">
+          <label className="flex items-center gap-2 text-secondary">
             <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Auto Java" />
             Auto Java
           </label>
-          <label className="flex items-center gap-2 text-[13px] leading-[18px]">
+          <label className="flex items-center gap-2 text-secondary">
             <Switch disabled aria-label="Disabled switch" />
             Disabled
           </label>
         </div>
 
         <div className="flex max-w-md flex-col gap-2">
-          <div className="flex items-center justify-between text-[13px] leading-[18px]">
+          <div className="flex items-center justify-between text-secondary">
             <span>Memory</span>
             <span className="font-mono tabular-nums">{memory} MB</span>
           </div>
@@ -268,13 +272,13 @@ export default function DevComponentsPage() {
             <TabsTrigger value="mods">Mods</TabsTrigger>
             <TabsTrigger value="logs">Logs</TabsTrigger>
           </TabsList>
-          <TabsContent value="overview" className="text-[13px] text-muted-foreground">
+          <TabsContent value="overview" className="text-secondary text-muted-foreground">
             Overview panel
           </TabsContent>
-          <TabsContent value="mods" className="text-[13px] text-muted-foreground">
+          <TabsContent value="mods" className="text-secondary text-muted-foreground">
             Mods panel
           </TabsContent>
-          <TabsContent value="logs" className="text-[13px] text-muted-foreground">
+          <TabsContent value="logs" className="text-secondary text-muted-foreground">
             Logs panel
           </TabsContent>
         </Tabs>
@@ -433,13 +437,13 @@ export default function DevComponentsPage() {
         title="Motion"
         description="State changes, surfaces, page fade and loading motion. The note shows which motion is active."
       >
-        <p className="text-[12px] leading-4 text-muted-foreground">
+        <p className="text-meta text-muted-foreground">
           {reducedMotion
-            ? "Reduced motion is active: every duration is 0ms, blurred surfaces turn solid and skeletons stand still. Spinners keep turning."
+            ? "Reduced motion is active: every duration is 0ms, surfaces turn solid and skeletons stand still. Spinners keep turning."
             : "Full motion is active: state changes 120ms, surfaces 200ms in and 120ms out, page fade 150ms, skeleton pulse 1.5s, spinner 800ms."}
         </p>
 
-        <label className="flex items-center gap-2 text-[13px] leading-[18px]">
+        <label className="flex items-center gap-2 text-secondary">
           <Switch
             checked={reducedMotion}
             onCheckedChange={changeReducedMotion}
@@ -448,14 +452,14 @@ export default function DevComponentsPage() {
           Reduce animations
         </label>
 
-        <p className="text-[12px] leading-4 text-muted-foreground">
+        <p className="text-meta text-muted-foreground">
           Hover the buttons, inputs and rows above: only color, background, border, opacity and
           transform change, over 120ms. Open the overlays and a toast further up to see the
           surfaces. Opening another page in the sidebar fades the main area in over 150ms.
         </p>
 
         <div className="flex max-w-xl flex-col gap-3">
-          <p className="text-[12px] leading-4 text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             Progress fills grow with scaleX (120ms, linear), never with the width.
           </p>
           <Progress value={demoProgress} aria-label="Motion demo progress" />
@@ -466,13 +470,13 @@ export default function DevComponentsPage() {
 
         <div className="flex flex-wrap items-center gap-3">
           <LoaderCircle className="size-4 animate-spin" />
-          <p className="text-[12px] leading-4 text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             Spinner: 800ms linear rotation. It keeps turning when animations are reduced.
           </p>
         </div>
 
         <div className="flex flex-col gap-3">
-          <p className="text-[12px] leading-4 text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             Docked progress panel: enters 24px from the right in 200ms and leaves with opacity
             only in 120ms.
           </p>
@@ -525,7 +529,7 @@ export default function DevComponentsPage() {
             <Label htmlFor="dev-slide-notes">Notes</Label>
             <Textarea id="dev-slide-notes" placeholder="Optional notes" />
           </div>
-          <label className="flex items-center gap-2 text-[13px] leading-[18px]">
+          <label className="flex items-center gap-2 text-secondary">
             <Switch defaultChecked aria-label="Auto Java in slide-over" />
             Auto Java
           </label>
@@ -536,18 +540,18 @@ export default function DevComponentsPage() {
       {dockState !== "closed" && (
         <div
           data-state={dockState === "open" ? "open" : "closed"}
-          className={cn(
-            "glass glass-panel motion-surface fixed right-6 bottom-5 z-50 w-72 rounded-md border border-border p-4",
-            "shadow-xl dark:shadow-2xl",
-            "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-right-6",
-            "data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
-          )}
+          className="dock-panel fixed right-6 bottom-5 z-50 w-72 max-w-[calc(100vw-2.5rem)] rounded-lg border border-border bg-card p-4 text-foreground"
         >
           <div className="flex items-center justify-between">
-            <p className="text-[13px] font-bold">Installing Minecraft</p>
-            <Button size="icon-xs" variant="ghost" aria-label="Close" onClick={closeDock}>
-              <X />
-            </Button>
+            <p className="text-secondary font-medium text-foreground">Installing Minecraft</p>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button size="icon-xs" variant="ghost" aria-label="Close" onClick={closeDock}>
+                  <X />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Close</TooltipContent>
+            </Tooltip>
           </div>
           <div className="mt-3">
             <Progress value={demoProgress} aria-label="Docked panel progress" />

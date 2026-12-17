@@ -54,6 +54,8 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onPointerDownOutside,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
@@ -68,6 +70,15 @@ function DialogContent({
           "gap-4 rounded-lg border border-control-border bg-popover p-6 text-popover-foreground outline-none",
           className,
         )}
+        // DESIGN.md: Escape closes a dialog; clicking the scrim does not.
+        onPointerDownOutside={(event) => {
+          event.preventDefault();
+          onPointerDownOutside?.(event);
+        }}
+        onInteractOutside={(event) => {
+          event.preventDefault();
+          onInteractOutside?.(event);
+        }}
         {...props}
       >
         {children}

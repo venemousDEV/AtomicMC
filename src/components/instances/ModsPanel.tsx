@@ -483,13 +483,13 @@ export function ModsPanel({ instance, onCountChange }: ModsPanelProps) {
 
       {filter !== "all" && (
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <span className="flex h-8 items-center gap-1 rounded-md bg-muted pr-1 pl-3 text-secondary text-foreground">
+          <span className="flex h-10 items-center gap-1 rounded-md bg-muted pr-1 pl-3 text-secondary text-foreground">
             {filterChipLabel}
             <button
               type="button"
               onClick={() => setFilter("all")}
               aria-label={`Remove ${filterChipLabel} filter`}
-              className="inline-flex size-8 items-center justify-center rounded-sm text-muted-foreground transition-state hover:text-foreground"
+              className="inline-flex size-10 items-center justify-center rounded-sm text-muted-foreground transition-state hover:text-foreground"
             >
               <X className="size-4" strokeWidth={1.75} aria-hidden />
             </button>

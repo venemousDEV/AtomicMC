@@ -354,7 +354,7 @@ export default function NewInstancePage() {
                           <button
                             type="button"
                             onClick={() => focusField(item.id)}
-                            className="inline-flex min-h-8 items-center rounded-sm text-left text-secondary text-danger underline-offset-2 transition-state hover:underline"
+                            className="inline-flex min-h-10 items-center rounded-sm text-left text-secondary text-danger underline-offset-2 transition-state hover:underline"
                           >
                             {item.message}
                           </button>

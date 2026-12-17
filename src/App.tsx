@@ -11,6 +11,7 @@ import {
 } from "react-router";
 
 import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { I18nProvider } from "@/i18n";
 import AppLayout from "@/components/AppLayout";
 import InstancesPage from "@/pages/InstancesPage";
@@ -87,15 +88,18 @@ export default function App() {
 
   return (
     <I18nProvider>
-      {needsSetup ? (
-        <FirstRunSetup onFinish={handleSetupFinish} />
-      ) : (
-        <>
-          <RouterProvider router={router} />
-          {/* Toast notifications, shown bottom center by the shared toaster. */}
-          <Toaster />
-        </>
-      )}
+      {/* Single tooltip provider so moving between tooltips needs no delay. */}
+      <TooltipProvider>
+        {needsSetup ? (
+          <FirstRunSetup onFinish={handleSetupFinish} />
+        ) : (
+          <>
+            <RouterProvider router={router} />
+            {/* Toast notifications, shown bottom center by the shared toaster. */}
+            <Toaster />
+          </>
+        )}
+      </TooltipProvider>
     </I18nProvider>
   );
 }

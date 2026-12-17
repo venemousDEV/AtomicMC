@@ -19,6 +19,11 @@ import { useNavigate } from "react-router";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useInstallProgress } from "@/components/instances/InstallProgressProvider";
 import {
   formatBytes,
@@ -26,9 +31,9 @@ import {
   STAGE_LABELS,
 } from "@/lib/install";
 
-/** The glass surface, border and shadow shared by every panel state. */
+/** The solid surface and border shared by every panel state. */
 const PANEL_CLASS =
-  "glass fixed right-5 bottom-5 z-40 flex w-[360px] max-w-[calc(100vw-2.5rem)] flex-col gap-3 rounded-md border p-4 shadow-xl dark:shadow-2xl";
+  "dock-panel fixed right-5 bottom-5 z-40 flex w-90 max-w-[calc(100vw-2.5rem)] flex-col gap-3 rounded-lg border bg-card p-4 text-foreground";
 
 /** Docked install, failure and running-game panel. */
 export function InstallProgressPanel() {
@@ -98,18 +103,18 @@ export function InstallProgressPanel() {
           type="button"
           onClick={() => setCollapsed(false)}
           aria-label="Expand progress panel"
-          className="glass fixed right-5 bottom-5 z-40 flex min-h-8 max-w-[calc(100vw-2.5rem)] items-center gap-2.5 rounded-full border border-border px-3.5 py-1.5 shadow-xl transition-state outline-none hover:border-ring focus-visible:ring-2 focus-visible:ring-ring dark:shadow-2xl"
+          className="dock-panel fixed right-5 bottom-5 z-40 flex min-h-10 max-w-[calc(100vw-2.5rem)] items-center gap-2.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-foreground outline-none transition-state hover:border-ring focus-visible:ring-2 focus-visible:ring-ring"
         >
           {job !== null ? (
-            <LoaderCircle className="size-3.5 shrink-0 animate-spin text-link" aria-hidden />
+            <LoaderCircle className="size-3.5 shrink-0 animate-spin text-primary" aria-hidden />
           ) : (
-            <span className="size-1.5 shrink-0 rounded-full bg-indicator" aria-hidden />
+            <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
           )}
-          <span className="max-w-56 truncate text-[12px] font-bold leading-4 text-foreground">
+          <span className="max-w-56 truncate text-meta font-medium text-foreground">
             {job !== null ? stageLabel : `${runningGame?.name} · Running`}
           </span>
           {job !== null && (
-            <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums text-link">
+            <span className="shrink-0 font-mono text-meta font-medium tabular-nums text-primary">
               {job.percent}%
             </span>
           )}
@@ -119,38 +124,39 @@ export function InstallProgressPanel() {
       ) : job?.error != null ? (
         <aside
           aria-label={`Install failed for ${instanceName}`}
-          className={`${PANEL_CLASS} border-destructive-text/40`}
+          className={`${PANEL_CLASS} border-danger/40`}
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 items-start gap-2.5">
-              <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border border-destructive-text/40 bg-destructive/15 text-destructive-text">
+              <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border border-danger/40 bg-danger/15 text-danger">
                 <CircleAlert className="size-4" strokeWidth={1.75} aria-hidden />
               </div>
               <div className="min-w-0">
-                <h2 className="truncate text-[12px] font-bold leading-4 text-foreground">
+                <h2 className="truncate text-body font-medium text-foreground">
                   {failedTitle}
                 </h2>
-                <p className="truncate text-[11px] leading-4 text-muted-foreground">
+                <p className="truncate text-secondary text-muted-foreground">
                   {instanceName}
                 </p>
-                <p
-                  className="mt-0.5 line-clamp-3 break-words text-[11px] leading-snug text-destructive-text"
-                  title={job.error}
-                >
+                <p className="mt-0.5 line-clamp-3 break-words text-secondary text-danger">
                   {job.error}
                 </p>
               </div>
             </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              onClick={dismiss}
-              aria-label="Dismiss"
-              title="Dismiss"
-            >
-              <X />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={dismiss}
+                  aria-label="Dismiss"
+                >
+                  <X />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Dismiss</TooltipContent>
+            </Tooltip>
           </div>
 
           <div className="flex items-center justify-end gap-2 border-t border-border pt-2">
@@ -167,27 +173,31 @@ export function InstallProgressPanel() {
         <aside aria-label={`Install progress for ${instanceName}`} className={`${PANEL_CLASS} border-border`}>
           <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2.5">
-              <LoaderCircle className="size-4 shrink-0 animate-spin text-link" aria-hidden />
+              <LoaderCircle className="size-4 shrink-0 animate-spin text-primary" aria-hidden />
               <div className="min-w-0">
-                <h2 className="truncate text-[12px] font-bold leading-4 text-foreground">
+                <h2 className="truncate text-body font-medium text-foreground">
                   {instanceName}
                 </h2>
-                <p className="truncate text-[12px] leading-4 text-muted-foreground">
+                <p className="truncate text-secondary text-muted-foreground">
                   {stageLabel}
                 </p>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => setCollapsed(true)}
-                aria-label="Collapse to pill"
-                title="Collapse"
-              >
-                <Minimize2 />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => setCollapsed(true)}
+                    aria-label="Collapse to pill"
+                  >
+                    <Minimize2 />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Collapse</TooltipContent>
+              </Tooltip>
               <Button
                 type="button"
                 variant="ghost"
@@ -210,18 +220,15 @@ export function InstallProgressPanel() {
           <Progress value={job.percent} aria-label={`Install progress for ${instanceName}`} />
 
           <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-3 text-[11px] leading-4">
-              <span
-                className="truncate font-mono text-foreground"
-                title={job.progress?.currentFile ?? undefined}
-              >
+            <div className="flex items-center justify-between gap-3 text-meta">
+              <span className="truncate font-mono text-foreground">
                 {job.progress?.currentFile ?? "Starting…"}
               </span>
-              <span className="shrink-0 font-mono font-bold tabular-nums text-link">
+              <span className="shrink-0 font-mono font-medium tabular-nums text-primary">
                 {job.percent}%
               </span>
             </div>
-            <div className="flex items-center justify-between gap-3 font-mono text-[11px] leading-4 text-muted-foreground">
+            <div className="flex items-center justify-between gap-3 font-mono text-meta text-muted-foreground">
               <span className="shrink-0 tabular-nums">
                 {job.speed > 0 ? formatSpeed(job.speed) : "—"}
               </span>
@@ -239,26 +246,30 @@ export function InstallProgressPanel() {
         <aside aria-label={`${runningGame.name} is running`} className={`${PANEL_CLASS} border-border`}>
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-surface-container text-link">
+              <div className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-primary">
                 <Box className="size-4" strokeWidth={1.5} aria-hidden />
               </div>
               <div className="min-w-0">
-                <h2 className="truncate text-[12px] font-bold leading-4 text-foreground">
+                <h2 className="truncate text-body font-medium text-foreground">
                   {runningGame.name}
                 </h2>
-                <StatusBadge status="running" className="mt-0.5 px-1.5 text-[10px]" />
+                <StatusBadge status="running" className="mt-0.5" />
               </div>
             </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              onClick={() => setCollapsed(true)}
-              aria-label="Collapse to pill"
-              title="Collapse"
-            >
-              <Minimize2 />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={() => setCollapsed(true)}
+                  aria-label="Collapse to pill"
+                >
+                  <Minimize2 />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Collapse</TooltipContent>
+            </Tooltip>
           </div>
 
           <div className="flex items-center justify-between gap-2 border-t border-border pt-2">

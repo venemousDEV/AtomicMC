@@ -44,24 +44,24 @@ export interface BuiltInIcon {
 
 /** The built-in set shown in the icon picker and on the cards. */
 export const BUILT_IN_ICONS: ReadonlyArray<BuiltInIcon> = [
-  { key: "blocks", name: "Blocks", Icon: Blocks, color: "text-link" },
-  { key: "grass", name: "Grass", Icon: Sprout, color: "text-link" },
+  { key: "blocks", name: "Blocks", Icon: Blocks, color: "text-primary" },
+  { key: "grass", name: "Grass", Icon: Sprout, color: "text-primary" },
   { key: "tree", name: "Tree", Icon: TreePine, color: "text-muted-foreground" },
   { key: "pickaxe", name: "Mining", Icon: Pickaxe, color: "text-muted-foreground" },
-  { key: "swords", name: "Combat", Icon: Swords, color: "text-destructive-text" },
-  { key: "tnt", name: "TNT", Icon: Bomb, color: "text-destructive-text" },
-  { key: "gem", name: "Diamonds", Icon: Gem, color: "text-link" },
-  { key: "heart", name: "Health", Icon: Heart, color: "text-destructive-text" },
-  { key: "creeper", name: "Creeper", Icon: Ghost, color: "text-link" },
+  { key: "swords", name: "Combat", Icon: Swords, color: "text-danger" },
+  { key: "tnt", name: "TNT", Icon: Bomb, color: "text-danger" },
+  { key: "gem", name: "Diamonds", Icon: Gem, color: "text-primary" },
+  { key: "heart", name: "Health", Icon: Heart, color: "text-danger" },
+  { key: "creeper", name: "Creeper", Icon: Ghost, color: "text-primary" },
   { key: "skeleton", name: "Skeleton", Icon: Skull, color: "text-muted-foreground" },
-  { key: "endermite", name: "Bugs", Icon: Bug, color: "text-link" },
-  { key: "flame", name: "Nether", Icon: Flame, color: "text-link" },
-  { key: "end", name: "The End", Icon: Globe, color: "text-link" },
+  { key: "endermite", name: "Bugs", Icon: Bug, color: "text-primary" },
+  { key: "flame", name: "Nether", Icon: Flame, color: "text-primary" },
+  { key: "end", name: "The End", Icon: Globe, color: "text-primary" },
   { key: "mountain", name: "Mountains", Icon: Mountain, color: "text-muted-foreground" },
-  { key: "ocean", name: "Ocean", Icon: Fish, color: "text-link" },
-  { key: "farm", name: "Farming", Icon: Egg, color: "text-link" },
+  { key: "ocean", name: "Ocean", Icon: Fish, color: "text-primary" },
+  { key: "farm", name: "Farming", Icon: Egg, color: "text-primary" },
   { key: "rocket", name: "Elytra", Icon: Rocket, color: "text-muted-foreground" },
-  { key: "crown", name: "Hardcore", Icon: Crown, color: "text-link" },
+  { key: "crown", name: "Hardcore", Icon: Crown, color: "text-primary" },
 ];
 
 /** Finds a built-in icon by its storage key (null when unknown). */

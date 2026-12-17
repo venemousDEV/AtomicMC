@@ -48,6 +48,9 @@ export function SlideOver({
             "border-l border-control-border bg-popover p-6 text-popover-foreground outline-none",
             className,
           )}
+          // DESIGN.md: Escape closes the panel; clicking the scrim does not.
+          onPointerDownOutside={(event) => event.preventDefault()}
+          onInteractOutside={(event) => event.preventDefault()}
         >
           <div className="flex flex-col gap-1 pr-10">
             <DialogPrimitive.Title className="text-title font-medium text-foreground">
