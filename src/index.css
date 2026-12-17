@@ -32,6 +32,7 @@
   /* Shared light values. */
   --border: rgba(0, 0, 0, 0.12);
   --input: rgba(0, 0, 0, 0.45);
+  --control-border: var(--input);
   --muted: rgba(0, 0, 0, 0.07);
   --danger: #b42318;
   --danger-foreground: #ffffff;
@@ -68,28 +69,6 @@
   --tint-5: #f2c94c;
   --tint-6: #f28c3c;
   --tint-ink: #101418;
-
-  /* Compatibility aliases for components still being replaced. */
-  --surface-variant: var(--card);
-  --surface-container: var(--card);
-  --surface-container-high: var(--muted);
-  --outline-variant: var(--border);
-  --control-border: var(--input);
-  --destructive-text: var(--danger);
-  --selected: var(--muted);
-  --selected-foreground: var(--foreground);
-  --indicator: var(--primary);
-  --link: var(--primary);
-  --cover-fallback: var(--card);
-  --cover-overlay: var(--card);
-  --hero-cta: var(--primary);
-  --hero-cta-foreground: var(--primary-foreground);
-  --avatar-navy: var(--muted);
-  --avatar-blue: var(--muted);
-  --avatar-cyan: var(--muted);
-  --avatar-ice: var(--muted);
-  --avatar-text-dark: var(--foreground);
-  --avatar-text-light: var(--foreground);
 }
 
 /* Light / redstone. */
@@ -171,7 +150,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-  /* `text-secondary` is the 13/20 type size; `bg-secondary` stays below. */
+  /* `text-secondary` is the 13/20 type size. */
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
@@ -181,6 +160,7 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-control-border: var(--control-border);
   --color-ring: var(--ring);
 
   --color-danger: var(--danger);
@@ -195,22 +175,6 @@
   --color-sidebar-selected: var(--muted);
   --color-sidebar-hover: var(--muted);
   --color-sidebar-indicator: var(--primary);
-
-  --color-surface-variant: var(--surface-variant);
-  --color-surface-container: var(--surface-container);
-  --color-surface-container-high: var(--surface-container-high);
-  --color-outline-variant: var(--outline-variant);
-  --color-control-border: var(--control-border);
-  --color-destructive-text: var(--destructive-text);
-  --color-selected: var(--selected);
-  --color-selected-foreground: var(--selected-foreground);
-  --color-indicator: var(--indicator);
-  --color-link: var(--link);
-
-  --color-cover-fallback: var(--cover-fallback);
-  --color-cover-overlay: var(--cover-overlay);
-  --color-hero-cta: var(--hero-cta);
-  --color-hero-cta-foreground: var(--hero-cta-foreground);
 
   --color-tint-1: var(--tint-1);
   --color-tint-2: var(--tint-2);
@@ -463,23 +427,9 @@
   overflow: hidden;
 }
 
-/* Solid compatibility classes for components still being replaced. */
-.glass,
-.glass-panel {
-  background-color: var(--card);
-}
-
+/* Solid scrim surface behind dialogs and slide-overs. */
 .scrim {
   background-color: var(--scrim);
-}
-
-.bg-brand-gradient {
-  background-color: var(--primary);
-}
-
-/* Compatibility surface class for pages still being replaced. */
-.bg-secondary {
-  background-color: var(--secondary);
 }
 
 /* Theme / direction change crossfade (View Transitions API). */
