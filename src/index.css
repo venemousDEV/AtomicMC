@@ -1621,6 +1621,127 @@ html.vt-running .page-enter {
   }
 }
 
+/* --- Accounts, settings rail and about ----------------------------------- */
+
+.accounts-row:first-child {
+  border-top: none;
+}
+
+.settings-page {
+  container: settings-page / inline-size;
+}
+
+.settings-rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  width: 176px;
+  align-self: flex-start;
+}
+
+.settings-rail-tip {
+  display: flex;
+  width: 100%;
+}
+
+/* Labels are visible on the wide rail, so tooltips stay hidden there. */
+.settings-rail-tip > .shell-tip-bubble {
+  display: none;
+}
+
+.settings-rail-highlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 40px;
+  border-radius: 8px;
+  background-color: var(--muted);
+  pointer-events: none;
+  transition: transform var(--motion-200) var(--ease-out) 0ms;
+}
+
+.settings-rail-item {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+  transition-property: color, background-color;
+  transition-duration: var(--motion-150);
+  transition-timing-function: var(--ease-out);
+  transition-delay: 0ms;
+}
+
+.settings-rail-item[aria-pressed="true"] {
+  color: var(--foreground);
+}
+
+.settings-rail-item:hover:not([aria-pressed="true"]) {
+  background-color: var(--muted);
+  color: var(--foreground);
+}
+
+.settings-rail-item:active:not([aria-pressed="true"]) {
+  background-color: color-mix(in srgb, var(--foreground) 12%, transparent);
+  transition-duration: var(--motion-100);
+}
+
+.settings-rail-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--muted-foreground);
+  transition: color var(--motion-150) var(--ease-out) 0ms;
+}
+
+.settings-rail-item[aria-pressed="true"] .settings-rail-icon {
+  color: var(--primary);
+}
+
+.settings-rail-item:hover:not([aria-pressed="true"]) .settings-rail-icon {
+  color: var(--foreground);
+}
+
+.settings-rail-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container settings-page (max-width: 680px) {
+  .settings-rail {
+    width: 48px;
+  }
+
+  .settings-rail-item {
+    justify-content: center;
+    padding: 8px;
+  }
+
+  .settings-rail-label {
+    display: none;
+  }
+
+  .settings-rail-tip > .shell-tip-bubble {
+    display: block;
+  }
+}
+
+.about-page {
+  max-width: 560px;
+  margin-inline: auto;
+}
+
 /* --- Reduced motion ------------------------------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {

@@ -2,10 +2,12 @@
 // folder in Windows Explorer.
 
 import { useCallback, useEffect, useState } from "react";
-import { FolderOpen, LoaderCircle, RotateCw } from "lucide-react";
+import { FolderOpen, RotateCw } from "lucide-react";
 import { toast } from "sonner";
 
+import { SettingsRow } from "@/components/instances/SettingsRow";
 import { Button } from "@/components/ui/button";
+import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import { useI18n } from "@/i18n";
 import { getAppInfo, openLauncherFolder } from "@/lib/app-info";
 
@@ -16,6 +18,8 @@ export function DataSettings() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
+
+  const showSkeleton = useDelayedLoading(loading);
 
   /** Reads the launcher's root folder from the backend. */
   const load = useCallback(async () => {
@@ -49,61 +53,73 @@ export function DataSettings() {
   }
 
   return (
-    <section aria-labelledby="settings-data-title" className="flex flex-col gap-5">
-      <div>
-        <h1
-          id="settings-data-title"
-          className="text-[32px] font-bold leading-10 tracking-[-0.2px] text-foreground"
+    <section aria-labelledby="settings-data-title" className="flex flex-col">
+      <h2 id="settings-data-title" className="text-title font-medium text-foreground">
+        {t("settings.sections.data")}
+      </h2>
+
+      <div className="settings-list mt-2 flex flex-col">
+        <SettingsRow
+          label="Data folder"
+          help="Instances, accounts and settings live here."
+          wide
         >
-          {t("settings.data.title")}
-        </h1>
-        <p className="mt-0.5 text-[12px] leading-4 text-muted-foreground">
-          {t("settings.data.description")}
-        </p>
-      </div>
-
-      <div className="max-w-2xl rounded-md border border-border bg-surface-variant p-5">
-        <p className="text-[13px] font-bold leading-[18px] text-foreground">
-          {t("settings.data.folder")}
-        </p>
-
-        {loading && (
-          <div className="mt-2 flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-[12px] text-muted-foreground">
-            <LoaderCircle className="size-4 animate-spin" aria-hidden />
-            {t("about.loading")}
-          </div>
-        )}
-
-        {!loading && (loadError !== null || rootDir === null) && (
-          <div className="mt-2 rounded-md border border-border bg-background px-3 py-2">
-            <p className="text-[12px] text-destructive-text">
-              {t("settings.data.couldNotLoad")}: {loadError}
-            </p>
-            <Button variant="outline" size="sm" className="mt-2" onClick={() => void load()}>
-              <RotateCw />
-              {t("common.retry")}
-            </Button>
-          </div>
-        )}
-
-        {!loading && rootDir !== null && (
-          <div className="mt-2 flex items-center gap-2">
-            <div className="min-w-0 flex-1 select-all truncate rounded-md border border-border bg-background px-3 py-2 font-mono text-[12px] text-foreground">
-              {rootDir}
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void handleOpen()}
-              disabled={opening}
-              className="shrink-0"
+          {loadError !== null || (!loading && rootDir === null) ? (
+            <div
+              role="alert"
+              className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4"
             >
-              <FolderOpen />
-              {t("settings.data.openFolder")}
-            </Button>
-          </div>
-        )}
+              <p className="text-body text-foreground">
+                Couldn't load the launcher folder. Check that it exists, then try again.
+              </p>
+              {loadError !== null && (
+                <p className="text-meta break-words text-muted-foreground">{loadError}</p>
+              )}
+              <div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void load()}
+                >
+                  <RotateCw strokeWidth={1.75} aria-hidden />
+                  {t("common.retry")}
+                </Button>
+              </div>
+            </div>
+          ) : loading ? (
+            showSkeleton ? (
+              <div
+                aria-busy="true"
+                aria-live="polite"
+                className="flex items-center gap-2"
+              >
+                <span className="sr-only">{t("about.loading")}</span>
+                <div className="skeleton h-10 min-w-0 flex-1 rounded-md" />
+                <div className="skeleton h-10 w-28 shrink-0 rounded-md" />
+              </div>
+            ) : (
+              <div aria-busy="true" className="min-h-10" />
+            )
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex h-10 min-w-0 flex-1 basis-48 items-center truncate rounded-md border border-border bg-muted px-3 font-mono text-meta text-foreground select-all">
+                {rootDir}
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => void handleOpen()}
+                disabled={opening}
+                className="shrink-0"
+              >
+                <FolderOpen strokeWidth={1.75} aria-hidden />
+                {t("settings.data.openFolder")}
+              </Button>
+            </div>
+          )}
+        </SettingsRow>
       </div>
     </section>
   );

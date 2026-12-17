@@ -1,13 +1,12 @@
-// About page: logo, name, version and the manual update check.
-//
-// The identity card follows the "About" design; the update dialog handles the
-// available, downloading and ready states. Updater logic itself stays in
-// `lib/updater.ts` and the Rust commands; this page only drives it.
+// About page: identity card with the logo, name, version and the manual
+// update check. Updater logic stays in `lib/updater.ts` and the Rust
+// commands; this page only drives it and shows the dialog states.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  Download,
   FolderOpen,
   LoaderCircle,
   RefreshCw,
@@ -16,9 +15,12 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { ErrorState } from "@/components/ErrorState";
+import { PageHeader } from "@/components/PageHeader";
 import { UpdateDialog, type UpdateDialogPhase } from "@/components/about/UpdateDialog";
 import { AppLogoMark } from "@/components/shell/AppLogo";
 import { Button } from "@/components/ui/button";
+import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import { useI18n } from "@/i18n";
 import { getAppInfo, openLogsFolder, type AppInfo } from "@/lib/app-info";
 import { APP_NAME } from "@/lib/constants";
@@ -38,6 +40,11 @@ type CheckState =
   | "available" // update found, waiting for the user to install it
   | "downloading" // download + install running
   | "ready"; // installed; the launcher needs to restart
+
+/** "12.3" for 12.3 MB; keeps one decimal so the text does not jump around. */
+function megabytes(bytes: number): string {
+  return (bytes / 1024 / 1024).toFixed(1);
+}
 
 /**
  * Shows the launcher identity and the update check. The app info load has its
@@ -59,6 +66,8 @@ export default function AboutPage() {
   const [total, setTotal] = useState<number | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogPhase, setDialogPhase] = useState<UpdateDialogPhase>("available");
+
+  const showSkeleton = useDelayedLoading(infoLoading);
 
   /** Reads the app name, version and root folder from the backend. */
   const loadInfo = useCallback(async () => {
@@ -156,176 +165,227 @@ export default function AboutPage() {
     }
   }
 
-  /** The icon, text and color of the status line next to the check button. */
-  function statusLine() {
+  const percent =
+    total !== null && total > 0
+      ? Math.min(100, Math.round((received / total) * 100))
+      : null;
+
+  /** Status line content for the current update-check state. */
+  function renderStatus(): ReactNode {
     if (checkError !== null) {
       return (
         <>
-          <AlertCircle className="size-4 shrink-0 text-destructive-text" aria-hidden />
-          <span className="font-bold text-destructive-text">
-            {t("about.updates.checkError")}
-          </span>
+          <AlertCircle className="size-4 shrink-0 text-danger" aria-hidden />
+          <span className="text-danger">Couldn't check for updates</span>
         </>
       );
     }
-
     if (checkState === "checking") {
       return (
         <>
           <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden />
-          <span>{t("about.updates.checking")}</span>
+          <span>Checking for updates…</span>
         </>
       );
     }
-
     if (checkState === "upToDate") {
       return (
         <>
-          <CheckCircle2 className="size-4 shrink-0 text-accent-foreground" aria-hidden />
-          <span className="font-bold text-accent-foreground">
-            {t("about.updates.upToDate")}
-          </span>
+          <CheckCircle2 className="size-4 shrink-0 text-primary" aria-hidden />
+          <span>You are up to date</span>
         </>
       );
     }
-
     if (checkState === "available" && update !== null) {
       return (
         <>
-          <Sparkles className="size-4 shrink-0 text-accent-foreground" aria-hidden />
-          <span className="font-bold text-foreground">
-            {t("about.updates.available", { version: update.version })}
-          </span>
+          <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
+          <span>Version {update.version} is available</span>
         </>
       );
     }
-
     if (checkState === "downloading") {
       return (
         <>
           <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden />
-          <span>{t("about.updates.downloading")}</span>
+          <span>Downloading version {update?.version ?? ""}</span>
         </>
       );
     }
-
     if (checkState === "ready") {
       return (
         <>
-          <CheckCircle2 className="size-4 shrink-0 text-accent-foreground" aria-hidden />
-          <span className="font-bold text-accent-foreground">
-            {t("about.updates.ready")}
-          </span>
+          <CheckCircle2 className="size-4 shrink-0 text-primary" aria-hidden />
+          <span>Restart to finish updating</span>
         </>
       );
     }
+    return <span>Not checked yet</span>;
+  }
 
-    return <span>{t("about.updates.notChecked")}</span>;
+  /** Supporting line under the status. */
+  function renderDetail(): string {
+    if (checkError !== null) {
+      return "Check your connection, then try again.";
+    }
+    if (checkState === "checking") {
+      return `Version ${info?.appVersion ?? ""}`;
+    }
+    if (checkState === "upToDate" || checkState === "idle") {
+      return `Version ${info?.appVersion ?? ""}`;
+    }
+    if (checkState === "available" && update !== null) {
+      const current = update.currentVersion || info?.appVersion || "";
+      return `You have ${current}. Updating restarts the launcher; running games stay open.`;
+    }
+    if (checkState === "downloading") {
+      if (percent !== null && total !== null) {
+        return `${percent}% of ${megabytes(total)} MB`;
+      }
+      return `${megabytes(received)} MB downloaded`;
+    }
+    if (checkState === "ready") {
+      return update?.version
+        ? `Version ${update.version} is installed.`
+        : "Restart the launcher to finish updating.";
+    }
+    return "";
   }
 
   const busy = checkState === "checking" || checkState === "downloading";
+  const canInstall = checkState === "available" && update !== null;
 
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
+    <div className="about-page flex w-full flex-col">
+      <PageHeader title={t("nav.about")} className="pb-4" />
+
       {infoError !== null ? (
-        <section className="rounded-md border border-border bg-surface-variant p-6 text-center">
-          <p className="text-[13px] leading-[18px] text-destructive-text">
-            {t("about.couldNotLoad")}: {infoError}
-          </p>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="mt-3"
-            onClick={() => void loadInfo()}
-          >
-            <RotateCw aria-hidden />
-            {t("common.retry")}
-          </Button>
-        </section>
+        <ErrorState
+          message="Couldn't load the app info. Try again in a moment."
+          details={infoError}
+          onRetry={() => void loadInfo()}
+        />
       ) : infoLoading || info === null ? (
         <section
           aria-busy="true"
           aria-live="polite"
-          className="flex flex-col items-center rounded-md border border-border bg-surface-variant p-5"
+          className="flex min-h-40 flex-col rounded-lg border border-border bg-card p-6"
         >
           <span className="sr-only">{t("about.loading")}</span>
-          <div className="skeleton size-14 animate-pulse rounded-xl bg-surface-container" />
-          <div className="skeleton mt-4 h-4 w-32 animate-pulse rounded-full bg-surface-container" />
-          <div className="skeleton mt-2 h-3 w-24 animate-pulse rounded-full bg-surface-container" />
-          <div className="skeleton mt-3 h-3 w-full max-w-md animate-pulse rounded-full bg-surface-container" />
-          <div className="skeleton mt-5 h-12 w-64 max-w-full animate-pulse rounded-md bg-surface-container" />
+          {showSkeleton && (
+            <>
+              <div className="flex items-center gap-4" aria-hidden>
+                <div className="skeleton size-10 shrink-0 rounded-lg" />
+                <div className="flex min-w-0 flex-col gap-2">
+                  <div className="skeleton h-4 w-28 max-w-full rounded" />
+                  <div className="skeleton h-2.5 w-36 max-w-full rounded" />
+                </div>
+              </div>
+              <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4" aria-hidden>
+                <div className="skeleton h-3.5 w-44 max-w-full rounded" />
+                <div className="skeleton h-2.5 w-32 max-w-full rounded" />
+                <div className="skeleton mt-2 h-10 w-40 rounded-md" />
+              </div>
+            </>
+          )}
         </section>
       ) : (
         <>
-          <section className="rounded-md border border-border bg-card p-8 text-center">
-            <AppLogoMark size={56} className="mx-auto rounded-xl" />
-
-            <h1 className="mt-4 text-[32px] font-bold leading-10 tracking-[-0.2px] text-foreground">
-              {APP_NAME}
-            </h1>
-            <p className="mt-1 font-mono text-[12px] leading-4 text-link tabular-nums">
-              {t("about.version", { version: info.appVersion })}
-            </p>
-
-            <p className="mx-auto mt-3 mb-6 max-w-md text-[13px] leading-[18px] text-muted-foreground">
-              {t("about.description")}
-            </p>
-
-            {/* Single centered row: primary button + plain-text status (no inner box). */}
-            <div className="flex flex-col items-center gap-2">
-              <div className="flex max-w-full flex-wrap items-center justify-center gap-3">
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => void handleCheck()}
-                  disabled={busy}
+          <section
+            aria-labelledby="about-app-name"
+            className="flex flex-col rounded-lg border border-border bg-card p-6"
+          >
+            <div className="flex items-center gap-4">
+              <AppLogoMark size={40} />
+              <div className="min-w-0">
+                <h2
+                  id="about-app-name"
+                  className="text-title font-medium text-foreground"
                 >
-                  {checkState === "checking" ? (
-                    <LoaderCircle className="animate-spin" aria-hidden />
-                  ) : (
-                    <RefreshCw aria-hidden />
-                  )}
-                  {checkError === null
-                    ? t("about.updates.check")
-                    : t("common.retry")}
-                </Button>
-
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-muted-foreground"
-                >
-                  {statusLine()}
-                </div>
+                  {APP_NAME.toLowerCase()}
+                </h2>
+                <p className="text-secondary text-muted-foreground">
+                  A Minecraft launcher
+                </p>
               </div>
+            </div>
+
+            <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex min-w-0 items-center gap-2 text-body font-medium text-foreground"
+              >
+                {renderStatus()}
+              </div>
+              <p className="text-secondary text-muted-foreground">{renderDetail()}</p>
 
               {/* The raw backend reason, below the friendly status line. */}
               {checkError !== null && (
-                <p className="max-w-full text-[11px] leading-4 text-muted-foreground break-words">
+                <p className="text-meta break-words text-muted-foreground">
                   {checkError}
                 </p>
               )}
 
               {installError !== null && !dialogOpen && (
-                <p className="max-w-full text-[11px] leading-4 text-destructive-text break-words">
+                <p role="alert" className="text-meta break-words text-danger">
                   {installError}
                 </p>
               )}
+
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {canInstall ? (
+                  <Button type="button" onClick={() => void handleInstall()}>
+                    <Download strokeWidth={1.75} aria-hidden />
+                    Update and restart
+                  </Button>
+                ) : checkState === "ready" ? (
+                  <Button type="button" onClick={handleRestart}>
+                    <RotateCw strokeWidth={1.75} aria-hidden />
+                    Restart now
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => void handleCheck()}
+                    disabled={busy}
+                  >
+                    {checkState === "checking" || checkState === "downloading" ? (
+                      <LoaderCircle
+                        className="animate-spin"
+                        strokeWidth={1.75}
+                        aria-hidden
+                      />
+                    ) : (
+                      <RefreshCw strokeWidth={1.75} aria-hidden />
+                    )}
+                    {checkError !== null
+                      ? "Try again"
+                      : checkState === "checking"
+                        ? "Checking…"
+                        : checkState === "downloading"
+                          ? "Downloading…"
+                          : "Check for updates"}
+                  </Button>
+                )}
+              </div>
             </div>
           </section>
 
           {/* Footer links: logs folder first, then a quiet copyright line. */}
-          <div className="flex items-center justify-between gap-3 px-1">
-            <button
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <Button
               type="button"
+              variant="link"
+              size="sm"
               onClick={() => void handleOpenLogs()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-sm px-1 text-[12px] font-bold text-link transition-state hover:underline"
+              className="px-0"
             >
-              <FolderOpen className="size-3.5" aria-hidden />
+              <FolderOpen strokeWidth={1.75} aria-hidden />
               {t("about.openLogs")}
-            </button>
-            <span className="font-mono text-[11px] leading-4 text-muted-foreground">
+            </Button>
+            <span className="font-mono text-meta text-muted-foreground">
               © {new Date().getFullYear()} {APP_NAME}
             </span>
           </div>

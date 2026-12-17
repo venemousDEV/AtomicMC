@@ -1,23 +1,39 @@
-// Settings → Appearance: pick a theme with three preview cards, and switch
-// "Reduce animations" on or off. Both are applied and saved immediately, so
-// there is no Save button in this section.
+// Settings → Appearance: theme (System/Light/Dark), color direction
+// (Patina/Redstone/Amethyst) and "Reduce animations". Every control applies
+// and saves itself immediately, so this section has no Save button.
 
 import { useEffect, useState } from "react";
-import { Label } from "@/components/ui/label";
+
+import { SettingsRow } from "@/components/instances/SettingsRow";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
-import { ThemePreviewCard } from "@/components/settings/ThemePreviewCard";
 import { useI18n } from "@/i18n";
-import { applyReducedMotion, isReducedMotion, subscribeReducedMotion } from "@/lib/motion";
-import { applyTheme, getStoredTheme, subscribeTheme, type Theme } from "@/lib/theme";
+import {
+  applyReducedMotion,
+  isReducedMotion,
+  subscribeReducedMotion,
+} from "@/lib/motion";
+import {
+  applyDirection,
+  applyTheme,
+  getStoredDirection,
+  getStoredTheme,
+  subscribeDirection,
+  subscribeTheme,
+  type ColorDirection,
+  type Theme,
+} from "@/lib/theme";
 
 /** Appearance section of the Settings page. */
 export function AppearanceSettings() {
   const { t } = useI18n();
   const [theme, setTheme] = useState<Theme>(getStoredTheme);
+  const [direction, setDirection] = useState<ColorDirection>(getStoredDirection);
   const [reduceMotion, setReduceMotion] = useState(isReducedMotion);
 
-  // Stay in sync when the theme or motion flag changes elsewhere.
+  // Stay in sync when appearance changes elsewhere.
   useEffect(() => subscribeTheme((next) => setTheme(next)), []);
+  useEffect(() => subscribeDirection(setDirection), []);
   useEffect(() => subscribeReducedMotion(setReduceMotion), []);
 
   /** Applies and remembers the chosen theme. */
@@ -26,82 +42,72 @@ export function AppearanceSettings() {
     applyTheme(next);
   }
 
+  /** Applies and remembers the chosen color direction. */
+  function changeDirection(next: ColorDirection) {
+    setDirection(next);
+    applyDirection(next);
+  }
+
   /** Applies and remembers the motion preference. */
   function changeReduceMotion(next: boolean) {
     setReduceMotion(next);
     applyReducedMotion(next);
   }
 
-  const themeOptions: ReadonlyArray<{ value: Theme; label: string; hint: string }> = [
-    {
-      value: "system",
-      label: t("settings.theme.system"),
-      hint: t("settings.appearance.systemHint"),
-    },
-    {
-      value: "light",
-      label: t("settings.theme.light"),
-      hint: t("settings.appearance.lightHint"),
-    },
-    {
-      value: "dark",
-      label: t("settings.theme.dark"),
-      hint: t("settings.appearance.darkHint"),
-    },
-  ];
-
   return (
-    <section aria-labelledby="settings-appearance-title" className="flex flex-col gap-5">
-      <div>
-        <h1
-          id="settings-appearance-title"
-          className="text-[32px] font-bold leading-10 tracking-[-0.2px] text-foreground"
+    <section aria-labelledby="settings-appearance-title" className="flex flex-col">
+      <h2 id="settings-appearance-title" className="text-title font-medium text-foreground">
+        {t("settings.sections.appearance")}
+      </h2>
+
+      <div className="settings-list mt-2 flex flex-col">
+        <SettingsRow
+          label="Theme"
+          help="System follows your Windows setting."
         >
-          {t("settings.appearance.title")}
-        </h1>
-        <p className="mt-0.5 text-[12px] leading-4 text-muted-foreground">
-          {t("settings.appearance.description")}
-        </p>
-      </div>
-
-      {/* Theme preview cards. */}
-      <div className="max-w-2xl rounded-md border border-border bg-surface-variant p-5">
-        <p className="text-[13px] font-bold leading-[18px] text-foreground">
-          {t("settings.appearance.theme")}
-        </p>
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {themeOptions.map((option) => (
-            <ThemePreviewCard
-              key={option.value}
-              value={option.value}
-              label={option.label}
-              hint={option.hint}
-              selected={theme === option.value}
-              onSelect={changeTheme}
+          <div className="flex w-full justify-end">
+            <SegmentedControl
+              value={theme}
+              onValueChange={changeTheme}
+              ariaLabel="Theme"
+              options={[
+                { value: "system", label: t("settings.theme.system") },
+                { value: "light", label: t("settings.theme.light") },
+                { value: "dark", label: t("settings.theme.dark") },
+              ]}
             />
-          ))}
-        </div>
-      </div>
+          </div>
+        </SettingsRow>
 
-      {/* Motion and accessibility. */}
-      <div className="flex max-w-2xl items-center justify-between gap-6 rounded-md border border-border bg-surface-variant p-5">
-        <div className="max-w-md">
-          <Label
-            htmlFor="settings-reduce-motion"
-            className="text-[13px] font-bold leading-[18px] text-foreground"
-          >
-            {t("settings.appearance.reduceMotion")}
-          </Label>
-          <p className="mt-1 text-[12px] leading-4 text-muted-foreground">
-            {t("settings.appearance.reduceMotionDescription")}
-          </p>
-        </div>
-        <Switch
-          id="settings-reduce-motion"
-          checked={reduceMotion}
-          onCheckedChange={changeReduceMotion}
-          className="shrink-0"
-        />
+        <SettingsRow label="Color" help="Applied immediately.">
+          <div className="flex w-full justify-end">
+            <SegmentedControl
+              value={direction}
+              onValueChange={changeDirection}
+              ariaLabel="Color"
+              options={[
+                { value: "patina", label: "Patina" },
+                { value: "redstone", label: "Redstone" },
+                { value: "amethyst", label: "Amethyst" },
+              ]}
+            />
+          </div>
+        </SettingsRow>
+
+        <SettingsRow
+          label={t("settings.appearance.reduceMotion")}
+          help="Turns off sliding transitions and motion effects across the launcher."
+          htmlFor="settings-reduce-motion"
+        >
+          <div className="flex w-full justify-end">
+            <Switch
+              id="settings-reduce-motion"
+              checked={reduceMotion}
+              onCheckedChange={changeReduceMotion}
+              aria-label={t("settings.appearance.reduceMotion")}
+            />
+          </div>
+        </SettingsRow>
       </div>
     </section>
   );

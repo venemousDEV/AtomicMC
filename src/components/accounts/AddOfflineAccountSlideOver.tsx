@@ -5,8 +5,9 @@
 // accepted.
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Info, LoaderCircle, Plus } from "lucide-react";
+import { CircleAlert, Info, LoaderCircle, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "cn";
 
 import { SlideOver } from "@/components/SlideOver";
 import { Button } from "@/components/ui/button";
@@ -125,15 +126,19 @@ export function AddOfflineAccountSlideOver({
           >
             Cancel
           </Button>
-          <Button type="submit" form="add-offline-account-form" disabled={!valid || adding}>
+          <Button
+            type="submit"
+            form="add-offline-account-form"
+            disabled={!valid || adding}
+          >
             {adding ? (
               <>
-                <LoaderCircle className="animate-spin" />
+                <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden />
                 Adding…
               </>
             ) : (
               <>
-                <Plus />
+                <Plus strokeWidth={1.75} aria-hidden />
                 Add account
               </>
             )}
@@ -144,10 +149,14 @@ export function AddOfflineAccountSlideOver({
       <form
         id="add-offline-account-form"
         onSubmit={(event) => void handleSubmit(event)}
-        className="flex flex-col gap-5"
+        className="flex flex-col gap-4"
       >
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="offline-username">Username</Label>
+          <Label htmlFor="offline-username">
+            Username
+            <span aria-hidden className="text-danger"> *</span>
+            <span className="sr-only"> (required)</span>
+          </Label>
           <Input
             id="offline-username"
             value={username}
@@ -156,44 +165,51 @@ export function AddOfflineAccountSlideOver({
               setTouched(true);
             }}
             placeholder="Steve"
-            maxLength={32}
+            maxLength={16}
             autoFocus
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
+            aria-required="true"
             aria-invalid={showError}
             aria-describedby="offline-username-help"
           />
           <p
             id="offline-username-help"
-            className={
-              showError
-                ? "text-[11px] leading-4 text-destructive-text"
-                : "text-[11px] leading-4 text-muted-foreground"
-            }
+            role={showError ? "alert" : undefined}
+            className={cn(
+              "flex items-start gap-1.5 text-meta",
+              showError ? "text-danger" : "text-muted-foreground",
+            )}
           >
-            {showError
-              ? error
-              : "3 to 16 characters: letters (A-Z, a-z), digits (0-9) and underscores."}
+            {showError && (
+              <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            )}
+            <span>
+              {showError
+                ? error
+                : "3 to 16 characters: letters (A-Z, a-z), digits (0-9) and underscores."}
+            </span>
           </p>
-
-          {/* The UUID is generated from the name, exactly like vanilla. */}
-          <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-surface-container/60 px-3 py-2">
-            <span className="shrink-0 text-[11px] leading-4 text-muted-foreground">
-              Offline UUID
-            </span>
-            <span
-              className="min-w-0 truncate font-mono text-[11px] leading-4 text-muted-foreground select-all"
-              title={uuid ?? undefined}
-            >
-              {uuid ?? "—"}
-            </span>
-          </div>
         </div>
 
-        <p className="flex items-start gap-2 text-[11px] leading-4 text-muted-foreground">
-          <Info className="mt-px size-3.5 shrink-0" aria-hidden strokeWidth={1.75} />
-          Offline accounts cannot join online-mode servers.
+        {/* The UUID is generated from the name, exactly like vanilla. */}
+        <div className="flex flex-col gap-1 rounded-md border border-border bg-muted px-3 py-2">
+          <span className="text-meta text-muted-foreground">Offline UUID</span>
+          <span
+            aria-live="polite"
+            className="min-w-0 truncate font-mono text-meta text-foreground select-all"
+          >
+            {uuid ?? "—"}
+          </span>
+        </div>
+
+        <p className="flex items-start gap-2 text-meta text-muted-foreground">
+          <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden strokeWidth={1.75} />
+          <span>
+            Offline accounts cannot join online-mode servers. Microsoft accounts
+            will be available in a later update.
+          </span>
         </p>
       </form>
     </SlideOver>

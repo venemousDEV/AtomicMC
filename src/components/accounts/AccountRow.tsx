@@ -1,20 +1,27 @@
-// One row in the accounts framed list: avatar, name and UUID, the account
-// type, the Default badge and the per-account actions (set as default,
-// remove). Microsoft accounts are shown too, even though they cannot be
-// added yet.
+// One row in the accounts framed list: avatar, name and account kind, the
+// Default tag or Make default action, and the More actions menu (set default
+// when needed, remove). Microsoft accounts are shown too, even though they
+// cannot be added yet.
 
-import { LoaderCircle, ShieldCheck, Star, Trash2, WifiOff } from "lucide-react";
-import { cn } from "cn";
+import { EllipsisVertical, LoaderCircle, Star, Trash2 } from "lucide-react";
 
 import { StatusBadge } from "@/components/StatusBadge";
 import { AccountAvatar } from "@/components/shell/AccountAvatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DataTableRow } from "@/components/ui/data-table";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import type { Account } from "@/lib/accounts";
-
-/** The column template shared by the list header and every row. */
-export const ACCOUNT_TABLE_COLUMNS =
-  "grid-cols-[minmax(0,1fr)_104px_88px_216px]";
 
 interface AccountRowProps {
   account: Account;
@@ -22,87 +29,101 @@ interface AccountRowProps {
   isDefault: boolean;
   /** True while a set-default request for exactly this account runs. */
   busy: boolean;
-  /** Called when the user picks "Set as default". */
+  /** Staggers the row on the first load only. */
+  enterIndex?: number;
+  /** Called when the user picks "Make default" or "Set as default". */
   onSetDefault: (account: Account) => void;
-  /** Called when the user presses the remove button (confirm happens next). */
+  /** Called when the user picks "Remove" (confirmation happens next). */
   onRemove: (account: Account) => void;
 }
 
 /** One account entry in the framed list. */
-export function AccountRow({ account, isDefault, busy, onSetDefault, onRemove }: AccountRowProps) {
+export function AccountRow({
+  account,
+  isDefault,
+  busy,
+  enterIndex,
+  onSetDefault,
+  onRemove,
+}: AccountRowProps) {
   const isMicrosoft = account.type === "microsoft";
+  const kindLabel = isMicrosoft ? "Microsoft account" : "Offline account";
 
   return (
-    <div
-      className={cn(
-        "grid items-center gap-2 px-4 py-3 transition-state hover:bg-surface-variant dark:hover:bg-surface-container-high",
-        ACCOUNT_TABLE_COLUMNS
-      )}
-    >
-      {/* Avatar, name and the UUID generated from the name. */}
-      <div className="flex min-w-0 items-center gap-3">
+    <DataTableRow className="accounts-row" enterIndex={enterIndex}>
+      {/* Avatar and the two-line identity block. */}
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         <AccountAvatar username={account.username} className="size-10 text-sm" />
         <div className="flex min-w-0 flex-col">
-          <p
-            className="truncate text-[13px] font-bold leading-[18px] text-foreground"
-            title={account.username}
-          >
+          <p className="truncate text-body font-medium text-foreground">
             {account.username}
           </p>
-          <p
-            className="truncate font-mono text-[11px] leading-4 text-muted-foreground"
-            title={account.uuid}
-          >
-            {account.uuid}
-          </p>
+          <p className="truncate text-meta text-muted-foreground">{kindLabel}</p>
         </div>
       </div>
 
-      {/* Account type: the two kinds the backend stores. */}
-      <div className="flex items-center">
-        <Badge variant="secondary">
-          {isMicrosoft ? (
-            <ShieldCheck aria-hidden strokeWidth={1.75} />
-          ) : (
-            <WifiOff aria-hidden strokeWidth={1.75} />
-          )}
-          {isMicrosoft ? "Microsoft" : "Offline"}
-        </Badge>
-      </div>
-
-      {/* Default badge, using the shared active badge style. */}
-      <div className="flex items-center">
-        {isDefault && <StatusBadge status="active" label="Default" />}
-      </div>
-
-      {/* Row actions. The default account has nothing to change. */}
-      <div className="flex items-center justify-end gap-1">
-        {!isDefault && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={() => onSetDefault(account)}
-            disabled={busy}
-            aria-label={`Set ${account.username} as default`}
-          >
-            {busy ? <LoaderCircle className="animate-spin" /> : <Star />}
-            Set as default
-          </Button>
-        )}
+      {/* Default state or the quick action that makes this account default. */}
+      {isDefault ? (
+        <StatusBadge status="active" label="Default" />
+      ) : (
         <Button
           type="button"
-          variant="ghost"
-          size="xs"
-          className="text-destructive-text hover:bg-destructive hover:text-destructive-foreground"
-          onClick={() => onRemove(account)}
+          variant="secondary"
+          size="sm"
+          onClick={() => onSetDefault(account)}
           disabled={busy}
-          aria-label={`Remove ${account.username}`}
         >
-          <Trash2 />
-          Remove
+          {busy ? (
+            <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden />
+          ) : (
+            <Star strokeWidth={1.75} aria-hidden />
+          )}
+          Make default
+          <span className="sr-only"> for {account.username}</span>
         </Button>
-      </div>
-    </div>
+      )}
+
+      {/* Overflow menu: quick set-default for non-default accounts, and remove. */}
+      <DropdownMenu>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={busy}
+                aria-label={`More actions for ${account.username}`}
+              >
+                <EllipsisVertical strokeWidth={1.75} aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">More actions</TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent align="end" className="min-w-44">
+          {!isDefault && (
+            <>
+              <DropdownMenuItem
+                disabled={busy}
+                onSelect={() => onSetDefault(account)}
+              >
+                <Star strokeWidth={1.75} aria-hidden />
+                Set as default
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          <DropdownMenuItem
+            variant="destructive"
+            disabled={busy}
+            onSelect={() => onRemove(account)}
+          >
+            <Trash2 strokeWidth={1.75} aria-hidden />
+            Remove account
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </DataTableRow>
   );
 }

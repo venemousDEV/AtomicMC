@@ -1,10 +1,10 @@
-// The 180px section rail on the Settings page. It matches the instance
-// settings rail: a small uppercase label, icon + label buttons, and a 3px
-// indicator bar on the selected section.
+// The 176px section rail on the Settings page (48px icons only when the page
+// is narrow). One highlight element slides behind the sections with
+// translateY over 200ms; labels and icons themselves never move.
 
-import { Cpu, HardDrive, Palette, SlidersHorizontal, type LucideIcon } from "lucide-react";
-import { cn } from "cn";
+import { Cpu, Database, Palette, SlidersHorizontal, type LucideIcon } from "lucide-react";
 
+import { ShellTip } from "@/components/shell/ShellTip";
 import { useI18n, type MessageKey } from "@/i18n";
 
 /** Every settings section, in the order shown in the rail. */
@@ -12,7 +12,7 @@ export const SETTINGS_SECTIONS = [
   { id: "general", labelKey: "settings.sections.general", Icon: SlidersHorizontal },
   { id: "appearance", labelKey: "settings.sections.appearance", Icon: Palette },
   { id: "java", labelKey: "settings.sections.java", Icon: Cpu },
-  { id: "data", labelKey: "settings.sections.data", Icon: HardDrive },
+  { id: "data", labelKey: "settings.sections.data", Icon: Database },
 ] as const satisfies ReadonlyArray<{
   id: string;
   labelKey: MessageKey;
@@ -21,6 +21,9 @@ export const SETTINGS_SECTIONS = [
 
 /** A valid section id used by the Settings page. */
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]["id"];
+
+/** Row height (40px) plus the 4px gap between items. */
+const ROW_STEP = 44;
 
 interface SettingsSectionNavProps {
   /** The section currently shown. */
@@ -32,42 +35,44 @@ interface SettingsSectionNavProps {
 /** Vertical list of the global settings sections. */
 export function SettingsSectionNav({ active, onChange }: SettingsSectionNavProps) {
   const { t } = useI18n();
+  const activeIndex = Math.max(
+    0,
+    SETTINGS_SECTIONS.findIndex((section) => section.id === active),
+  );
 
   return (
     <nav
       aria-label={t("settings.sections.label")}
-      className="flex w-[180px] min-w-[180px] shrink-0 flex-col gap-1 overflow-y-auto border-r border-border bg-surface-variant p-3"
+      className="settings-rail relative"
     >
-      <span className="px-3 pt-1 pb-1.5 text-[12px] font-bold uppercase tracking-[0.5px] text-muted-foreground">
-        {t("settings.sections.label")}
-      </span>
+      <span
+        aria-hidden
+        className="settings-rail-highlight"
+        style={{ transform: `translateY(${activeIndex * ROW_STEP}px)` }}
+      />
 
       {SETTINGS_SECTIONS.map(({ id, labelKey, Icon }) => {
+        const label = t(labelKey);
         const selected = active === id;
         return (
-          <button
+          <ShellTip
             key={id}
-            type="button"
-            aria-pressed={selected}
-            onClick={() => onChange(id)}
-            className={cn(
-              "relative flex min-h-8 items-center gap-2.5 rounded-md px-3 py-1.5 text-left",
-              "text-[13px] font-bold leading-[18px]",
-              "transition-state outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              selected
-                ? "bg-selected text-selected-foreground"
-                : "text-muted-foreground hover:bg-surface-container hover:text-foreground",
-            )}
+            label={label}
+            side="right"
+            className="settings-rail-tip w-full"
           >
-            {selected && (
-              <span
-                aria-hidden
-                className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-[2px] bg-indicator"
-              />
-            )}
-            <Icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
-            <span className="truncate">{t(labelKey)}</span>
-          </button>
+            <button
+              type="button"
+              aria-pressed={selected}
+              aria-label={label}
+              data-active={selected ? "true" : undefined}
+              onClick={() => onChange(id)}
+              className="settings-rail-item"
+            >
+              <Icon className="settings-rail-icon" strokeWidth={1.75} aria-hidden />
+              <span className="settings-rail-label">{label}</span>
+            </button>
+          </ShellTip>
         );
       })}
     </nav>

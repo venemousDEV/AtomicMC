@@ -1,17 +1,15 @@
 // Accounts page: lists the stored accounts in a framed list, adds offline
 // accounts, chooses the default one and removes accounts. Microsoft accounts
-// are shown as a disabled "Coming soon" action because that login flow is a
-// later phase.
+// in existing data are shown but cannot be added yet.
 
-import { useCallback, useEffect, useState } from "react";
-import { CircleAlert, LoaderCircle, LogIn, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CircleAlert, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { cn } from "cn";
 
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
-import { ACCOUNT_TABLE_COLUMNS, AccountRow } from "@/components/accounts/AccountRow";
+import { AccountRow } from "@/components/accounts/AccountRow";
 import { AddOfflineAccountSlideOver } from "@/components/accounts/AddOfflineAccountSlideOver";
 import {
   AlertDialog,
@@ -24,7 +22,11 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  DataTableFrame,
+  DataTableRow,
+} from "@/components/ui/data-table";
+import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import {
   listAccounts,
   notifyAccountsChanged,
@@ -45,13 +47,25 @@ export default function AccountsPage() {
   // Account waiting for the remove confirmation, if any.
   const [removing, setRemoving] = useState<Account | null>(null);
   const [removeRunning, setRemoveRunning] = useState(false);
+  // Stagger rows only on the first successful load, never after reloads.
+  const loadedOnce = useRef(false);
+  const [staggerRows, setStaggerRows] = useState(false);
+
+  const showSkeleton = useDelayedLoading(loading);
 
   // One place to reload; used on mount and after every change.
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      setView(await listAccounts());
+      const next = await listAccounts();
+      setView(next);
+      if (!loadedOnce.current) {
+        loadedOnce.current = true;
+        setStaggerRows(true);
+      } else {
+        setStaggerRows(false);
+      }
     } catch (err: unknown) {
       setError(String(err));
     } finally {
@@ -79,7 +93,7 @@ export default function AccountsPage() {
     }
   }
 
-  /** Deletes the account after the confirmation dialog accepted. */
+  /** Deletes the account after the confirmation dialog was accepted. */
   async function handleRemove() {
     if (!removing) return;
     setRemoveRunning(true);
@@ -100,128 +114,71 @@ export default function AccountsPage() {
   const defaultUuid = view?.defaultUuid ?? null;
   const microsoftCount = accounts.filter((account) => account.type === "microsoft").length;
   const offlineCount = accounts.length - microsoftCount;
+  const hasLoaded = !loading && error === null && view !== null;
+  const loadingBlank = loading && !showSkeleton;
 
   return (
     <div>
       <PageHeader
         title="Accounts"
-        subtitle="Manage the accounts used when launching instances."
-        nowrapSubtitle
         actions={
-          <>
-            {/* Disabled until the Microsoft login phase is implemented. */}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span tabIndex={0} className="rounded-md">
-                  <Button variant="secondary" disabled>
-                    <LogIn />
-                    Add Microsoft account
-                  </Button>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>Coming soon</TooltipContent>
-            </Tooltip>
-            <Button
-              variant={!loading && error === null && accounts.length === 0 ? "secondary" : "default"}
-              onClick={() => setAddOpen(true)}
-            >
-              <Plus />
-              Add offline account
-            </Button>
-          </>
+          <Button type="button" onClick={() => setAddOpen(true)}>
+            <Plus strokeWidth={1.75} aria-hidden />
+            Add account
+          </Button>
         }
       />
 
-      {/* The one framed list: its body swaps by state. */}
-      <div className="overflow-hidden rounded-md border border-border bg-surface-container">
-        <div
-          className={cn(
-            "grid items-center gap-2 border-b border-outline-variant bg-surface-variant px-4 py-2",
-            "text-[12px] font-bold tracking-[0.5px] text-muted-foreground uppercase",
-            ACCOUNT_TABLE_COLUMNS
-          )}
-        >
-          <span>Account</span>
-          <span>Type</span>
-          <span>Status</span>
-          <span className="pr-2 text-right">Actions</span>
-        </div>
-
+      <DataTableFrame className="accounts-frame">
         {error !== null ? (
           <ErrorState
-            message={`Could not load accounts. ${error}`}
+            message="Couldn't load your accounts. Check that the launcher can read its data folder, then try again."
+            details={error}
             onRetry={() => void load()}
-            className="m-4 border-0"
+            className="border-0"
           />
-        ) : loading ? (
-          // Placeholder rows shaped like the real ones.
-          <div
-            aria-busy="true"
-            aria-live="polite"
-            className="flex flex-col divide-y divide-outline-variant"
-          >
-            <span className="sr-only">Loading accounts</span>
-            {Array.from({ length: 4 }).map((_, index) => (
-              <div
-                key={index}
-                className={cn("grid items-center gap-2 px-4 py-3", ACCOUNT_TABLE_COLUMNS)}
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="skeleton size-10 animate-pulse rounded-full bg-surface-variant" />
-                  <div className="flex min-w-0 flex-col gap-1.5">
-                    <div className="skeleton h-3.5 w-24 max-w-full animate-pulse rounded bg-surface-variant" />
-                    <div className="skeleton h-3 w-32 max-w-full animate-pulse rounded bg-surface-variant" />
-                  </div>
-                </div>
-                <div className="skeleton h-5 w-20 animate-pulse rounded-full bg-surface-variant" />
-                <div className="skeleton h-5 w-16 animate-pulse rounded-full bg-surface-variant" />
-                <div className="skeleton ml-auto h-8 w-36 animate-pulse rounded-md bg-surface-variant" />
-              </div>
-            ))}
-          </div>
+        ) : showSkeleton ? (
+          <AccountsSkeleton />
+        ) : loadingBlank ? (
+          <div aria-busy="true" className="min-h-40" />
         ) : accounts.length === 0 ? (
           <EmptyState
             title="No accounts yet"
-            description="Add an offline account to play locally, or use a Microsoft account for online servers."
+            description="Add an offline account to play locally. Microsoft accounts will be available in a later update."
             action={{
-              label: "Add offline account",
-              icon: <Plus />,
+              label: "Add account",
+              icon: <Plus strokeWidth={1.75} aria-hidden />,
               onClick: () => setAddOpen(true),
             }}
-            secondaryAction={{
-              label: "Add Microsoft account",
-              disabled: true,
-              // Disabled until Microsoft login exists; kept for the layout.
-              onClick: () => undefined,
-            }}
-            className="m-4 border-0"
           />
         ) : (
-          <div className="flex flex-col divide-y divide-outline-variant">
-            {accounts.map((account) => (
+          <div className="flex flex-col">
+            {accounts.map((account, index) => (
               <AccountRow
                 key={account.uuid}
                 account={account}
                 isDefault={account.uuid === defaultUuid}
                 busy={busyUuid === account.uuid}
+                enterIndex={staggerRows ? index : undefined}
                 onSetDefault={(target) => void handleSetDefault(target)}
                 onRemove={setRemoving}
               />
             ))}
           </div>
         )}
+      </DataTableFrame>
 
-        {/* Summary line, shown once there is something to count. */}
-        {!loading && error === null && accounts.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-outline-variant bg-surface-variant/30 px-4 py-2 text-[12px] leading-4 text-muted-foreground">
-            <span className="tabular-nums">
-              {accounts.length} {accounts.length === 1 ? "account" : "accounts"} registered (
-              {microsoftCount} Microsoft, {offlineCount} Offline)
-            </span>
-            <span>Selected account applies across all instances unless overridden</span>
-          </div>
-        )}
-      </div>
+      {/* Summary line below the list, announced politely when accounts change. */}
+      {hasLoaded && accounts.length > 0 && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="mt-2 text-meta text-muted-foreground tabular-nums"
+        >
+          {accounts.length} {accounts.length === 1 ? "account" : "accounts"}
+          {microsoftCount > 0 ? ` (${microsoftCount} Microsoft, ${offlineCount} offline)` : ""}
+        </p>
+      )}
 
       <AddOfflineAccountSlideOver
         open={addOpen}
@@ -240,14 +197,14 @@ export default function AccountsPage() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove account '{removing?.username}'?</AlertDialogTitle>
+            <AlertDialogTitle>Remove account “{removing?.username}”?</AlertDialogTitle>
             <AlertDialogDescription>
               This removes the account from the launcher. Worlds and instances are not
               affected.
               {removing?.uuid === defaultUuid && (
-                <span className="mt-2 flex items-center gap-1.5 text-destructive-text">
-                  <CircleAlert className="size-3.5 shrink-0" aria-hidden />
-                  This is the default account; none will be selected afterwards.
+                <span className="mt-2 flex items-start gap-1.5 text-danger">
+                  <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                  <span>This is the default account; none will be selected afterwards.</span>
                 </span>
               )}
             </AlertDialogDescription>
@@ -267,12 +224,16 @@ export default function AccountsPage() {
             >
               {removeRunning ? (
                 <>
-                  <LoaderCircle className="animate-spin" />
+                  <LoaderCircle
+                    className="animate-spin"
+                    strokeWidth={1.75}
+                    aria-hidden
+                  />
                   Removing…
                 </>
               ) : (
                 <>
-                  <Trash2 />
+                  <Trash2 strokeWidth={1.75} aria-hidden />
                   Remove account
                 </>
               )}
@@ -280,6 +241,28 @@ export default function AccountsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+  );
+}
+
+/** Placeholder rows shaped like the account list, shown after 100ms. */
+function AccountsSkeleton() {
+  return (
+    <div aria-busy="true" aria-live="polite" className="flex flex-col">
+      <span className="sr-only">Loading accounts</span>
+      {Array.from({ length: 3 }).map((_, index) => (
+        <DataTableRow key={index} aria-hidden>
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <div className="skeleton size-10 shrink-0 rounded-full" />
+            <div className="flex min-w-0 flex-col gap-2">
+              <div className="skeleton h-3.5 w-32 max-w-full rounded" />
+              <div className="skeleton h-2.5 w-24 max-w-full rounded" />
+            </div>
+          </div>
+          <div className="skeleton h-10 w-32 rounded-md" />
+          <div className="skeleton size-10 shrink-0 rounded-md" />
+        </DataTableRow>
+      ))}
     </div>
   );
 }

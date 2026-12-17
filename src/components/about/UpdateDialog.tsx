@@ -108,12 +108,14 @@ export function UpdateDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* The design has no corner close button; the footer actions close it. */}
-      <DialogContent className="sm:max-w-md" showCloseButton={false}>
-        <div className="flex items-start gap-3.5">
+      <DialogContent showCloseButton={false}>
+        <div className="flex items-start gap-4">
           <div
             className={cn(
-              "flex size-11 shrink-0 items-center justify-center rounded-xl",
-              "border border-border bg-secondary text-accent-foreground",
+              "flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted",
+              phase === "available" && error !== null
+                ? "text-danger"
+                : "text-primary",
             )}
           >
             {phase === "downloading" ? (
@@ -127,29 +129,29 @@ export function UpdateDialog({
             )}
           </div>
 
-          <div className="min-w-0 flex-1 pt-0.5">
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <DialogTitle>{title}</DialogTitle>
-              <span className="rounded-full bg-selected px-2 py-0.5 font-mono text-[11px] font-bold leading-4 text-selected-foreground tabular-nums">
+              <span className="rounded-sm bg-muted px-2 py-0.5 font-mono text-meta font-medium text-muted-foreground tabular-nums">
                 v{update.version}
               </span>
             </div>
-            <DialogDescription className="mt-0.5">{description}</DialogDescription>
+            <DialogDescription className="mt-1">{description}</DialogDescription>
           </div>
         </div>
 
         {/* Update offer: release notes, and the error when an install failed. */}
         {phase === "available" && notes.length > 0 && (
-          <div className="space-y-2.5 rounded-md border border-border bg-surface-container p-3.5">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          <div className="flex flex-col gap-2.5 rounded-md border border-border bg-muted p-4">
+            <p className="text-meta font-medium text-muted-foreground">
               {t("about.updates.dialog.whatsNew", { version: update.version })}
             </p>
-            <ul className="space-y-2 text-[12px] leading-4 text-foreground">
+            <ul className="flex flex-col gap-2 text-secondary text-foreground">
               {notes.map((line, index) => (
                 <li key={index} className="flex items-start gap-2">
                   <span
                     aria-hidden
-                    className="mt-1.5 size-1.5 shrink-0 rounded-full bg-indicator"
+                    className="mt-2 size-1.5 shrink-0 rounded-full bg-primary"
                   />
                   <span className="min-w-0 break-words">{line}</span>
                 </li>
@@ -161,7 +163,7 @@ export function UpdateDialog({
         {phase === "available" && error !== null && (
           <p
             role="alert"
-            className="rounded-md border border-border bg-surface-container p-3.5 text-[12px] leading-4 text-destructive-text break-words"
+            className="rounded-md border border-border bg-muted p-4 text-secondary break-words text-danger"
           >
             {error}
           </p>
@@ -169,41 +171,40 @@ export function UpdateDialog({
 
         {/* Downloading: the progress bar and byte counters. */}
         {phase === "downloading" && (
-          <div className="space-y-3 rounded-md border border-border bg-surface-container p-4">
-            <div className="flex items-center justify-between gap-3 text-[12px]">
-              <span className="min-w-0 truncate font-bold text-foreground">
+          <div className="flex flex-col gap-3 rounded-md border border-border bg-muted p-4">
+            <div className="flex items-center justify-between gap-3">
+              <span className="min-w-0 truncate text-body font-medium text-foreground">
                 {t("about.updates.dialog.package")}
               </span>
-              <span className="shrink-0 font-mono font-bold text-link tabular-nums">
+              <span className="shrink-0 font-mono text-meta font-medium text-primary tabular-nums">
                 {percent === null ? "" : `${percent}%`}
               </span>
             </div>
 
             <Progress value={percent ?? 0} aria-label={title} />
 
-            <div className="flex items-center justify-between gap-3 font-mono text-[11px] leading-4 text-muted-foreground tabular-nums">
-              <span className="min-w-0 truncate">
-                {total === null
-                  ? t("about.updates.dialog.bytesUnknown", {
-                      done: megabytes(received),
-                    })
-                  : t("about.updates.dialog.bytes", {
-                      done: megabytes(received),
-                      total: megabytes(total),
-                    })}
-              </span>
-            </div>
+            <span className="min-w-0 truncate font-mono text-meta text-muted-foreground tabular-nums">
+              {total === null
+                ? t("about.updates.dialog.bytesUnknown", {
+                    done: megabytes(received),
+                  })
+                : t("about.updates.dialog.bytes", {
+                    done: megabytes(received),
+                    total: megabytes(total),
+                  })}
+            </span>
           </div>
         )}
 
         {/* Ready: reassure that instance data is not touched, then restart. */}
         {phase === "ready" && (
-          <div className="flex items-center gap-3 rounded-md border border-border bg-surface-container p-3.5">
+          <div className="flex items-center gap-3 rounded-md border border-border bg-muted p-4">
             <ShieldCheck
-              className="size-5 shrink-0 text-accent-foreground"
+              className="size-5 shrink-0 text-primary"
+              strokeWidth={1.75}
               aria-hidden
             />
-            <p className="text-[12px] leading-4 text-foreground">
+            <p className="text-secondary text-foreground">
               {t("about.updates.dialog.readyInfo")}
             </p>
           </div>
@@ -217,7 +218,7 @@ export function UpdateDialog({
           )}
         >
           {phase === "downloading" ? (
-            <p className="text-[11px] leading-4 text-muted-foreground">
+            <p className="text-meta text-muted-foreground">
               {t("about.updates.dialog.downloadHint")}
             </p>
           ) : (
@@ -228,17 +229,17 @@ export function UpdateDialog({
 
               {phase === "ready" ? (
                 <Button type="button" onClick={onRestart}>
-                  <RotateCw aria-hidden />
+                  <RotateCw strokeWidth={1.75} aria-hidden />
                   {t("about.updates.dialog.restartNow")}
                 </Button>
               ) : error !== null ? (
                 <Button type="button" onClick={onInstall}>
-                  <RotateCw aria-hidden />
+                  <RotateCw strokeWidth={1.75} aria-hidden />
                   {t("common.retry")}
                 </Button>
               ) : (
                 <Button type="button" onClick={onInstall}>
-                  <Download aria-hidden />
+                  <Download strokeWidth={1.75} aria-hidden />
                   {t("about.updates.dialog.updateAndRestart")}
                 </Button>
               )}
