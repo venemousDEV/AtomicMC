@@ -3,7 +3,6 @@
 
 import { useState } from "react";
 import {
-  ArrowLeft,
   Download,
   FolderOpen,
   LoaderCircle,
@@ -13,7 +12,6 @@ import {
 
 import { InlineInstanceName } from "@/components/instances/InlineInstanceName";
 import { InstanceTile } from "@/components/instances/InstanceTile";
-import { formatLoaderName } from "@/components/instances/instanceFormat";
 import {
   instanceNameTransitionName,
   instanceTileTransitionName,
@@ -27,6 +25,15 @@ import {
 } from "@/components/ui/tooltip";
 import type { Instance } from "@/lib/instances";
 
+/** "14 hours played" style summary of an instance's total play time. */
+export function formatPlayedSummary(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "not played yet";
+  const hours = Math.floor(seconds / 3600);
+  if (hours >= 1) return `${hours} ${hours === 1 ? "hour" : "hours"} played`;
+  const minutes = Math.max(1, Math.floor(seconds / 60));
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"} played`;
+}
+
 interface InstancePageHeaderProps {
   /** The instance shown by this page. */
   instance: Instance;
@@ -36,8 +43,6 @@ interface InstancePageHeaderProps {
   running: boolean;
   /** Whether a header action is currently working. */
   busy: boolean;
-  /** Goes back to the Instances page. */
-  onBack: () => void;
   /** Saves an inline name change. */
   onRename: (name: string) => Promise<boolean>;
   /** Starts the game. */
@@ -56,7 +61,6 @@ export function InstancePageHeader({
   installed,
   running,
   busy,
-  onBack,
   onRename,
   onPlay,
   onStop,
@@ -65,31 +69,9 @@ export function InstancePageHeader({
 }: InstancePageHeaderProps) {
   const [editing, setEditing] = useState(false);
 
-  const loaderText =
-    instance.loader.trim().toLowerCase() === "none"
-      ? "Vanilla"
-      : `${formatLoaderName(instance.loader)}${
-          instance.loaderVersion ? ` ${instance.loaderVersion}` : ""
-        }`;
-
   return (
-    <header className="flex shrink-0 flex-wrap items-center justify-between gap-4 border-b border-border bg-card px-4 py-3">
-      <div className="flex min-w-0 items-center gap-3">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={onBack}
-              aria-label="Back to instances"
-            >
-              <ArrowLeft strokeWidth={1.75} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">Back to instances</TooltipContent>
-        </Tooltip>
-
+    <header className="flex shrink-0 flex-wrap items-center justify-between gap-4">
+      <div className="flex min-w-0 items-center gap-4">
         <span
           className="inline-flex shrink-0"
           data-vt-tile=""
@@ -115,7 +97,7 @@ export function InstancePageHeader({
             />
           </div>
           <p className="truncate text-secondary text-muted-foreground">
-            {loaderText} on Minecraft {instance.mcVersion}
+            Minecraft {instance.mcVersion}, {formatPlayedSummary(instance.playTime)}
           </p>
         </div>
       </div>

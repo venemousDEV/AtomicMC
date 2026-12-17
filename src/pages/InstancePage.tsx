@@ -1,14 +1,13 @@
 // Full page for one Minecraft instance. The route selects a vertical tab and
 // the page keeps the instance's play, install and settings behavior.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { cn } from "cn";
 
 import { ErrorState } from "@/components/ErrorState";
-import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { GameLogPanel } from "@/components/instances/GameLogPanel";
 import { InstanceOverview } from "@/components/instances/InstanceOverview";
 import { InstancePageHeader } from "@/components/instances/InstancePageHeader";
@@ -16,6 +15,8 @@ import { InstanceSettingsPanel } from "@/components/instances/InstanceSettingsPa
 import {
   InstanceTabNav,
   isInstanceTab,
+  railIndexForTab,
+  type InstanceRailCounts,
   type InstanceTab,
 } from "@/components/instances/InstanceTabNav";
 import { useInstallProgress } from "@/components/instances/InstallProgressProvider";
@@ -24,6 +25,7 @@ import { PacksPanel } from "@/components/instances/PacksPanel";
 import { ScreenshotsPanel } from "@/components/instances/ScreenshotsPanel";
 import { ServersPanel } from "@/components/instances/ServersPanel";
 import { WorldsPanel } from "@/components/instances/WorldsPanel";
+import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import {
   duplicateInstance,
   getInstance,
@@ -41,7 +43,10 @@ import {
   listRunningInstances,
   onGameExited,
 } from "@/lib/launch";
+import { listResourcePacks, listShaderPacks } from "@/lib/instancePacks";
+import { listInstalledMods } from "@/lib/mods";
 import { exportInstanceMrpack, exportInstanceZip } from "@/lib/packs";
+import { listScreenshots } from "@/lib/screenshots";
 
 /** Shows one instance and the content selected by the route. */
 export default function InstancePage() {
@@ -54,7 +59,11 @@ export default function InstancePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
   const [quickActionBusy, setQuickActionBusy] = useState(false);
+  const [counts, setCounts] = useState<InstanceRailCounts>({});
   const { job, startJob } = useInstallProgress();
+  const showSkeleton = useDelayedLoading(loading);
+  const previousTab = useRef<InstanceTab | null>(null);
+  const previousRailIndex = useRef(0);
 
   const starting =
     job !== null &&
@@ -67,6 +76,20 @@ export default function InstancePage() {
     job.request.mode === "install" &&
     job.request.instanceId === id;
   const activeTab: InstanceTab = isInstanceTab(tab) ? tab : "overview";
+  const activeRailIndex = railIndexForTab(activeTab);
+  // The first section is animated by the page enter; later tab changes enter
+  // from below when moving down the rail and from above when moving up.
+  const tabChanged = previousTab.current !== null && previousTab.current !== activeTab;
+  const sectionEnterClass = tabChanged
+    ? activeRailIndex < previousRailIndex.current
+      ? "section-enter-up"
+      : "section-enter-down"
+    : undefined;
+
+  useEffect(() => {
+    previousTab.current = activeTab;
+    previousRailIndex.current = activeRailIndex;
+  }, [activeTab, activeRailIndex]);
 
   // An unknown tab falls back to Overview without leaving the current URL in
   // a broken state.
@@ -101,6 +124,45 @@ export default function InstancePage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Optional counts shown on the rail; a failed count never breaks the page.
+  useEffect(() => {
+    if (instance === null) return;
+    const instanceId = instance.id;
+    let cancelled = false;
+
+    async function loadCounts() {
+      const [modsResult, resourceResult, shaderResult, shotsResult] =
+        await Promise.allSettled([
+          listInstalledMods(instanceId),
+          listResourcePacks(instanceId),
+          listShaderPacks(instanceId),
+          listScreenshots(instanceId),
+        ]);
+      if (cancelled) return;
+
+      const next: InstanceRailCounts = {};
+      if (modsResult.status === "fulfilled") {
+        next.mods = modsResult.value.filter((mod) => mod.kind === "mod").length;
+      }
+      const resourceCount =
+        resourceResult.status === "fulfilled" ? resourceResult.value.length : null;
+      const shaderCount =
+        shaderResult.status === "fulfilled" ? shaderResult.value.length : null;
+      if (resourceCount !== null || shaderCount !== null) {
+        next.packs = (resourceCount ?? 0) + (shaderCount ?? 0);
+      }
+      if (shotsResult.status === "fulfilled") {
+        next.screenshots = shotsResult.value.length;
+      }
+      setCounts(next);
+    }
+
+    void loadCounts();
+    return () => {
+      cancelled = true;
+    };
+  }, [instance?.id]);
 
   // Keep the running state and play-time statistics up to date.
   useEffect(() => {
@@ -250,19 +312,20 @@ export default function InstancePage() {
     }
   }
 
-  if (loading) {
+  if (loading || showSkeleton) {
     return (
-      <div className="h-full min-h-0 p-6">
-        <LoadingSkeleton variant="rows" count={6} />
+      <div className="instance-page flex h-full min-h-0 flex-col">
+        {showSkeleton && <InstancePageSkeleton />}
       </div>
     );
   }
 
   if (instance === null || loadError !== null) {
     return (
-      <div className="flex h-full min-h-0 items-center justify-center p-6">
+      <div className="instance-page flex h-full min-h-0 items-center justify-center">
         <ErrorState
           message="This instance could not be found."
+          details={loadError ?? undefined}
           onRetry={() => void load()}
           secondaryAction={{
             label: "Back to instances",
@@ -279,13 +342,12 @@ export default function InstancePage() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background">
+    <div className="instance-page flex h-full min-h-0 flex-col gap-4 bg-background">
       <InstancePageHeader
         instance={instance}
         installed={installed}
         running={running}
         busy={starting || installing || stopping}
-        onBack={() => navigate("/")}
         onRename={handleRename}
         onPlay={handlePlay}
         onStop={() => void handleStop()}
@@ -301,55 +363,120 @@ export default function InstancePage() {
         onOpenFolder={() => void handleOpenFolder()}
       />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <InstanceTabNav instanceId={instance.id} activeTab={activeTab} />
+      <div className="instance-body flex min-h-0 min-w-0 flex-1">
+        <InstanceTabNav
+          instanceId={instance.id}
+          activeTab={activeTab}
+          counts={counts}
+        />
 
-        <section
-          className={cn(
-            "min-h-0 min-w-0 flex-1",
-            activeTab === "settings" ? "overflow-hidden" : "overflow-y-auto p-6",
-          )}
-        >
-          {activeTab === "overview" && (
-            <InstanceOverview
-              instance={instance}
-              busy={quickActionBusy}
-              onSaved={setInstance}
-              onDuplicate={() => void handleDuplicate()}
-              onExport={(kind) => void handleExport(kind)}
-              onOpenFolder={() => void handleOpenFolder()}
-            />
-          )}
-          {activeTab === "mods" && <ModsPanel instance={instance} />}
-          {activeTab === "resource-packs" && (
-            <PacksPanel instance={instance} kind="resource" />
-          )}
-          {activeTab === "shader-packs" && (
-            <PacksPanel instance={instance} kind="shader" />
-          )}
-          {activeTab === "worlds" && (
-            <WorldsPanel
-              instance={instance}
-              onPlay={handlePlay}
-              playing={starting}
-            />
-          )}
-          {activeTab === "screenshots" && <ScreenshotsPanel instance={instance} />}
-          {activeTab === "servers" && <ServersPanel instance={instance} />}
-          {activeTab === "logs" && (
-            <GameLogPanel
-              instanceId={instance.id}
-              running={running}
-              starting={starting}
-              onPlay={handlePlay}
-            />
-          )}
-          {activeTab === "settings" && (
-            <InstanceSettingsPanel instance={instance} onSaved={setInstance} />
-          )}
-        </section>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <section
+            key={activeTab}
+            className={cn(
+              "min-h-0 min-w-0 flex-1",
+              activeTab === "settings" || activeTab === "mods"
+                ? "flex flex-col overflow-hidden"
+                : "overflow-y-auto",
+              sectionEnterClass,
+            )}
+          >
+            {activeTab === "overview" && (
+              <InstanceOverview
+                instance={instance}
+                busy={quickActionBusy}
+                onSaved={setInstance}
+                onDuplicate={() => void handleDuplicate()}
+                onExport={(kind) => void handleExport(kind)}
+                onOpenFolder={() => void handleOpenFolder()}
+              />
+            )}
+            {activeTab === "mods" && (
+              <ModsPanel
+                instance={instance}
+                onCountChange={(count) =>
+                  setCounts((current) =>
+                    current.mods === count ? current : { ...current, mods: count },
+                  )
+                }
+              />
+            )}
+            {activeTab === "resource-packs" && (
+              <PacksPanel instance={instance} kind="resource" />
+            )}
+            {activeTab === "shader-packs" && (
+              <PacksPanel instance={instance} kind="shader" />
+            )}
+            {activeTab === "worlds" && (
+              <WorldsPanel
+                instance={instance}
+                onPlay={handlePlay}
+                playing={starting}
+              />
+            )}
+            {activeTab === "screenshots" && <ScreenshotsPanel instance={instance} />}
+            {activeTab === "servers" && <ServersPanel instance={instance} />}
+            {activeTab === "logs" && (
+              <GameLogPanel
+                instanceId={instance.id}
+                running={running}
+                starting={starting}
+                onPlay={handlePlay}
+              />
+            )}
+            {activeTab === "settings" && (
+              <InstanceSettingsPanel instance={instance} onSaved={setInstance} />
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Placeholder page shown while the instance loads longer than 100ms. */
+function InstancePageSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-live="polite"
+      className="flex h-full min-h-0 flex-col gap-4"
+    >
+      <span className="sr-only">Loading instance</span>
+
+      <div className="flex shrink-0 items-center gap-4" aria-hidden>
+        <div className="skeleton size-12 shrink-0 rounded-md" />
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="skeleton h-4 w-44 max-w-full rounded-sm" />
+          <div className="skeleton h-3 w-60 max-w-full rounded-sm" />
+        </div>
       </div>
 
+      <div className="instance-body flex min-h-0 min-w-0 flex-1" aria-hidden>
+        <div className="instance-rail">
+          {Array.from({ length: 7 }).map((_, index) => (
+            <div key={index} className="skeleton h-10 rounded-md" />
+          ))}
+        </div>
+
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
+          <div className="skeleton h-6 w-24 rounded-sm" />
+          <div className="data-table-frame flex min-h-0 flex-1 flex-col overflow-hidden">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div
+                key={index}
+                className="flex min-h-16 items-center gap-4 border-b border-border px-4 py-3 last:border-b-0"
+              >
+                <div className="skeleton size-9 shrink-0 rounded-md" />
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <div className="skeleton h-3 w-2/5 max-w-full rounded-sm" />
+                  <div className="skeleton h-2.5 w-1/4 max-w-full rounded-sm" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

@@ -26,7 +26,7 @@ function DevComponentsRoute() {
   if (DevComponentsPage === null) return null;
   return (
     <Suspense
-      fallback={<p className="p-6 text-[13px] text-muted-foreground">Loading gallery...</p>}
+      fallback={<p className="p-6 text-secondary text-muted-foreground">Loading gallery...</p>}
     >
       <DevComponentsPage />
     </Suspense>
@@ -64,8 +64,8 @@ export default function App() {
   return (
     <I18nProvider>
       <RouterProvider router={router} />
-      {/* Toast notifications, shown bottom-right on top of everything. */}
-      <Toaster position="bottom-right" richColors={false} />
+      {/* Toast notifications, shown bottom center by the shared toaster. */}
+      <Toaster />
     </I18nProvider>
   );
 }

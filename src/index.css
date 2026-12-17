@@ -1179,6 +1179,12 @@ html.vt-running .page-enter {
   opacity: 1;
 }
 
+.dt-toolbar-slot {
+  position: relative;
+  height: 40px;
+  flex: none;
+}
+
 .dt-toolbar-layer {
   position: absolute;
   inset: 0;
@@ -1220,6 +1226,19 @@ html.vt-running .page-enter {
   white-space: nowrap;
 }
 
+/* The virtual list wraps each row, so the row's border is the divider. */
+.mods-frame .dt-head {
+  border-bottom: none;
+}
+
+/* Mods table: checkbox, toggle, name, version, status, actions. */
+.mods-grid {
+  display: grid;
+  grid-template-columns: 40px 36px minmax(0, 1fr) 72px 88px 40px;
+  align-items: center;
+  gap: 16px;
+}
+
 @container (max-width: 680px) {
   .dt-version {
     display: none;
@@ -1236,6 +1255,14 @@ html.vt-running .page-enter {
   .dt-w-88 {
     width: 40px;
   }
+
+  .mods-grid {
+    grid-template-columns: 40px 36px minmax(0, 1fr) 40px;
+  }
+
+  .mods-col-status {
+    display: none;
+  }
 }
 
 @container (max-width: 560px) {
@@ -1248,6 +1275,173 @@ html.vt-running .page-enter {
   .dt-secondary {
     display: none;
   }
+
+  .mods-filter-label {
+    display: none;
+  }
+}
+
+/* --- Instance page -------------------------------------------------------- */
+
+.instance-page {
+  container: instance-page / inline-size;
+}
+
+.instance-body {
+  gap: 24px;
+}
+
+.instance-rail {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  width: 176px;
+  align-self: flex-start;
+}
+
+.instance-rail-tip {
+  display: flex;
+  width: 100%;
+}
+
+/* Labels are visible on the wide rail, so tooltips stay hidden there. */
+.instance-rail-tip > .shell-tip-bubble {
+  display: none;
+}
+
+.instance-rail-highlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 40px;
+  border-radius: 8px;
+  background-color: var(--muted);
+  pointer-events: none;
+  transition: transform var(--motion-200) var(--ease-out) 0ms;
+}
+
+.instance-rail-item {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+  text-decoration: none;
+  transition-property: color, background-color;
+  transition-duration: var(--motion-150);
+  transition-timing-function: var(--ease-out);
+  transition-delay: 0ms;
+}
+
+.instance-rail-item[aria-current="page"] {
+  color: var(--foreground);
+}
+
+.instance-rail-item:hover:not([aria-current="page"]) {
+  background-color: var(--muted);
+  color: var(--foreground);
+}
+
+.instance-rail-item:active:not([aria-current="page"]) {
+  background-color: color-mix(in srgb, var(--foreground) 12%, transparent);
+  transition-duration: var(--motion-100);
+}
+
+.instance-rail-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--muted-foreground);
+  transition: color var(--motion-150) var(--ease-out) 0ms;
+}
+
+.instance-rail-item[aria-current="page"] .instance-rail-icon {
+  color: var(--primary);
+}
+
+.instance-rail-item:hover:not([aria-current="page"]) .instance-rail-icon {
+  color: var(--foreground);
+}
+
+.instance-rail-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.instance-rail-count {
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+@container instance-page (max-width: 820px) {
+  .instance-body {
+    gap: 16px;
+  }
+
+  .instance-rail {
+    width: 48px;
+  }
+
+  .instance-rail-item {
+    justify-content: center;
+    padding: 8px;
+  }
+
+  .instance-rail-label,
+  .instance-rail-count {
+    display: none;
+  }
+
+  .instance-rail-tip > .shell-tip-bubble {
+    display: block;
+  }
+}
+
+@keyframes section-enter-down {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes section-enter-up {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.section-enter-down {
+  animation: section-enter-down var(--motion-200) var(--ease-out) backwards;
+}
+
+.section-enter-up {
+  animation: section-enter-up var(--motion-200) var(--ease-out) backwards;
 }
 
 @keyframes live-pulse {
@@ -1335,9 +1529,4 @@ html[data-motion="reduced"] .progress-indeterminate {
   transform: none !important;
   width: 100%;
   opacity: 0.5;
-}
-.dt-toolbar-slot {
-  position: relative;
-  height: 40px;
-  flex: none;
 }
