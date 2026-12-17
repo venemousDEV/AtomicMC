@@ -2,8 +2,13 @@
 // A hash data router is used instead of BrowserRouter because Tauri serves the
 // frontend from a custom protocol where `#/route` style URLs are safest.
 
-import { lazy, Suspense } from "react";
-import { createHashRouter, Navigate, RouterProvider, useParams } from "react-router";
+import { lazy, Suspense, useState } from "react";
+import {
+  createHashRouter,
+  Navigate,
+  RouterProvider,
+  useParams,
+} from "react-router";
 
 import { Toaster } from "@/components/ui/sonner";
 import { I18nProvider } from "@/i18n";
@@ -15,6 +20,12 @@ import AboutPage from "@/pages/AboutPage";
 import InstancePage from "@/pages/InstancePage";
 import NewInstancePage from "@/pages/NewInstancePage";
 import BrowseModsPage from "@/pages/BrowseModsPage";
+import { FirstRunSetup } from "@/components/setup/FirstRunSetup";
+import {
+  isSetupComplete,
+  markSetupComplete,
+  type SetupDestination,
+} from "@/components/setup/setupState";
 
 // Development-only component gallery. The dynamic import is folded away in
 // production builds, and the route is never added there.
@@ -61,11 +72,30 @@ const router = createHashRouter([
 ]);
 
 export default function App() {
+  // First-run setup replaces the main shell until it is finished or skipped.
+  const [needsSetup, setNeedsSetup] = useState(() => !isSetupComplete());
+
+  function handleSetupFinish(destination: SetupDestination) {
+    markSetupComplete();
+    if (destination === "create") {
+      void router.navigate("/instances/new");
+    } else if (destination === "import") {
+      void router.navigate("/instances/new?source=import");
+    }
+    setNeedsSetup(false);
+  }
+
   return (
     <I18nProvider>
-      <RouterProvider router={router} />
-      {/* Toast notifications, shown bottom center by the shared toaster. */}
-      <Toaster />
+      {needsSetup ? (
+        <FirstRunSetup onFinish={handleSetupFinish} />
+      ) : (
+        <>
+          <RouterProvider router={router} />
+          {/* Toast notifications, shown bottom center by the shared toaster. */}
+          <Toaster />
+        </>
+      )}
     </I18nProvider>
   );
 }
