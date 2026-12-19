@@ -59,6 +59,7 @@ import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import GooeyNav from "@/components/reactbits/GooeyNav"
 import { applyReducedMotion, isReducedMotion, subscribeReducedMotion } from "@/lib/motion"
 import { applyTheme, getResolvedTheme, subscribeTheme, type ResolvedTheme } from "@/lib/theme"
 
@@ -73,6 +74,8 @@ export default function DevComponentsPage() {
   const [checked, setChecked] = useState<boolean | "indeterminate">(true)
   const [enabled, setEnabled] = useState(true)
   const [memory, setMemory] = useState(4096)
+  // React Bits gallery state.
+  const [gooeyIndex, setGooeyIndex] = useState(0)
 
   // Motion state: which motion is active, a progress value to replay and the
   // docked panel used to check the panel motion.
@@ -484,6 +487,27 @@ export default function DevComponentsPage() {
             Show docked panel
           </Button>
         </div>
+      </SettingsSection>
+
+      {/* --- React Bits gallery (second wave) ------------------------------ */}
+      <SettingsSection
+        title="React Bits · GooeyNav"
+        description="Gallery-only nav demo. The real top-level tabs (Add content) use PillNav instead."
+      >
+        <GooeyNav
+          items={[
+            { label: "Overview" },
+            { label: "Mods" },
+            { label: "Packs" },
+            { label: "Worlds" },
+          ]}
+          activeIndex={gooeyIndex}
+          onChange={(index) => setGooeyIndex(index)}
+          particleCount={12}
+        />
+        <p className="text-meta text-muted-foreground">
+          Selected: {["Overview", "Mods", "Packs", "Worlds"][gooeyIndex]}
+        </p>
       </SettingsSection>
 
       <SettingsSection title="Empty and error states" description="No illustration, one clear action.">

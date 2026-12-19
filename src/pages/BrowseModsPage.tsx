@@ -16,6 +16,7 @@ import { toast } from "sonner";
 
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
+import PillNav from "@/components/reactbits/PillNav";
 import { Button } from "@/components/ui/button";
 import {
   DataTableFrame,
@@ -25,7 +26,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchField } from "@/components/ui/search-field";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Select,
   SelectContent,
@@ -59,6 +59,19 @@ const TYPE_LABELS: Record<BrowseType, string> = {
 /** Whether a query-string value is one of the content types. */
 function isBrowseType(value: string | null): value is BrowseType {
   return value !== null && (ADD_CONTENT_TYPES as readonly string[]).includes(value);
+}
+
+/**
+ * Render target for PillNav tabs: buttons, not links. The tab selection lives
+ * in page state, so `href` is only the value PillNav uses to match the active
+ * item and must not end up on the DOM (the app uses hash routing).
+ */
+function PillTab({
+  className,
+  href: _href,
+  ...rest
+}: { className?: string; href?: string } & Record<string, unknown>) {
+  return <button type="button" className={className} {...rest} />;
 }
 
 /** Short download counts: 251754158 → "251.8M". */
@@ -444,14 +457,31 @@ export default function BrowseModsPage() {
 
         <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-page-title font-medium text-foreground">Add content</h1>
-          <SegmentedControl<BrowseType>
-            value={projectType}
-            onValueChange={selectProjectType}
+          {/* React Bits PillNav: the top-level content tab group. */}
+          <PillNav
             ariaLabel="Content type"
-            options={ADD_CONTENT_TYPES.map((type) => ({
-              value: type,
+            className="min-w-0"
+            items={ADD_CONTENT_TYPES.map((type) => ({
               label: TYPE_LABELS[type],
+              href: type,
             }))}
+            activeHref={projectType}
+            linkComponent={PillTab}
+            onItemClick={(_item, index) => {
+              const type = ADD_CONTENT_TYPES[index];
+              if (type !== undefined) selectProjectType(type);
+            }}
+            layout="joined"
+            size="sm"
+            surface="solid"
+            itemStyle="plain"
+            hoverEffect="fill"
+            indicator="pill"
+            intro={false}
+            barColor="var(--card)"
+            textColor="var(--muted-foreground)"
+            highlightColor="var(--primary)"
+            highlightTextColor="var(--primary-foreground)"
           />
         </div>
 

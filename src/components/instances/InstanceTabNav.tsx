@@ -1,6 +1,8 @@
 // Vertical navigation for one instance page. The links use real router URLs
-// so browser back/forward and direct links work. One selected element slides
-// behind the items with translateY; text and icons themselves never move.
+// so browser back/forward and direct links work. The items are rendered by the
+// vendored React Bits LineSidebar: labels warm toward the text colour near the
+// pointer, while one selected element slides behind the items with translateY.
+// Text and icons themselves never move.
 
 import { useRef, type KeyboardEvent } from "react";
 import {
@@ -16,7 +18,8 @@ import {
 } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 
-import { ShellTip } from "@/components/shell/ShellTip";
+import LineSidebar from "@/components/reactbits/LineSidebar";
+import { ShellTip, useElementNarrow } from "@/components/shell/ShellTip";
 
 /** One route tab shown in the instance page. */
 interface InstanceTabDefinition {
@@ -144,6 +147,7 @@ export function InstanceTabNav({
 }: InstanceTabNavProps) {
   const navigate = useNavigate();
   const linkRefs = useRef<Array<HTMLAnchorElement | null>>([]);
+  const [railRef, collapsed] = useElementNarrow<HTMLDivElement>(100);
   const activeIndex = INSTANCE_RAIL.findIndex((entry) =>
     entry.matches.includes(activeTab),
   );
@@ -171,7 +175,7 @@ export function InstanceTabNav({
   }
 
   return (
-    <nav aria-label="Instance sections" className="instance-rail">
+    <div ref={railRef} className="instance-rail">
       {activeIndex >= 0 && (
         <span
           aria-hidden
@@ -180,40 +184,53 @@ export function InstanceTabNav({
         />
       )}
 
-      {INSTANCE_RAIL.map(({ key, label, route, matches, Icon }, index) => {
-        const selected = matches.includes(activeTab);
-        const count = counts?.[key];
+      <LineSidebar
+        ariaLabel="Instance sections"
+        className="w-full"
+        activeIndex={activeIndex >= 0 ? activeIndex : null}
+        items={INSTANCE_RAIL.map(({ key, label }) => ({
+          label,
+          count: counts?.[key],
+        }))}
+        showMarker={false}
+        showIndex={false}
+        maxShift={0}
+        itemGap={4}
+        fontSize={0.875}
+        smoothing={120}
+        accentColor="var(--foreground)"
+        textColor="var(--muted-foreground)"
+        renderItem={(_label, index) => {
+          const { key, label, route, matches, Icon } = INSTANCE_RAIL[index];
+          const selected = matches.includes(activeTab);
+          const count = counts?.[key];
 
-        return (
-          <ShellTip
-            key={key}
-            label={label}
-            side="right"
-            className="instance-rail-tip w-full"
-          >
-            <Link
-              ref={(node) => {
-                linkRefs.current[index] = node;
-              }}
-              to={`/instances/${encodeURIComponent(instanceId)}/${route}`}
-              onKeyDown={(event) => handleKeyDown(event, index)}
-              aria-current={selected ? "page" : undefined}
-              aria-label={label}
-              className="instance-rail-item"
-            >
-              <Icon
-                className="instance-rail-icon"
-                strokeWidth={1.75}
-                aria-hidden
-              />
-              <span className="instance-rail-label">{label}</span>
-              {count !== undefined && (
-                <span className="instance-rail-count">{count}</span>
-              )}
-            </Link>
-          </ShellTip>
-        );
-      })}
-    </nav>
+          return (
+            <ShellTip label={label} side="right" disabled={!collapsed} className="w-full">
+              <Link
+                ref={(node) => {
+                  linkRefs.current[index] = node;
+                }}
+                to={`/instances/${encodeURIComponent(instanceId)}/${route}`}
+                onKeyDown={(event) => handleKeyDown(event, index)}
+                aria-current={selected ? "page" : undefined}
+                aria-label={label}
+                className="instance-rail-item relative z-[1] [color:inherit]"
+              >
+                <Icon
+                  className="instance-rail-icon"
+                  strokeWidth={1.75}
+                  aria-hidden
+                />
+                <span className="instance-rail-label">{label}</span>
+                {count !== undefined && (
+                  <span className="instance-rail-count">{count}</span>
+                )}
+              </Link>
+            </ShellTip>
+          );
+        }}
+      />
+    </div>
   );
 }

@@ -12,6 +12,7 @@ import {
 
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { WarmTooltipGroup } from "@/components/reactbits/WarmTooltip";
 import { I18nProvider } from "@/i18n";
 import AppLayout from "@/components/AppLayout";
 import InstancesPage from "@/pages/InstancesPage";
@@ -88,17 +89,20 @@ export default function App() {
 
   return (
     <I18nProvider>
-      {/* Single tooltip provider so moving between tooltips needs no delay. */}
+      {/* Single tooltip provider so moving between tooltips needs no delay.
+          The WarmTooltipGroup does the same for the shell tooltips. */}
       <TooltipProvider>
-        {needsSetup ? (
-          <FirstRunSetup onFinish={handleSetupFinish} />
-        ) : (
-          <>
-            <RouterProvider router={router} />
-            {/* Toast notifications, shown bottom center by the shared toaster. */}
-            <Toaster />
-          </>
-        )}
+        <WarmTooltipGroup delay={400} warmWindow={300} travel={0} lean={0}>
+          {needsSetup ? (
+            <FirstRunSetup onFinish={handleSetupFinish} />
+          ) : (
+            <>
+              <RouterProvider router={router} />
+              {/* Toast notifications, shown bottom center by the shared toaster. */}
+              <Toaster />
+            </>
+          )}
+        </WarmTooltipGroup>
       </TooltipProvider>
     </I18nProvider>
   );

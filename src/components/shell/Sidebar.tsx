@@ -2,13 +2,16 @@
 // default account at the bottom. The title bar owns the logo and app name, so
 // the sidebar starts directly with navigation.
 //
-// The active item is marked by one sliding highlight behind the links. It moves
-// with translateY over 200ms; the text and icons themselves never move.
+// The items are rendered by the vendored React Bits LineSidebar: moving the
+// pointer along the list warms nearby labels toward the text colour, while one
+// sliding highlight marks the active item (translateY over 200ms). Text and
+// icons themselves never move or resize.
 
 import { Boxes, Info, Settings, Users } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { cn } from "cn";
 
+import LineSidebar from "@/components/reactbits/LineSidebar";
 import { AccountAvatar } from "@/components/shell/AccountAvatar";
 import { ShellTip } from "@/components/shell/ShellTip";
 import { useI18n, type MessageKey } from "@/i18n";
@@ -54,7 +57,7 @@ export function Sidebar({ defaultAccount }: SidebarProps) {
 
   return (
     <aside className="app-sidebar">
-      <nav aria-label={t("sidebar.navigation")} className="sidebar-section relative">
+      <div className="sidebar-section relative">
         {activeIndex >= 0 ? (
           <span
             aria-hidden
@@ -63,36 +66,52 @@ export function Sidebar({ defaultAccount }: SidebarProps) {
           />
         ) : null}
 
-        {NAV_ITEMS.map(({ to, labelKey, Icon }) => {
-          const label = t(labelKey);
-          const selected = isNavSelected(to, pathname);
-          return (
-            <ShellTip
-              key={to}
-              label={label}
-              side="right"
-              className="sidebar-item-tip w-full"
-            >
-              <Link
-                to={to}
-                aria-current={selected ? "page" : undefined}
-                aria-label={label}
-                className="sidebar-item w-full"
+        <LineSidebar
+          ariaLabel={t("sidebar.navigation")}
+          className="w-full"
+          items={NAV_ITEMS.map(({ labelKey }) => ({ label: t(labelKey) }))}
+          activeIndex={activeIndex >= 0 ? activeIndex : null}
+          showMarker={false}
+          showIndex={false}
+          maxShift={0}
+          itemGap={4}
+          fontSize={0.875}
+          smoothing={120}
+          accentColor="var(--foreground)"
+          textColor="var(--sidebar-muted)"
+          renderItem={(_label, index) => {
+            const { to, labelKey, Icon } = NAV_ITEMS[index];
+            const label = t(labelKey);
+            const selected = isNavSelected(to, pathname);
+            return (
+              <ShellTip
+                label={label}
+                side="right"
+                onlyWhenCollapsed
+                className="w-full"
               >
-                <Icon className="sidebar-item-icon" strokeWidth={1.75} aria-hidden />
-                <span className="sidebar-label">{label}</span>
-              </Link>
-            </ShellTip>
-          );
-        })}
-      </nav>
+                <Link
+                  to={to}
+                  aria-current={selected ? "page" : undefined}
+                  aria-label={label}
+                  className="sidebar-item relative w-full"
+                >
+                  <Icon className="sidebar-item-icon" strokeWidth={1.75} aria-hidden />
+                  <span className="sidebar-label">{label}</span>
+                </Link>
+              </ShellTip>
+            );
+          }}
+        />
+      </div>
 
       {/* Pushed to the bottom by `mt-auto`. */}
       <div className="mt-auto flex flex-col border-t border-sidebar-border pt-3">
         <ShellTip
           label={accountName}
           side="right"
-          className="sidebar-item-tip w-full"
+          onlyWhenCollapsed
+          className="w-full"
         >
           <Link
             to="/accounts"
