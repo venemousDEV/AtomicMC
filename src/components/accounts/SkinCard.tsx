@@ -291,13 +291,14 @@ function SkinModelPreview({
           width="100%"
           height="100%"
           autoRotate
-          autoRotateSpeed={0.45}
-          autoRotateDelay={1.2}
+          autoRotateSpeed={0.4}
+          autoRotateDelay={1.5}
           dragRotate={false}
           zoom={false}
-          fit={0.82}
-          startAngle={-24}
-          tilt={8}
+          fit={0.95}
+          startAngle={-26}
+          tilt={10}
+          exposure={1.15}
           resetOnDoubleClick={false}
           fallback={
             <div className="flex h-full w-full items-center justify-center">

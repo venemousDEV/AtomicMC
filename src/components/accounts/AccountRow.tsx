@@ -6,6 +6,7 @@
 import { EllipsisVertical, LoaderCircle, Star, Trash2 } from "lucide-react";
 
 import { StatusBadge } from "@/components/StatusBadge";
+import { useAccountHead } from "@/components/accounts/useAccountHead";
 import { AccountAvatar } from "@/components/shell/AccountAvatar";
 import { Button } from "@/components/ui/button";
 import { DataTableRow } from "@/components/ui/data-table";
@@ -46,6 +47,7 @@ export function AccountRow({
   onSetDefault,
   onRemove,
 }: AccountRowProps) {
+  const headUrl = useAccountHead(account);
   const isMicrosoft = account.type === "microsoft";
   const isAuthlib = account.type === "authlib";
   const kindLabel = isMicrosoft
@@ -58,7 +60,11 @@ export function AccountRow({
     <DataTableRow className="accounts-row" enterIndex={enterIndex}>
       {/* Avatar and the two-line identity block. */}
       <div className="flex min-w-0 flex-1 items-center gap-3">
-        <AccountAvatar username={account.username} className="size-10 text-sm" />
+        <AccountAvatar
+          username={account.username}
+          avatarUrl={headUrl}
+          className="size-10 text-sm"
+        />
         <div className="flex min-w-0 flex-col">
           <div className="flex min-w-0 items-center gap-2">
             <p className="truncate text-body font-medium text-foreground">

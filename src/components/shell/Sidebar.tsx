@@ -11,6 +11,7 @@ import { Boxes, Info, Settings, Users } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { cn } from "cn";
 
+import { useAccountHead } from "@/components/accounts/useAccountHead";
 import LineSidebar from "@/components/reactbits/LineSidebar";
 import { AccountAvatar } from "@/components/shell/AccountAvatar";
 import { ShellTip } from "@/components/shell/ShellTip";
@@ -49,6 +50,7 @@ export function Sidebar({ defaultAccount }: SidebarProps) {
   const { t } = useI18n();
   const { pathname } = useLocation();
   const activeIndex = NAV_ITEMS.findIndex(({ to }) => isNavSelected(to, pathname));
+  const headUrl = useAccountHead(defaultAccount);
 
   const accountName = defaultAccount?.username ?? t("sidebar.noAccount");
   const accountSubtitle = defaultAccount
@@ -122,7 +124,10 @@ export function Sidebar({ defaultAccount }: SidebarProps) {
               "max-[935px]:justify-center max-[935px]:px-0",
             )}
           >
-            <AccountAvatar username={defaultAccount?.username ?? null} />
+            <AccountAvatar
+              username={defaultAccount?.username ?? null}
+              avatarUrl={headUrl}
+            />
             <span className="sidebar-label min-w-0 flex-1">
               <span className="block truncate text-secondary font-medium text-sidebar-foreground">
                 {accountName}

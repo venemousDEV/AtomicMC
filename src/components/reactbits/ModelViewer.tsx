@@ -264,8 +264,10 @@ const buildSkin = (texture: THREE.Texture, model: SkinModelKind): THREE.Group =>
   const armWidth = model === 'slim' ? 3 : 4;
 
   const group = new THREE.Group();
-  const skinMaterial = new THREE.MeshBasicMaterial({ map: texture });
-  const layerMaterial = new THREE.MeshBasicMaterial({ map: texture, alphaTest: 0.5 });
+  // Lit materials: each box face catches the key light at a different angle,
+  // so the blocky player reads as 3D instead of a flat cut-out.
+  const skinMaterial = new THREE.MeshLambertMaterial({ map: texture });
+  const layerMaterial = new THREE.MeshLambertMaterial({ map: texture, alphaTest: 0.5 });
 
   for (const part of skinParts(armWidth, legacy)) {
     const geometry = new THREE.BoxGeometry(part.size[0], part.size[1], part.size[2]);
@@ -743,8 +745,9 @@ const ModelViewer = ({
         }}
       >
         <Exposure value={exposure} />
-        <ambientLight intensity={1.4} />
-        <directionalLight position={[3, 5, 4]} intensity={1.2} />
+        <ambientLight intensity={1.15} />
+        <directionalLight position={[3, 5, 6]} intensity={2.2} />
+        <directionalLight position={[-4, 2, 2]} intensity={0.7} />
         <Refresh />
         <Suspense fallback={null}>
           {skinUrl ? (

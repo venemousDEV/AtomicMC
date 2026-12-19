@@ -4,11 +4,13 @@
 // and underscore), so the button only enables for names that will be
 // accepted.
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CircleAlert, Info, LoaderCircle, Plus } from "lucide-react";
 import { toast } from "@/components/ui/toaster";
 import { cn } from "cn";
 
+import { drawAccountFace } from "@/components/accounts/playerHead";
+import ProfileCard from "@/components/reactbits/ProfileCard";
 import { SlideOver } from "@/components/SlideOver";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,6 +55,11 @@ export function AddOfflineAccountSlideOver({
   const valid = error === "";
   // An untouched field shows the rule, not a red error.
   const showError = touched && !valid;
+  // Live preview face for the name being typed; redrawn as it changes.
+  const faceUrl = useMemo(
+    () => (username.length > 0 ? drawAccountFace(username) : ""),
+    [username],
+  );
 
   // Start every opening with a blank form.
   useEffect(() => {
@@ -192,6 +199,18 @@ export function AddOfflineAccountSlideOver({
             </span>
           </p>
         </div>
+
+        {/* React Bits ProfileCard: a small preview of the account being made,
+            with its pixel face. Purely visual; the field above is the input. */}
+        {username.length > 0 && (
+          <div aria-hidden>
+            <ProfileCard
+              avatarUrl={faceUrl}
+              name={username}
+              title="Offline account"
+            />
+          </div>
+        )}
 
         {/* The UUID is generated from the name, exactly like vanilla. */}
         <div className="flex flex-col gap-1 rounded-md border border-border bg-muted px-3 py-2">

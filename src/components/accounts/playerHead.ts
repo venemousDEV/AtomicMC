@@ -1,7 +1,8 @@
 // Draws a small square "player head" picture for an account: the head face of
 // the skin assigned to it (offline accounts only), or a simple pixel face
-// made from the theme colours when no skin is assigned. Used by the account
-// profile card; returns a data URL so it can go straight into an <img>.
+// made from the theme colours when no skin is assigned. Returns a data URL so
+// it can go straight into an <img>: the account rows and sidebar use the real
+// head, and the add-account form previews the fallback face.
 
 import { listSkinAssignments, readSkinPng } from "@/lib/skins";
 
@@ -34,7 +35,7 @@ export async function readPlayerHead(
   } catch (err: unknown) {
     console.error("Could not read the skin for the account card", err);
   }
-  return drawFallbackHead(username);
+  return drawAccountFace(username);
 }
 
 /** Copies the head face (8 x 8 at 8,8) and the hat layer on top. */
@@ -55,7 +56,7 @@ function drawSkinHead(image: HTMLImageElement): string | null {
 }
 
 /** A tiny pixel face drawn in theme colours for accounts without a skin. */
-function drawFallbackHead(username: string): string {
+export function drawAccountFace(username: string): string {
   const canvas = document.createElement("canvas");
   canvas.width = 8;
   canvas.height = 8;

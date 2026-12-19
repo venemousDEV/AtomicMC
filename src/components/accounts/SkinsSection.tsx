@@ -11,6 +11,7 @@ import { toast } from "@/components/ui/toaster";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { SkinCard } from "@/components/accounts/SkinCard";
+import { notifySkinsChanged } from "@/components/accounts/skinEvents";
 import HoldButton from "@/components/reactbits/HoldButton";
 import {
   AlertDialog,
@@ -50,14 +51,6 @@ import {
 
 /** File dialog filter: only PNG files can be imported as skins. */
 const PNG_FILTERS = [{ name: "PNG image", extensions: ["png"] }];
-
-/** Fired after a skin assignment or a delete, so the account card refreshes. */
-export const SKINS_CHANGED_EVENT = "atomicmc:skins-changed";
-
-/** Tells listeners that skins or their assignments changed. */
-function notifySkinsChanged(): void {
-  window.dispatchEvent(new Event(SKINS_CHANGED_EVENT));
-}
 
 interface SkinsSectionProps {
   /** The offline accounts a skin can be assigned to. */

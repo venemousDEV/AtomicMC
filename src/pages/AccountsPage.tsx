@@ -12,10 +12,8 @@ import { PageHeader } from "@/components/PageHeader";
 import { AccountRow } from "@/components/accounts/AccountRow";
 import { AddAuthlibAccountSlideOver } from "@/components/accounts/AddAuthlibAccountSlideOver";
 import { AddOfflineAccountSlideOver } from "@/components/accounts/AddOfflineAccountSlideOver";
-import { readPlayerHead } from "@/components/accounts/playerHead";
-import { SKINS_CHANGED_EVENT, SkinsSection } from "@/components/accounts/SkinsSection";
+import { SkinsSection } from "@/components/accounts/SkinsSection";
 import HoldButton from "@/components/reactbits/HoldButton";
-import ProfileCard from "@/components/reactbits/ProfileCard";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -55,10 +53,6 @@ export default function AccountsPage() {
   // Stagger rows only on the first successful load, never after reloads.
   const loadedOnce = useRef(false);
   const [staggerRows, setStaggerRows] = useState(false);
-  // Player head picture for the account card, and a counter bumped when the
-  // skins change so it is drawn again.
-  const [headUrl, setHeadUrl] = useState<string | null>(null);
-  const [headVersion, setHeadVersion] = useState(0);
 
   const showSkeleton = useDelayedLoading(loading);
 
@@ -133,48 +127,6 @@ export default function AccountsPage() {
   const hasLoaded = !loading && error === null && view !== null;
   const loadingBlank = loading && !showSkeleton;
 
-  // The account card shows the default account, or the first one when no
-  // account is marked as default.
-  const featured =
-    accounts.find((account) => account.uuid === defaultUuid) ??
-    accounts[0] ??
-    null;
-  const featuredUuid = featured?.uuid ?? null;
-  const featuredName = featured?.username ?? "";
-
-  // Follow skin changes made in the Skins section below the list.
-  useEffect(() => {
-    const bump = () => setHeadVersion((value) => value + 1);
-    window.addEventListener(SKINS_CHANGED_EVENT, bump);
-    return () => window.removeEventListener(SKINS_CHANGED_EVENT, bump);
-  }, []);
-
-  // Draw the player head of the card's account (its skin face, or a pixel
-  // fallback face when no skin is assigned).
-  useEffect(() => {
-    if (featuredUuid === null) {
-      setHeadUrl(null);
-      return;
-    }
-    let cancelled = false;
-    void readPlayerHead(featuredUuid, featuredName).then((url) => {
-      if (!cancelled && url !== "") setHeadUrl(url);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [featuredUuid, featuredName, view, headVersion]);
-
-  /** Puts the card account's UUID on the clipboard. */
-  async function handleCopyUuid(account: Account) {
-    try {
-      await navigator.clipboard.writeText(account.uuid);
-      toast.success(`Copied the UUID of “${account.username}”`);
-    } catch (err: unknown) {
-      toast.error("Could not copy the UUID", { description: String(err) });
-    }
-  }
-
   return (
     <div>
       <PageHeader
@@ -246,34 +198,6 @@ export default function AccountsPage() {
           {accounts.length} {accounts.length === 1 ? "account" : "accounts"}
           {kindParts.length > 0 ? ` (${kindParts.join(", ")})` : ""}
         </p>
-      )}
-
-      {/* React Bits ProfileCard: the default account as a player card with
-          its player head. */}
-      {hasLoaded && featured !== null && (
-        <section aria-label="Account card" className="mt-6 flex justify-center">
-          <ProfileCard
-            avatarUrl={headUrl ?? ""}
-            miniAvatarUrl={headUrl ?? ""}
-            name={featured.username}
-            title={
-              featured.type === "microsoft"
-                ? "Microsoft account"
-                : featured.type === "authlib"
-                  ? "Ely.by account"
-                  : "Offline account"
-            }
-            handle={featured.uuid}
-            status={featured.uuid === defaultUuid ? "Default account" : "Account"}
-            statusColor={
-              featured.uuid === defaultUuid
-                ? "var(--primary)"
-                : "var(--muted-foreground)"
-            }
-            contactText="Copy UUID"
-            onContactClick={() => void handleCopyUuid(featured)}
-          />
-        </section>
       )}
 
       <SkinsSection offlineAccounts={offlineAccounts} />

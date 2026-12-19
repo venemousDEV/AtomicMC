@@ -1,5 +1,6 @@
-// Small round avatar for the default account: the first letter of the name on
-// the selected fill. No pixel-art skins yet.
+// Small round avatar for an account: the account's player head when one is
+// available, otherwise the first letter of the name on the selected fill
+// (or a generic person icon when there is no account).
 
 import { UserRound } from "lucide-react";
 import { cn } from "cn";
@@ -7,13 +8,15 @@ import { cn } from "cn";
 interface AccountAvatarProps {
   /** Account name; null shows a generic person icon. */
   username: string | null;
+  /** Player-head picture (data URL); replaces the initial when present. */
+  avatarUrl?: string | null;
   /** Extra sizing classes for larger uses, such as the accounts list. */
   className?: string;
 }
 
-/** Shows the account's initial in a neutral circle. */
-export function AccountAvatar({ username, className }: AccountAvatarProps) {
-  if (username === null) {
+/** Shows the player head, the account's initial, or a person icon. */
+export function AccountAvatar({ username, avatarUrl, className }: AccountAvatarProps) {
+  if (username === null && !avatarUrl) {
     return (
       <div
         className={cn(
@@ -26,6 +29,25 @@ export function AccountAvatar({ username, className }: AccountAvatarProps) {
     );
   }
 
+  if (avatarUrl) {
+    return (
+      <div
+        className={cn(
+          "flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted",
+          className,
+        )}
+        aria-hidden
+      >
+        <img
+          src={avatarUrl}
+          alt=""
+          draggable={false}
+          className="block size-full object-contain [image-rendering:pixelated]"
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       className={cn(
@@ -34,7 +56,7 @@ export function AccountAvatar({ username, className }: AccountAvatarProps) {
       )}
       aria-hidden
     >
-      {username.slice(0, 1).toUpperCase()}
+      {(username ?? "").slice(0, 1).toUpperCase()}
     </div>
   );
 }
