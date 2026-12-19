@@ -137,9 +137,16 @@ pub async fn write_skin_pack(
     {
         let mut writer = zip::ZipWriter::new(&mut cursor);
         let options = zip::write::SimpleFileOptions::default();
+        // `pack_format` is what versions before the minor number read.
+        // 1.21.9+ and 26.x read `min_format` / `max_format` instead and drop
+        // an enabled pack whose range does not include their own format; the
+        // pack is rebuilt for every launch, so it targets exactly this game
+        // version. Older versions ignore the two extra fields.
         let meta = serde_json::json!({
             "pack": {
-                "pack_format": format,
+                "pack_format": format.whole(),
+                "min_format": format.ranged(),
+                "max_format": format.ranged(),
                 "description": PACK_DESCRIPTION,
             }
         });
@@ -236,23 +243,58 @@ fn is_default_skin_texture(name: &str) -> bool {
         .any(|default| stem.eq_ignore_ascii_case(default))
 }
 
-/// Resource pack format for the jar's `version.json`: `pack_version` is a
-/// number in older versions and an object (`resource`, `data`) in newer ones.
-/// Falls back to 1, since the game still loads an enabled out-of-date pack.
-fn pack_format(archive: &mut zip::ZipArchive<BufReader<File>>) -> u32 {
+/// Resource pack format of one game version: a major number and, since the
+/// 1.21.9/26.x format scheme, a minor number (for example 97.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PackFormat {
+    major: u32,
+    minor: u32,
+}
+
+impl PackFormat {
+    /// Used when the jar has no usable `version.json`. The pack still loads
+    /// when it is already enabled in `options.txt` (and is rewritten on the
+    /// next launch once the version's format is known).
+    const FALLBACK: PackFormat = PackFormat { major: 1, minor: 0 };
+
+    /// `pack_format` in `pack.mcmeta`: a whole number, which is what versions
+    /// before the minor number understand.
+    fn whole(self) -> u32 {
+        self.major
+    }
+
+    /// `min_format` and `max_format`: an integer when there is no minor part
+    /// (`84`), a decimal otherwise (`97.1`).
+    fn ranged(self) -> serde_json::Value {
+        if self.minor == 0 {
+            serde_json::Value::from(self.major)
+        } else {
+            let text = format!("{}.{}", self.major, self.minor);
+            serde_json::Value::from(text.parse::<f64>().unwrap_or(self.major as f64))
+        }
+    }
+}
+
+/// Resource pack format for the jar's `version.json`. `pack_version` is:
+///
+/// - a number in old versions: `15`;
+/// - an object with `resource` / `data` (1.21.x): `{"resource": 34, ...}`;
+/// - an object with major/minor numbers (1.21.9+ and 26.x):
+///   `{"resource_major": 97, "resource_minor": 1, ...}`.
+fn pack_format(archive: &mut zip::ZipArchive<BufReader<File>>) -> PackFormat {
     let Ok(mut entry) = archive.by_name("version.json") else {
-        return 1;
+        return PackFormat::FALLBACK;
     };
     let mut text = String::new();
     if entry.read_to_string(&mut text).is_err() {
-        return 1;
+        return PackFormat::FALLBACK;
     }
     pack_format_from_version_json(&text)
 }
 
-fn pack_format_from_version_json(text: &str) -> u32 {
+fn pack_format_from_version_json(text: &str) -> PackFormat {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
-        return 1;
+        return PackFormat::FALLBACK;
     };
     let positive = |number: Option<&serde_json::Value>| {
         number
@@ -260,15 +302,33 @@ fn pack_format_from_version_json(text: &str) -> u32 {
             .and_then(|n| u32::try_from(n).ok())
             .filter(|n| *n > 0)
     };
+    let minor_of = |number: Option<&serde_json::Value>| {
+        number
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(0)
+    };
     match value.get("pack_version") {
         Some(serde_json::Value::Number(number)) => u32::try_from(number.as_u64().unwrap_or(0))
             .ok()
             .filter(|n| *n > 0)
-            .unwrap_or(1),
-        Some(serde_json::Value::Object(map)) => positive(map.get("resource"))
-            .or_else(|| positive(map.get("data")))
-            .unwrap_or(1),
-        _ => 1,
+            .map(|major| PackFormat { major, minor: 0 })
+            .unwrap_or(PackFormat::FALLBACK),
+        Some(serde_json::Value::Object(map)) => {
+            // 1.21.9 and 26.x separate the numbers of the resource format.
+            if let Some(major) = positive(map.get("resource_major")) {
+                return PackFormat {
+                    major,
+                    minor: minor_of(map.get("resource_minor")),
+                };
+            }
+            // Earlier 1.21.x versions had one number per pack kind.
+            positive(map.get("resource"))
+                .or_else(|| positive(map.get("data")))
+                .map(|major| PackFormat { major, minor: 0 })
+                .unwrap_or(PackFormat::FALLBACK)
+        }
+        _ => PackFormat::FALLBACK,
     }
 }
 
@@ -324,8 +384,8 @@ mod tests {
     }
 
     /// Writes a pack against a jar with the given `version.json`, and returns
-    /// the `pack_format` from the written `pack.mcmeta`.
-    async fn pack_format_of(version_json: Option<&str>) -> u64 {
+    /// the `pack` object from the written `pack.mcmeta`.
+    async fn pack_meta_of(version_json: Option<&str>) -> serde_json::Value {
         let temp = tempdir().unwrap();
         let skin_entry = fake_png(1);
         let mut entries: Vec<(&str, &[u8])> = vec![(
@@ -342,7 +402,14 @@ mod tests {
             .unwrap();
         let meta = read_pack_entry(&game_dir, "pack.mcmeta");
         let value: serde_json::Value = serde_json::from_str(&meta).unwrap();
-        value["pack"]["pack_format"].as_u64().unwrap()
+        value["pack"].clone()
+    }
+
+    /// Only the `pack_format` (whole number) of the written `pack.mcmeta`.
+    async fn pack_format_of(version_json: Option<&str>) -> u64 {
+        pack_meta_of(version_json).await["pack_format"]
+            .as_u64()
+            .unwrap()
     }
 
     #[tokio::test]
@@ -423,10 +490,22 @@ mod tests {
 
     #[tokio::test]
     async fn pack_format_is_read_from_a_numeric_pack_version() {
-        assert_eq!(
-            pack_format_of(Some(r#"{"pack_version": 15}"#)).await,
-            15
-        );
+        let pack = pack_meta_of(Some(r#"{"pack_version": 15}"#)).await;
+        assert_eq!(pack["pack_format"].as_u64(), Some(15));
+        assert_eq!(pack["min_format"].as_u64(), Some(15));
+        assert_eq!(pack["max_format"].as_u64(), Some(15));
+    }
+
+    #[tokio::test]
+    async fn pack_format_is_read_from_the_resource_major_shape() {
+        // The 26.3 shape: a major and a minor number for the resource format.
+        let pack = pack_meta_of(Some(
+            r#"{"pack_version": {"resource_major": 97, "resource_minor": 1, "data_major": 121, "data_minor": 0}}"#,
+        ))
+        .await;
+        assert_eq!(pack["pack_format"].as_u64(), Some(97));
+        assert_eq!(pack["min_format"].as_f64(), Some(97.1));
+        assert_eq!(pack["max_format"].as_f64(), Some(97.1));
     }
 
     #[tokio::test]
@@ -445,6 +524,9 @@ mod tests {
         assert_eq!(pack_format_of(None).await, 1);
         assert_eq!(pack_format_of(Some("not json")).await, 1);
         assert_eq!(pack_format_of(Some(r#"{"pack_version": "x"}"#)).await, 1);
+        let pack = pack_meta_of(None).await;
+        assert_eq!(pack["min_format"].as_u64(), Some(1));
+        assert_eq!(pack["max_format"].as_u64(), Some(1));
     }
 
     #[tokio::test]

@@ -262,8 +262,10 @@ function SkinPreview({
 
 /**
  * Paints the front faces of head, body, arms and legs onto `canvas` at 4x
- * scale without smoothing. Skins from 1.8+ are 64x64 and store both limbs;
- * older 64x32 skins mirror the right arm and leg for the left side.
+ * scale without smoothing, then the outer layer (hat, jacket, sleeves,
+ * pants) on top. Skins from 1.8+ are 64x64 and store both limbs; older
+ * 64x32 skins mirror the right arm and leg for the left side and only have
+ * a hat layer.
  */
 function drawSkinFront(
   canvas: HTMLCanvasElement,
@@ -323,4 +325,18 @@ function drawSkinFront(
     paint(36, 52, armWidth, 12, 12, 8, armWidth, 12);
     paint(20, 52, 4, 12, 8, 20, 4, 12);
   }
+
+  // Outer layer ("3D" parts: hat, jacket, sleeves, pants) is drawn on top;
+  // transparent pixels leave the base layer visible.
+  if (legacy) {
+    // 64x32 skins only have the hat layer.
+    paint(32, 0, 8, 8, 4, 0, 8, 8);
+    return;
+  }
+  paint(40, 8, 8, 8, 4, 0, 8, 8);
+  paint(20, 36, 8, 12, 4, 8, 8, 12);
+  paint(44, 36, armWidth, 12, 4 - armWidth, 8, armWidth, 12);
+  paint(4, 36, 4, 12, 4, 20, 4, 12);
+  paint(52, 52, armWidth, 12, 12, 8, armWidth, 12);
+  paint(4, 52, 4, 12, 8, 20, 4, 12);
 }
