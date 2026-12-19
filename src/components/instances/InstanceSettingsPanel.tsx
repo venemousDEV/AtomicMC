@@ -18,6 +18,7 @@ import { DeleteConfirmDialog } from "@/components/instances/DeleteConfirmDialog"
 import { InstanceGeneralSettings } from "@/components/instances/InstanceGeneralSettings";
 import { InstanceJavaSettings } from "@/components/instances/InstanceJavaSettings";
 import { InstanceLaunchSettings } from "@/components/instances/InstanceLaunchSettings";
+import { InstanceSharingSettings } from "@/components/instances/InstanceSharingSettings";
 import {
   hasInstanceSettingsChanges,
   toInstanceSettingsDraft,
@@ -77,10 +78,16 @@ interface InstanceSettingsPanelProps {
   instance: Instance;
   /** Called with the saved instance. */
   onSaved: (instance: Instance) => void;
+  /** Called when the instance joins or leaves a sharing group. */
+  onSharedChange?: (shared: boolean) => void;
 }
 
-/** Shows the General, Java and Launch settings for one instance. */
-export function InstanceSettingsPanel({ instance, onSaved }: InstanceSettingsPanelProps) {
+/** Shows the General, Java, Launch and Sharing settings for one instance. */
+export function InstanceSettingsPanel({
+  instance,
+  onSaved,
+  onSharedChange,
+}: InstanceSettingsPanelProps) {
   const navigate = useNavigate();
   const [draft, setDraft] = useState<InstanceSettingsDraft>(() =>
     toInstanceSettingsDraft(instance),
@@ -301,6 +308,11 @@ export function InstanceSettingsPanel({ instance, onSaved }: InstanceSettingsPan
               preLaunchCommand={draft.preLaunchCommand}
               postExitCommand={draft.postExitCommand}
               onUpdate={update}
+            />
+
+            <InstanceSharingSettings
+              instance={instance}
+              onSharedChange={onSharedChange}
             />
 
             <div className="flex flex-col gap-4 border-t border-danger pt-4 sm:flex-row sm:items-center sm:justify-between">

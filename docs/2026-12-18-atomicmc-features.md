@@ -414,7 +414,7 @@ pub async fn after_exit(file: &Path, shared_dir: &Path, instances_dir: &Path, in
 
 Folder items (`Saves`, `ResourcePacks`, `ShaderPacks`) are shared through an NTFS junction (the `junction` crate) from `minecraft/saves`, `minecraft/resourcepacks`, `minecraft/shaderpacks` to `<shared>/<group id>/<item>`. File items (`Options` is `options.txt`, `Servers` is `servers.dat`) are copied: `before_launch` copies the newer of shared and instance into the instance, `after_exit` copies the instance file into shared (newest wins by modified time). Commands: `list_sync_groups`, `create_sync_group(name, items)`, `set_instance_sync(instance_id, group_id: Option<String>)` (joins or leaves), `delete_sync_group(group_id)`.
 
-- [ ] **Step 1: Write the failing tests** (tempdirs; junction tests are `#[cfg(windows)]`):
+- [x] **Step 1: Write the failing tests** (tempdirs; junction tests are `#[cfg(windows)]`):
   - `first_member_seeds_the_shared_folder`
   - `second_member_with_same_named_world_keeps_shared_and_renames_its_own` (renamed to `<name> (from <instance name>)`)
   - `leaving_copies_shared_content_back_as_a_real_folder`
@@ -423,11 +423,11 @@ Folder items (`Saves`, `ResourcePacks`, `ShaderPacks`) are shared through an NTF
   - `launch_is_refused_while_another_member_runs` (message names the other instance and says to close it first) [Review Focus 1]
   - `file_items_sync_newest_wins`
   - in `instance/mod.rs`: `deleting_an_instance_with_a_junction_keeps_the_shared_content` and `duplicating_an_instance_skips_junctions_and_the_clone_joins_no_group` [Review Focus 2]
-- [ ] **Step 2: Run and confirm failure.**
-- [ ] **Step 3: Implement the module and the `instance` changes** (`delete` removes a junction itself, never its target; `copy_dir` skips junctions and symlinks). Hook `before_launch` and the guard into `launch_instance`, and `after_exit` into the game-exited path.
-- [ ] **Step 4: UI.** In the instance Settings tab add a "Sharing" section: a select of groups plus "None", a "New group" dialog (name, and checkboxes for the five items with one line of help each: for example "Saves: worlds are shared, so only one of these instances can run at a time"), and a "Shared" badge in the instance header.
-- [ ] **Step 5: Verify.** `cargo test` and `npm run build` pass. Manual checklist: share saves between two instances, create a world in one, see it in the other; try to run both at once and read the message; delete one instance and confirm the other still has its worlds.
-- [ ] **Step 6: Commit** `A7: cross-instance sharing`.
+- [x] **Step 2: Run and confirm failure.**
+- [x] **Step 3: Implement the module and the `instance` changes** (`delete` removes a junction itself, never its target; `copy_dir` skips junctions and symlinks). Hook `before_launch` and the guard into `launch_instance`, and `after_exit` into the game-exited path.
+- [x] **Step 4: UI.** In the instance Settings tab add a "Sharing" section: a select of groups plus "None", a "New group" dialog (name, and checkboxes for the five items with one line of help each: for example "Saves: worlds are shared, so only one of these instances can run at a time"), and a "Shared" badge in the instance header.
+- [x] **Step 5: Verify.** `cargo test` and `npm run build` pass. Manual checklist: share saves between two instances, create a world in one, see it in the other; try to run both at once and read the message; delete one instance and confirm the other still has its worlds.
+- [x] **Step 6: Commit** `A7: cross-instance sharing`.
 
 ### Task A8: Ely.by and authlib-injector accounts
 

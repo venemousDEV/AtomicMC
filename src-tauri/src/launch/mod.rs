@@ -517,6 +517,41 @@ pub async fn launch_instance(
 ) -> Result<u32, AppError> {
     let root = crate::paths::root_dir()?;
 
+    // Sharing guard: two instances that share a folder must never run at the
+    // same time, because both games would write to the same worlds. Use the
+    // explicit paths helper so tests and the app behave the same way; the
+    // paths are ignored when this instance is in no sharing group.
+    if let (Ok(sync_file), Ok(shared_dir)) = (crate::paths::sync_file(), crate::paths::shared_dir())
+    {
+        match crate::sharing::launch_conflict(
+            &sync_file,
+            instances_dir,
+            &instance.id,
+            &running_instances(),
+        )
+        .await
+        {
+            Ok(Some(conflict)) => return Err(conflict),
+            Ok(None) => {}
+            // A broken sync.json must not stop the game from starting.
+            Err(error) => {
+                tracing::warn!("could not check shared folders before launch: {error}")
+            }
+        }
+        // Make sure the folder links exist and the newest file items are in
+        // place. A failure here is only a warning: launch must go on.
+        if let Err(error) = crate::sharing::before_launch(
+            &sync_file,
+            &shared_dir,
+            instances_dir,
+            &instance.id,
+        )
+        .await
+        {
+            tracing::warn!("could not prepare shared folders before launch: {error}");
+        }
+    }
+
     // One cancel token and one progress stream cover everything this launch
     // downloads — a Java runtime and/or the version itself — so the install
     // dialog's Cancel button works during both.
@@ -646,12 +681,38 @@ pub fn spawn(
             }
         }),
         std::sync::Arc::new(move |event| {
-            if let Err(error) = exit_app.emit("game-exited", event.clone()) {
-                tracing::warn!("could not send the game exit to the frontend: {error}");
-            }
-            // Add the session length to the instance's total play time
-            // (done on a background task; the event must not wait for it).
+            let exit_app = exit_app.clone();
+            // Run the exit work on a background task so the process wait loop
+            // is never held up by disk work or by the frontend.
             tokio::spawn(async move {
+                // Copy shared file items (options.txt, servers.dat) back into
+                // the shared folder before the game is reported as ended, so
+                // the next launch sees them. Sharing failures are only logged.
+                match (
+                    crate::paths::sync_file(),
+                    crate::paths::shared_dir(),
+                    crate::paths::instances_dir(),
+                ) {
+                    (Ok(sync_file), Ok(shared_dir), Ok(instances_dir)) => {
+                        if let Err(error) = crate::sharing::after_exit(
+                            &sync_file,
+                            &shared_dir,
+                            &instances_dir,
+                            &event.instance_id,
+                        )
+                        .await
+                        {
+                            tracing::warn!(
+                                "could not copy shared files after the game exited: {error}"
+                            );
+                        }
+                    }
+                    _ => tracing::warn!("could not resolve the folders for shared file sync"),
+                }
+                if let Err(error) = exit_app.emit("game-exited", event.clone()) {
+                    tracing::warn!("could not send the game exit to the frontend: {error}");
+                }
+                // Add the session length to the instance's total play time.
                 match crate::paths::instances_dir() {
                     Ok(dir) => {
                         if let Err(error) = crate::instance::record_play(

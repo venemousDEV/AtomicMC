@@ -41,6 +41,8 @@ interface InstancePageHeaderProps {
   installed: boolean;
   /** Whether the game is currently running. */
   running: boolean;
+  /** Whether this instance belongs to a sharing group. */
+  shared?: boolean;
   /** Whether a header action is currently working. */
   busy: boolean;
   /** Saves an inline name change. */
@@ -60,6 +62,7 @@ export function InstancePageHeader({
   instance,
   installed,
   running,
+  shared = false,
   busy,
   onRename,
   onPlay,
@@ -103,6 +106,7 @@ export function InstancePageHeader({
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {shared && <StatusBadge status="active" label="Shared" />}
         {running && <StatusBadge status="running" label="Running" />}
 
         <Tooltip>

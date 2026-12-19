@@ -12,7 +12,7 @@ use crate::{
     instance::{self, Instance, Loader},
     java, launch, loaders,
     meta::manifest,
-    mods, packs, paths,
+    mods, packs, paths, sharing,
 };
 
 /// Basic info about the launcher, shown by the frontend.
@@ -144,7 +144,18 @@ pub async fn update_instance(instance: Instance) -> Result<Instance, AppError> {
 #[tauri::command]
 pub async fn delete_instance(id: String) -> Result<(), AppError> {
     let dir = paths::instances_dir()?;
-    instance::delete(&dir, &id).await
+    instance::delete(&dir, &id).await?;
+    // A deleted instance can no longer be part of a sharing group. Failing to
+    // tidy sync.json must never make the delete itself look failed.
+    match paths::sync_file() {
+        Ok(file) => {
+            if let Err(error) = sharing::forget(&file, &id).await {
+                tracing::warn!("could not remove deleted instance {id} from sync.json: {error}");
+            }
+        }
+        Err(error) => tracing::warn!("could not locate sync.json: {error}"),
+    }
+    Ok(())
 }
 
 /// Duplicates an instance (folder and all) under a new name.
@@ -152,6 +163,75 @@ pub async fn delete_instance(id: String) -> Result<(), AppError> {
 pub async fn duplicate_instance(id: String, new_name: String) -> Result<Instance, AppError> {
     let dir = paths::instances_dir()?;
     instance::duplicate(&dir, &id, &new_name).await
+}
+
+// Cross-instance sharing commands: thin wrappers around `sharing::`. The
+// groups live in `sync.json`; shared folders live under the `shared/` folder.
+
+/// Every sharing group (empty when no group exists yet).
+#[tauri::command]
+pub async fn list_sync_groups() -> Result<Vec<sharing::SyncGroup>, AppError> {
+    let file = paths::sync_file()?;
+    sharing::list(&file).await
+}
+
+/// Creates a new sharing group with no members yet.
+#[tauri::command]
+pub async fn create_sync_group(
+    name: String,
+    items: Vec<sharing::SharedItem>,
+) -> Result<sharing::SyncGroup, AppError> {
+    let file = paths::sync_file()?;
+    sharing::create_group(&file, &name, items).await
+}
+
+/// Joins an instance to a sharing group, or leaves its group when `group_id`
+/// is `None`. Moving to another group leaves the current one first, which
+/// copies the shared content back into the instance as real files.
+#[tauri::command]
+pub async fn set_instance_sync(
+    instance_id: String,
+    group_id: Option<String>,
+) -> Result<(), AppError> {
+    let file = paths::sync_file()?;
+    let shared = paths::shared_dir()?;
+    let instances = paths::instances_dir()?;
+    instance::get(&instances, &instance_id).await?;
+
+    // Moving shared folders while the game is running could interrupt a save.
+    if launch::running_instances().contains(&instance_id) {
+        return Err(AppError::message(
+            "Close the game before changing shared folders for this instance.",
+        ));
+    }
+
+    let groups = sharing::list(&file).await?;
+    let current = groups
+        .iter()
+        .find(|group| group.members.iter().any(|member| member == &instance_id));
+    if let Some(current) = current {
+        if group_id.as_deref() == Some(current.id.as_str()) {
+            return Ok(());
+        }
+        sharing::leave(&file, &shared, &instances, &instance_id).await?;
+    }
+    if let Some(target_id) = group_id {
+        if !groups.iter().any(|group| group.id == target_id) {
+            return Err(AppError::message("This sharing group no longer exists"));
+        }
+        sharing::join(&file, &shared, &instances, &target_id, &instance_id).await?;
+    }
+    Ok(())
+}
+
+/// Deletes a sharing group. Every member keeps its content: the shared files
+/// are copied back into each member and the junction links are removed.
+#[tauri::command]
+pub async fn delete_sync_group(group_id: String) -> Result<(), AppError> {
+    let file = paths::sync_file()?;
+    let shared = paths::shared_dir()?;
+    let instances = paths::instances_dir()?;
+    sharing::delete_group(&file, &shared, &instances, &group_id).await
 }
 
 /// Creates a shortcut on the desktop that launches one instance directly.

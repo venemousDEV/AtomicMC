@@ -208,6 +208,46 @@ export const en = {
   "crashDoctor.fix.installMod": "Install {project}",
   "crashDoctor.fix.disableMod": "Disable {file}",
   "crashDoctor.fix.openJavaSettings": "Open Java settings",
+
+  // Cross-instance sharing.
+  "sharing.title": "Sharing",
+  "sharing.help":
+    "Share worlds, packs, options or servers with other instances in a group.",
+  "sharing.group": "Sharing group",
+  "sharing.none": "None",
+  "sharing.noneYet": "No sharing groups yet. Create one to share between instances.",
+  "sharing.newGroup": "New group",
+  "sharing.loading": "Loading sharing groups.",
+  "sharing.loadFailed": "Could not load the sharing groups.",
+  "sharing.sharingNow": "Sharing: {items}. Only one instance in the group can run at a time when a folder is shared.",
+  "sharing.updated": "Updated sharing for {name}",
+  "sharing.updateFailed": "Could not update sharing",
+  "sharing.sharedBadge": "Shared",
+  "sharing.dialog.title": "New sharing group",
+  "sharing.dialog.description":
+    "Pick the things the instances in this group share with each other.",
+  "sharing.dialog.name": "Group name",
+  "sharing.dialog.namePlaceholder": "For example: Modded adventure",
+  "sharing.dialog.items": "Shared between instances",
+  "sharing.dialog.create": "Create group",
+  "sharing.dialog.creating": "Creating…",
+  "sharing.dialog.created": "Created sharing group “{name}”",
+  "sharing.dialog.createFailed": "Could not create the sharing group",
+  "sharing.item.saves": "Saves",
+  "sharing.item.savesHelp":
+    "Worlds are shared, so only one of these instances can run at a time.",
+  "sharing.item.resourcePacks": "Resource packs",
+  "sharing.item.resourcePacksHelp":
+    "Resource packs are shared, so only one of these instances can run at a time.",
+  "sharing.item.shaderPacks": "Shader packs",
+  "sharing.item.shaderPacksHelp":
+    "Shader packs are shared, so only one of these instances can run at a time.",
+  "sharing.item.options": "Options",
+  "sharing.item.optionsHelp":
+    "options.txt is copied between instances when the game starts and exits.",
+  "sharing.item.servers": "Server list",
+  "sharing.item.serversHelp":
+    "servers.dat is copied between instances when the game starts and exits.",
 } as const;
 
 /** Every translatable string, exactly as the English dictionary defines it. */

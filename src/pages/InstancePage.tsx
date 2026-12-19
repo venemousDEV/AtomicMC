@@ -50,6 +50,7 @@ import { listResourcePacks, listShaderPacks } from "@/lib/instancePacks";
 import { listInstalledMods } from "@/lib/mods";
 import { exportInstanceMrpack, exportInstanceZip } from "@/lib/packs";
 import { listScreenshots } from "@/lib/screenshots";
+import { listSyncGroups } from "@/lib/sharing";
 
 /** Shows one instance and the content selected by the route. */
 export default function InstancePage() {
@@ -59,6 +60,7 @@ export default function InstancePage() {
   const [instance, setInstance] = useState<Instance | null>(null);
   const [installed, setInstalled] = useState(false);
   const [running, setRunning] = useState(false);
+  const [shared, setShared] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
@@ -116,6 +118,13 @@ export default function InstancePage() {
       setInstance(loaded);
       setRunning(runningIds.includes(id));
       setInstalled(filesInstalled);
+      // Sharing is optional: a failure here must never block the page.
+      try {
+        const groups = await listSyncGroups();
+        setShared(groups.some((group) => group.members.includes(loaded.id)));
+      } catch (err: unknown) {
+        console.error("Could not check the sharing groups", err);
+      }
     } catch (err: unknown) {
       setInstance(null);
       setLoadError(String(err));
@@ -368,6 +377,7 @@ export default function InstancePage() {
         instance={instance}
         installed={installed}
         running={running}
+        shared={shared}
         busy={starting || installing || stopping}
         onRename={handleRename}
         onPlay={handlePlay}
@@ -462,7 +472,11 @@ export default function InstancePage() {
               </div>
             )}
             {activeTab === "settings" && (
-              <InstanceSettingsPanel instance={instance} onSaved={setInstance} />
+              <InstanceSettingsPanel
+                instance={instance}
+                onSaved={setInstance}
+                onSharedChange={setShared}
+              />
             )}
           </section>
         </div>
