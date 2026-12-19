@@ -142,6 +142,7 @@ pub fn run() {
             commands::launch_instance,
             commands::kill_instance,
             commands::list_running_instances,
+            commands::diagnose_last_run,
             commands::list_java,
             commands::search_mods,
             commands::get_project,

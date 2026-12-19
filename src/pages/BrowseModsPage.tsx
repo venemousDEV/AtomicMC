@@ -160,13 +160,15 @@ export default function BrowseModsPage() {
   // The Resource packs / Shader packs tabs link here with the type preset.
   const presetType = searchParams.get("type");
   const initialType: BrowseType = isBrowseType(presetType) ? presetType : "mod";
+  // Crash Doctor links here with a project name to search for.
+  const initialQuery = searchParams.get("q") ?? "";
 
   const [instance, setInstance] = useState<Instance | null>(null);
   const [loadingInstance, setLoadingInstance] = useState(true);
   const [instanceError, setInstanceError] = useState<string | null>(null);
 
   // Filters start from the instance so the results fit it.
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [projectType, setProjectType] = useState<BrowseType>(initialType);
   // Loaders only apply to mods, so packs start without one.
   const [loader, setLoader] = useState(initialType === "mod" ? "fabric" : "");

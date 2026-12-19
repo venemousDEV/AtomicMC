@@ -4,10 +4,13 @@
 //! Rules live in `rules.json` (embedded in the binary) so adding one is a
 //! JSON edit plus a test log; no AI or network is involved.
 
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::time::{Duration, SystemTime};
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 /// The rule list, embedded so the binary needs no extra data files.
 const RULES_JSON: &str = include_str!("rules.json");
@@ -22,7 +25,11 @@ pub enum Severity {
 
 /// A one-click repair the UI can offer for a finding.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Fix {
     RaiseMemory { to_mb: u32 },
     UseJava { major: i32 },
@@ -202,6 +209,86 @@ fn resolve_fix(rule: &CompiledRule, line: &str, input: &DiagnoseInput) -> Option
         }),
         FixTemplate::DisableMod => disable_mod_fix(rule, line, input.installed_mods),
         FixTemplate::OpenJavaSettings => Some(Fix::OpenJavaSettings),
+    }
+}
+
+/// How many bytes of the tail of `logs/latest.log` are read.
+const LOG_TAIL_BYTES: u64 = 2 * 1024 * 1024;
+/// A crash report counts as part of the last run only when this fresh.
+const CRASH_REPORT_MAX_AGE: Duration = Duration::from_secs(10 * 60);
+
+/// Reads the last 2 MiB of `logs/latest.log` and the newest file in
+/// `crash-reports/`, but only when that file was modified within the last 10
+/// minutes. Missing or unreadable files give empty results.
+pub async fn read_run_files(game_dir: &Path) -> (String, Option<String>) {
+    let log = read_log_tail(&game_dir.join("logs").join("latest.log")).await;
+    let report = read_fresh_crash_report(&game_dir.join("crash-reports")).await;
+    (log, report)
+}
+
+/// Reads the last [`LOG_TAIL_BYTES`] of a log file as text.
+async fn read_log_tail(path: &Path) -> String {
+    let mut file = match tokio::fs::File::open(path).await {
+        Ok(file) => file,
+        Err(_) => return String::new(),
+    };
+    let len = match file.metadata().await {
+        Ok(metadata) => metadata.len(),
+        Err(_) => return String::new(),
+    };
+    if len > LOG_TAIL_BYTES
+        && let Err(error) = file
+            .seek(std::io::SeekFrom::Start(len - LOG_TAIL_BYTES))
+            .await
+    {
+        tracing::warn!("could not seek in {}: {error}", path.display());
+        return String::new();
+    }
+    let mut bytes = Vec::with_capacity(len.min(LOG_TAIL_BYTES) as usize);
+    if let Err(error) = file.read_to_end(&mut bytes).await {
+        tracing::warn!("could not read {}: {error}", path.display());
+        return String::new();
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// Reads the newest fresh crash report in `dir`, if there is one.
+async fn read_fresh_crash_report(dir: &Path) -> Option<String> {
+    let mut entries = tokio::fs::read_dir(dir).await.ok()?;
+    let now = SystemTime::now();
+    let mut newest: Option<(SystemTime, PathBuf)> = None;
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let path = entry.path();
+        let metadata = match entry.metadata().await {
+            Ok(metadata) => metadata,
+            Err(_) => continue,
+        };
+        if !metadata.is_file() {
+            continue;
+        }
+        let modified = match metadata.modified() {
+            Ok(modified) => modified,
+            Err(_) => continue,
+        };
+        // Files with a future timestamp are treated as fresh.
+        let fresh = now
+            .duration_since(modified)
+            .map(|age| age <= CRASH_REPORT_MAX_AGE)
+            .unwrap_or(true);
+        if !fresh {
+            continue;
+        }
+        if newest.as_ref().is_none_or(|(best, _)| modified > *best) {
+            newest = Some((modified, path));
+        }
+    }
+    let (_, path) = newest?;
+    match tokio::fs::read_to_string(&path).await {
+        Ok(text) => Some(text),
+        Err(error) => {
+            tracing::warn!("could not read crash report {}: {error}", path.display());
+            None
+        }
     }
 }
 
@@ -410,5 +497,89 @@ mod tests {
         assert_eq!(findings[0].id, "out_of_memory");
         assert!(findings[0].evidence.contains("OutOfMemoryError"));
         assert!(findings[0].evidence.chars().count() <= 200);
+    }
+
+    #[test]
+    fn fixes_serialize_with_camel_case_fields() {
+        let raise = serde_json::to_value(Fix::RaiseMemory { to_mb: 8192 }).unwrap();
+        assert_eq!(
+            raise,
+            serde_json::json!({ "kind": "raiseMemory", "toMb": 8192 })
+        );
+        let disable = serde_json::to_value(Fix::DisableMod {
+            file_name: "ExampleMod.jar".to_string(),
+        })
+        .unwrap();
+        assert_eq!(
+            disable,
+            serde_json::json!({ "kind": "disableMod", "fileName": "ExampleMod.jar" })
+        );
+        let open = serde_json::to_value(Fix::OpenJavaSettings).unwrap();
+        assert_eq!(open, serde_json::json!({ "kind": "openJavaSettings" }));
+    }
+
+    #[tokio::test]
+    async fn huge_log_returns_only_the_last_two_mib_ending_with_the_final_line() {
+        let temp = tempfile::tempdir().unwrap();
+        let logs = temp.path().join("logs");
+        tokio::fs::create_dir_all(&logs).await.unwrap();
+        let file = logs.join("latest.log");
+
+        let padding = "old line with some filler text to grow the log file\n";
+        let mut content = String::with_capacity(3 * 1024 * 1024 + 256);
+        content.push_str("START OF THE LOG THAT MUST BE CUT OFF\n");
+        while content.len() < 3 * 1024 * 1024 {
+            content.push_str(padding);
+        }
+        content.push_str("java.lang.OutOfMemoryError: Java heap space\n");
+        tokio::fs::write(&file, &content).await.unwrap();
+
+        let (log, report) = read_run_files(temp.path()).await;
+        assert_eq!(report, None);
+        assert!(log.len() as u64 <= 2 * 1024 * 1024);
+        assert!(!log.contains("START OF THE LOG THAT MUST BE CUT OFF"));
+        assert!(log.ends_with("java.lang.OutOfMemoryError: Java heap space\n"));
+    }
+
+    #[tokio::test]
+    async fn stale_crash_report_is_ignored() {
+        use std::time::{Duration, SystemTime};
+
+        let temp = tempfile::tempdir().unwrap();
+        let crash_dir = temp.path().join("crash-reports");
+        std::fs::create_dir_all(&crash_dir).unwrap();
+
+        let stale = crash_dir.join("crash-old.txt");
+        std::fs::write(&stale, OLD_GRAPHICS_DRIVER_LOG).unwrap();
+        let handle = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&stale)
+            .unwrap();
+        handle
+            .set_modified(SystemTime::now() - Duration::from_secs(60 * 60))
+            .unwrap();
+        drop(handle);
+
+        let (log, report) = read_run_files(temp.path()).await;
+        assert_eq!(log, "");
+        assert_eq!(report, None);
+
+        // A crash report written just now is included.
+        let fresh = crash_dir.join("crash-new.txt");
+        std::fs::write(&fresh, OLD_GRAPHICS_DRIVER_LOG).unwrap();
+        let (_, report) = read_run_files(temp.path()).await;
+        assert!(
+            report
+                .expect("fresh crash report should be read")
+                .contains("GLFW error 65542")
+        );
+    }
+
+    #[tokio::test]
+    async fn missing_files_give_empty_results() {
+        let temp = tempfile::tempdir().unwrap();
+        let (log, report) = read_run_files(temp.path()).await;
+        assert_eq!(log, "");
+        assert_eq!(report, None);
     }
 }

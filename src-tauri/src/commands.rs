@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use crate::{
-    auth, config,
+    auth, config, crash_doctor,
     error::AppError,
     extras, install,
     instance::{self, Instance, Loader},
@@ -536,6 +536,31 @@ pub fn kill_instance(instance_id: String) -> Result<(), AppError> {
 #[tauri::command]
 pub fn list_running_instances() -> Vec<String> {
     launch::running_instances()
+}
+
+/// Explains the last run of one instance from its log and newest crash report.
+#[tauri::command]
+pub async fn diagnose_last_run(
+    instance_id: String,
+) -> Result<Vec<crash_doctor::Finding>, AppError> {
+    let instances_dir = paths::instances_dir()?;
+    let instance = instance::get(&instances_dir, &instance_id).await?;
+    let game_dir = instance::minecraft_dir(&instances_dir, &instance_id);
+    let (log, crash_report) = crash_doctor::read_run_files(&game_dir).await;
+    // Installed mods only refine the fixes, so a failed listing must not stop
+    // the diagnosis of the log itself.
+    let installed_mods: Vec<String> = mods::list_installed(&game_dir)
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|entry| entry.filename)
+        .collect();
+    Ok(crash_doctor::diagnose(&crash_doctor::DiagnoseInput {
+        log: &log,
+        crash_report: crash_report.as_deref(),
+        memory_max_mb: instance.memory_max,
+        installed_mods: &installed_mods,
+    }))
 }
 
 // Instance content commands ("extras" tabs): worlds, screenshots, the server

@@ -176,6 +176,35 @@ export const en = {
     "Your instances, worlds and settings are kept.",
   "about.updates.dialog.restartNow": "Restart now",
   "about.updates.dialog.restartFailed": "Could not restart the launcher",
+
+  // Crash Doctor.
+  "crashDoctor.title": "Crash Doctor",
+  "crashDoctor.crashed": "The game stopped unexpectedly",
+  "crashDoctor.findOutWhy": "Find out why",
+  "crashDoctor.checkAgain": "Check logs",
+  "crashDoctor.loading": "Reading the game logs…",
+  "crashDoctor.error": "Could not read the game logs.",
+  "crashDoctor.none": "No known problem found",
+  "crashDoctor.copyDetails": "Copy error details",
+  "crashDoctor.copied": "Copied",
+  "crashDoctor.copyFailed": "Could not copy error details",
+  "crashDoctor.noDetails":
+    "Crash Doctor found no known problem in the latest logs of “{name}”.",
+  "crashDoctor.evidence": "Evidence",
+  "crashDoctor.severityError": "Error",
+  "crashDoctor.severityWarning": "Warning",
+  "crashDoctor.applied": "Fix applied",
+  "crashDoctor.fixFailed": "Could not apply the fix",
+  "crashDoctor.memoryUpdated": "Maximum memory set to {mb} MB",
+  "crashDoctor.modDisabled": "Disabled {file}",
+  "crashDoctor.javaSet": "Now using Java {major}",
+  "crashDoctor.javaMissing":
+    "Java {major} was not found. Choose or install it in Java settings.",
+  "crashDoctor.fix.raiseMemory": "Raise memory to {mb} MB",
+  "crashDoctor.fix.useJava": "Use Java {major}",
+  "crashDoctor.fix.installMod": "Install {project}",
+  "crashDoctor.fix.disableMod": "Disable {file}",
+  "crashDoctor.fix.openJavaSettings": "Open Java settings",
 } as const;
 
 /** Every translatable string, exactly as the English dictionary defines it. */

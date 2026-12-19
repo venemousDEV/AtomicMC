@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { cn } from "cn";
 
 import { ErrorState } from "@/components/ErrorState";
+import { CrashDoctorPanel } from "@/components/instances/CrashDoctorPanel";
 import { GameLogPanel } from "@/components/instances/GameLogPanel";
 import { InstanceOverview } from "@/components/instances/InstanceOverview";
 import { InstancePageHeader } from "@/components/instances/InstancePageHeader";
@@ -26,6 +27,8 @@ import { ScreenshotsPanel } from "@/components/instances/ScreenshotsPanel";
 import { ServersPanel } from "@/components/instances/ServersPanel";
 import { WorldsPanel } from "@/components/instances/WorldsPanel";
 import { useDelayedLoading } from "@/hooks/useDelayedLoading";
+import { useI18n } from "@/i18n";
+import { diagnoseLastRun } from "@/lib/crashDoctor";
 import {
   duplicateInstance,
   getInstance,
@@ -52,6 +55,7 @@ import { listScreenshots } from "@/lib/screenshots";
 export default function InstancePage() {
   const { id = "", tab } = useParams<{ id: string; tab?: string }>();
   const navigate = useNavigate();
+  const { t } = useI18n();
   const [instance, setInstance] = useState<Instance | null>(null);
   const [installed, setInstalled] = useState(false);
   const [running, setRunning] = useState(false);
@@ -172,6 +176,23 @@ export default function InstancePage() {
     void onGameExited((event) => {
       if (disposed || event.instanceId !== id) return;
       setRunning(false);
+      // A non-zero exit is a crash: ask Crash Doctor whether it can explain it.
+      if (event.code !== null && event.code !== 0) {
+        void diagnoseLastRun(id)
+          .then((found) => {
+            if (disposed || found.length === 0) return;
+            toast.error(t("crashDoctor.crashed"), {
+              action: {
+                label: t("crashDoctor.findOutWhy"),
+                onClick: () =>
+                  navigate(`/instances/${encodeURIComponent(id)}/logs`),
+              },
+            });
+          })
+          .catch((err: unknown) => {
+            console.error("Could not diagnose the crashed game", err);
+          });
+      }
       void getInstance(id)
         .then((updated) => {
           if (!disposed) setInstance(updated);
@@ -192,7 +213,7 @@ export default function InstancePage() {
       disposed = true;
       unlisten?.();
     };
-  }, [id]);
+  }, [id, navigate, t]);
 
   // The installed-files check depends on the selected Minecraft version.
   useEffect(() => {
@@ -375,7 +396,9 @@ export default function InstancePage() {
             key={activeTab}
             className={cn(
               "min-h-0 min-w-0 flex-1",
-              activeTab === "settings" || activeTab === "mods"
+              activeTab === "settings" ||
+              activeTab === "mods" ||
+              activeTab === "logs"
                 ? "flex flex-col overflow-hidden"
                 : "overflow-y-auto",
               sectionEnterClass,
@@ -417,12 +440,26 @@ export default function InstancePage() {
             {activeTab === "screenshots" && <ScreenshotsPanel instance={instance} />}
             {activeTab === "servers" && <ServersPanel instance={instance} />}
             {activeTab === "logs" && (
-              <GameLogPanel
-                instanceId={instance.id}
-                running={running}
-                starting={starting}
-                onPlay={handlePlay}
-              />
+              <div className="flex min-h-0 flex-1 flex-col gap-4">
+                <CrashDoctorPanel
+                  instance={instance}
+                  onInstanceUpdated={setInstance}
+                  onOpenMods={(project) =>
+                    navigate(
+                      `/instances/${encodeURIComponent(instance.id)}/mods/browse?q=${encodeURIComponent(project)}`,
+                    )
+                  }
+                  onOpenJavaSettings={() =>
+                    navigate(`/instances/${encodeURIComponent(instance.id)}/settings`)
+                  }
+                />
+                <GameLogPanel
+                  instanceId={instance.id}
+                  running={running}
+                  starting={starting}
+                  onPlay={handlePlay}
+                />
+              </div>
             )}
             {activeTab === "settings" && (
               <InstanceSettingsPanel instance={instance} onSaved={setInstance} />
