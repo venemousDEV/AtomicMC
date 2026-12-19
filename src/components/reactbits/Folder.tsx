@@ -1,5 +1,20 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/Folder-TS-TW).
+// Local changes for AtomicMC:
+// - flat token surfaces (`--card`, `--primary`, `--foreground`, `--border`);
+//   colour and paper defaults accept `var(--token)` values resolved through
+//   the computed style; no gradients, box shadows, blur, letter spacing or
+//   `will-change`
+// - the WebGL glass renderer is removed; `variant="glass"` uses the flat
+//   matte look
+// - `draggable`, `zoomOnClick`, `peek`, `intro`, `tilt` and `bounce` default
+//   to off/zero; honours the in-app Reduce animations switch alongside
+//   `prefers-reduced-motion` (opening and closing are instant)
+// - new optional `decorative` prop drops the button role, tab stop and
+//   pointer handlers, so the folder can sit inside another button
+
+
 import {
   Children,
   isValidElement,
@@ -14,6 +29,7 @@ import {
   type ReactElement,
   type ReactNode
 } from 'react';
+import { isReducedMotion } from '@/lib/motion';
 
 export interface FolderItem {
   title?: string;
@@ -50,6 +66,7 @@ export interface FolderProps {
   speed?: number;
   frost?: number;
   closeOnOutsideClick?: boolean;
+  decorative?: boolean;
   theme?: 'dark' | 'light';
   className?: string;
   style?: CSSProperties;
@@ -98,57 +115,6 @@ interface Bounds {
   top: number;
   right: number;
   bottom: number;
-}
-
-interface Program {
-  program: WebGLProgram;
-  uniforms: Record<string, WebGLUniformLocation | null>;
-}
-
-interface Target {
-  texture: WebGLTexture | null;
-  frame: WebGLFramebuffer | null;
-}
-
-interface Pane {
-  matrix: Matrix;
-  width: number;
-  height: number;
-  radii: number[];
-  spine: number;
-  bleed: number;
-  morph: number;
-  insideTop: number[];
-  insideBottom: number[];
-  tabRatio: number;
-  gutter: number[];
-  bevel: number;
-  strength: number;
-  split: number;
-  lens: number;
-  frost: number;
-  tint: number[];
-  haze: number;
-  dim: number;
-  glint: number;
-  shine: number;
-  light: number[];
-}
-
-interface Scene {
-  dpr: number;
-  depth: number;
-  origin: number[];
-  view: View;
-  layers: { key: string; matrix: Matrix; width: number; height: number; alpha: number }[];
-  glass: Pane;
-}
-
-interface Renderer {
-  upload: (key: string, source: HTMLCanvasElement) => void;
-  prune: (keys: Set<string>) => void;
-  render: (scene: Scene) => void;
-  dispose: () => void;
 }
 
 interface Spring {
@@ -227,7 +193,6 @@ interface EngineState {
   intro: { phase: 'wait' | 'run' | 'done'; start: number; opening: boolean };
   anchor: Spring;
   appear: number;
-  content: { key: string; entries: FolderEntry[] | null; renderer: Renderer | null };
 }
 
 interface Settings {
@@ -261,7 +226,6 @@ interface Settings {
 
 interface Engine {
   wake: () => void;
-  invalidate: () => void;
   consumeClick: () => boolean;
   interactive: (index: number) => boolean;
   select: (index: number) => void;
@@ -303,12 +267,20 @@ const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : us
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
+const resolveVar = (value: string) => {
+  const match = /^var\((--[^),]+)\)$/.exec(value.trim());
+  if (!match || typeof document === 'undefined') return value;
+  return getComputedStyle(document.documentElement).getPropertyValue(match[1]).trim() || value;
+};
+
 const parseColor = (() => {
   let context: CanvasRenderingContext2D | null = null;
   const cache = new Map<string, Rgb>();
   return (value: string): Rgb => {
     const key = String(value);
-    const cached = cache.get(key);
+    const resolved = resolveVar(key);
+    const dynamic = resolved !== key;
+    const cached = dynamic ? undefined : cache.get(key);
     if (cached) return cached;
     let rgb: Rgb = [61, 139, 255];
     if (typeof document !== 'undefined') {
@@ -316,12 +288,12 @@ const parseColor = (() => {
       if (context) {
         context.clearRect(0, 0, 1, 1);
         context.fillStyle = '#3d8bff';
-        context.fillStyle = key;
+        context.fillStyle = resolved;
         context.fillRect(0, 0, 1, 1);
         rgb = Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
       }
     }
-    cache.set(key, rgb);
+    if (!dynamic) cache.set(key, rgb);
     return rgb;
   };
 })();
@@ -432,524 +404,6 @@ const backPath = (g: Geometry) => {
   ].join(' ');
 };
 
-const VERTEX = `#version 300 es
-layout(location = 0) in vec2 aCorner;
-uniform mat4 uModel;
-uniform vec2 uSize;
-uniform float uDepth;
-uniform vec2 uOrigin;
-uniform vec4 uView;
-uniform float uBleed;
-out vec2 vLocal;
-out vec2 vUv;
-void main() {
-  vLocal = aCorner * (uSize + vec2(uBleed, 0.0)) - vec2(uBleed, 0.0);
-  vUv = aCorner;
-  vec4 q = uModel * vec4(vLocal, 0.0, 1.0);
-  float w = 1.0 - q.z / uDepth;
-  vec2 p = q.xy - uOrigin + (uOrigin - uView.xy) * w;
-  vec2 clip = p / uView.zw * 2.0 - w;
-  gl_Position = vec4(clip.x, -clip.y, 0.0, w);
-}`;
-
-const PAINT = `#version 300 es
-precision highp float;
-in vec2 vUv;
-uniform sampler2D uImage;
-uniform float uAlpha;
-out vec4 outColor;
-void main() {
-  outColor = texture(uImage, vUv) * uAlpha;
-}`;
-
-const SCREEN = `#version 300 es
-layout(location = 0) in vec2 aCorner;
-out vec2 vUv;
-void main() {
-  vUv = aCorner;
-  gl_Position = vec4(aCorner * 2.0 - 1.0, 0.0, 1.0);
-}`;
-
-const BLUR = `#version 300 es
-precision highp float;
-in vec2 vUv;
-uniform sampler2D uImage;
-uniform vec2 uStep;
-uniform float uSigma;
-out vec4 outColor;
-void main() {
-  float spacing = max(1.0, uSigma * 2.5 / 24.0);
-  int reach = int(min(ceil(uSigma * 2.5 / spacing), 24.0));
-  vec4 sum = texture(uImage, vUv);
-  float total = 1.0;
-  for (int i = 1; i <= 24; i++) {
-    if (i > reach) break;
-    float x = float(i) * spacing;
-    float weight = exp(-0.5 * x * x / (uSigma * uSigma));
-    sum += (texture(uImage, vUv + uStep * x) + texture(uImage, vUv - uStep * x)) * weight;
-    total += 2.0 * weight;
-  }
-  outColor = sum / total;
-}`;
-
-const GLASS = `#version 300 es
-precision highp float;
-in vec2 vLocal;
-uniform mat4 uModel;
-uniform vec2 uSize;
-uniform float uDepth;
-uniform vec2 uOrigin;
-uniform vec4 uView;
-uniform sampler2D uBehind;
-uniform vec4 uRadii;
-uniform float uSpine;
-uniform float uLens;
-uniform float uMorph;
-uniform vec3 uInsideTop;
-uniform vec3 uInsideBottom;
-uniform float uTabRatio;
-uniform vec2 uGutter;
-uniform float uBevel;
-uniform float uStrength;
-uniform float uSplit;
-uniform vec4 uTint;
-uniform float uHaze;
-uniform float uDim;
-uniform float uGlint;
-uniform float uShine;
-uniform vec2 uLight;
-out vec4 outColor;
-
-float box(vec2 p, vec2 b, vec4 r) {
-  float k = p.x > 0.0 ? (p.y > 0.0 ? r.z : r.y) : (p.y > 0.0 ? r.w : r.x);
-  vec2 q = abs(p) - b + k;
-  return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - k;
-}
-
-float shape(vec2 p) {
-  vec2 halfSize = vec2(uSize.x + uSpine, uSize.y) * 0.5;
-  return box(p - vec2(uSize.x - halfSize.x, halfSize.y), halfSize, uRadii);
-}
-
-vec2 locate(vec2 p) {
-  vec4 q = uModel * vec4(p, 0.0, 1.0);
-  float w = 1.0 - q.z / uDepth;
-  vec2 s = uOrigin + (q.xy - uOrigin) / w;
-  vec2 uv = (s - uView.xy) / uView.zw;
-  return vec2(uv.x, 1.0 - uv.y);
-}
-
-void main() {
-  float d = shape(vLocal);
-  float aa = max(fwidth(d), 1e-3);
-  float cover = clamp(0.5 - d / aa, 0.0, 1.0);
-  if (cover <= 0.0) discard;
-  float e = 0.5;
-  vec2 n = vec2(
-    shape(vLocal + vec2(e, 0.0)) - shape(vLocal - vec2(e, 0.0)),
-    shape(vLocal + vec2(0.0, e)) - shape(vLocal - vec2(0.0, e))
-  );
-  n /= max(length(n), 1e-5);
-  float inside = max(0.0, -d);
-  float t = 1.0 - clamp(inside / uBevel, 0.0, 1.0);
-  vec2 bend = -n * pow(t, 2.0) * uStrength + (uSize * 0.5 - vLocal) * uLens;
-  vec2 p = vLocal + bend;
-  vec2 uv = locate(p);
-  mat2 jac = mat2(locate(p + vec2(1.0, 0.0)) - uv, locate(p + vec2(0.0, 1.0)) - uv);
-  vec4 seen = texture(uBehind, uv);
-  if (uSplit > 0.0) {
-    vec2 split = jac * (bend * uSplit);
-    seen.r = texture(uBehind, uv + split).r;
-    seen.b = texture(uBehind, uv - split).b;
-  }
-  vec4 color = vec4(uTint.rgb, 1.0) * uTint.a + seen * (1.0 - uTint.a);
-  color.rgb = mix(color.rgb, vec3(color.a), uHaze + uGlint);
-  color.rgb *= 1.0 - uDim;
-  float band = 0.0;
-  if (uMorph > 0.0) {
-    band = (1.0 - smoothstep(0.0, uSize.x * 0.75, vLocal.x)) * uMorph;
-    vec3 solid = mix(uInsideTop, uInsideBottom, uTabRatio + vLocal.y / uSize.y * (1.0 - uTabRatio));
-    color = mix(color, vec4(solid, 1.0), band);
-  }
-  if (uGutter.y > 0.0) color.rgb *= 1.0 - uGutter.y * (1.0 - smoothstep(0.0, uGutter.x, vLocal.x));
-  float facing = dot(n, uLight);
-  float edge = clamp(inside / aa, 0.0, 1.0);
-  vec2 span = vLocal / uSize;
-  float across = uLight.x > 0.0 ? 1.0 - span.x : span.x;
-  float sheen = smoothstep(0.85, 0.0, across * 0.55 + span.y) * 0.07 * uShine * (1.0 - band);
-  float light = (max(facing, 0.0) * 0.85 + max(-facing, 0.0) * 0.28) * t * t * t * uShine + sheen;
-  light += exp(-inside / 0.9) * (0.16 + 0.3 * max(facing, 0.0)) * uShine;
-  float shade = max(-facing, 0.0) * t * t * 0.22 * (1.0 - band);
-  color = color * (1.0 - shade) + vec4(0.0, 0.0, 0.0, shade);
-  light = clamp(light * edge * (1.0 - band), 0.0, 1.0);
-  color = color * (1.0 - light) + vec4(light);
-  outColor = color * cover;
-}`;
-
-const compile = (gl: WebGL2RenderingContext, type: number, source: string) => {
-  const shader = gl.createShader(type);
-  if (!shader) return null;
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader;
-  gl.deleteShader(shader);
-  return null;
-};
-
-const link = (
-  gl: WebGL2RenderingContext,
-  vertexSource: string,
-  fragmentSource: string,
-  names: string[]
-): Program | null => {
-  const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
-  const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource);
-  const program = gl.createProgram();
-  if (!vertex || !fragment || !program) return null;
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.linkProgram(program);
-  gl.deleteShader(vertex);
-  gl.deleteShader(fragment);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    gl.deleteProgram(program);
-    return null;
-  }
-  const uniforms: Program['uniforms'] = {};
-  names.forEach(name => {
-    uniforms[name] = gl.getUniformLocation(program, name);
-  });
-  return { program, uniforms };
-};
-
-const PLACED = ['uModel', 'uSize', 'uDepth', 'uOrigin', 'uView', 'uBleed'];
-
-const createGlass = (canvas: HTMLCanvasElement): Renderer | null => {
-  const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true });
-  if (!gl) return null;
-  const paint = link(gl, VERTEX, PAINT, [...PLACED, 'uImage', 'uAlpha']);
-  const blur = link(gl, SCREEN, BLUR, ['uImage', 'uStep', 'uSigma']);
-  const glass = link(gl, VERTEX, GLASS, [
-    ...PLACED,
-    'uBehind',
-    'uRadii',
-    'uSpine',
-    'uLens',
-    'uMorph',
-    'uInsideTop',
-    'uInsideBottom',
-    'uTabRatio',
-    'uGutter',
-    'uBevel',
-    'uStrength',
-    'uSplit',
-    'uTint',
-    'uHaze',
-    'uDim',
-    'uGlint',
-    'uShine',
-    'uLight'
-  ]);
-  if (!paint || !blur || !glass) return null;
-
-  const vao = gl.createVertexArray();
-  const buffer = gl.createBuffer();
-  gl.bindVertexArray(vao);
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-
-  const makeTarget = (): Target => ({ texture: gl.createTexture(), frame: gl.createFramebuffer() });
-  const targets = [makeTarget(), makeTarget(), makeTarget()];
-  const size = { width: 0, height: 0 };
-  const textures = new Map<string, WebGLTexture>();
-
-  const placed = (program: Program, scene: Scene) => {
-    gl.uniform1f(program.uniforms.uDepth, scene.depth);
-    gl.uniform2f(program.uniforms.uOrigin, scene.origin[0], scene.origin[1]);
-    gl.uniform4f(program.uniforms.uView, scene.view.x, scene.view.y, scene.view.width, scene.view.height);
-  };
-
-  const resize = (width: number, height: number) => {
-    if (canvas.width !== width) canvas.width = width;
-    if (canvas.height !== height) canvas.height = height;
-    if (size.width === width && size.height === height) return;
-    size.width = width;
-    size.height = height;
-    targets.forEach(target => {
-      gl.bindTexture(gl.TEXTURE_2D, target.texture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, target.frame);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.texture, 0);
-    });
-  };
-
-  const pass = (source: Target, target: Target, stepX: number, stepY: number, sigma: number) => {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target.frame);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.bindTexture(gl.TEXTURE_2D, source.texture);
-    gl.uniform2f(blur.uniforms.uStep, stepX, stepY);
-    gl.uniform1f(blur.uniforms.uSigma, sigma);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  };
-
-  return {
-    upload(key: string, source: HTMLCanvasElement) {
-      let texture = textures.get(key);
-      if (!texture) {
-        texture = gl.createTexture() as WebGLTexture;
-        textures.set(key, texture);
-      }
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    },
-    prune(keys: Set<string>) {
-      textures.forEach((texture, key) => {
-        if (keys.has(key)) return;
-        gl.deleteTexture(texture);
-        textures.delete(key);
-      });
-    },
-    render(scene: Scene) {
-      if (gl.isContextLost()) return;
-      const width = Math.max(1, Math.round(scene.view.width * scene.dpr));
-      const height = Math.max(1, Math.round(scene.view.height * scene.dpr));
-      resize(width, height);
-      const [sharp, half, soft] = targets;
-      gl.bindVertexArray(vao);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.viewport(0, 0, width, height);
-      gl.clearColor(0, 0, 0, 0);
-
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, sharp.frame);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.useProgram(paint.program);
-      placed(paint, scene);
-      gl.uniform1i(paint.uniforms.uImage, 0);
-      gl.uniform1f(paint.uniforms.uBleed, 0);
-      scene.layers.forEach(layer => {
-        const texture = textures.get(layer.key);
-        if (!texture) return;
-        gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.uniformMatrix4fv(paint.uniforms.uModel, false, layer.matrix);
-        gl.uniform2f(paint.uniforms.uSize, layer.width, layer.height);
-        gl.uniform1f(paint.uniforms.uAlpha, layer.alpha);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      });
-
-      const pane = scene.glass;
-      const sigma = pane.frost * scene.dpr;
-      let behind = sharp;
-      if (sigma > 0.35) {
-        gl.disable(gl.BLEND);
-        gl.useProgram(blur.program);
-        gl.uniform1i(blur.uniforms.uImage, 0);
-        pass(sharp, half, 1 / width, 0, sigma);
-        pass(half, soft, 0, 1 / height, sigma);
-        gl.enable(gl.BLEND);
-        behind = soft;
-      }
-
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      const u = glass.uniforms;
-      gl.useProgram(glass.program);
-      placed(glass, scene);
-      gl.bindTexture(gl.TEXTURE_2D, behind.texture);
-      gl.uniform1i(u.uBehind, 0);
-      gl.uniformMatrix4fv(u.uModel, false, pane.matrix);
-      gl.uniform2f(u.uSize, pane.width, pane.height);
-      gl.uniform1f(u.uBleed, pane.bleed);
-      gl.uniform4fv(u.uRadii, pane.radii);
-      gl.uniform1f(u.uSpine, pane.spine);
-      gl.uniform1f(u.uLens, pane.lens);
-      gl.uniform1f(u.uMorph, pane.morph);
-      gl.uniform3fv(u.uInsideTop, pane.insideTop);
-      gl.uniform3fv(u.uInsideBottom, pane.insideBottom);
-      gl.uniform1f(u.uTabRatio, pane.tabRatio);
-      gl.uniform2fv(u.uGutter, pane.gutter);
-      gl.uniform1f(u.uBevel, pane.bevel);
-      gl.uniform1f(u.uStrength, pane.strength);
-      gl.uniform1f(u.uSplit, pane.split);
-      gl.uniform4fv(u.uTint, pane.tint);
-      gl.uniform1f(u.uHaze, pane.haze);
-      gl.uniform1f(u.uDim, pane.dim);
-      gl.uniform1f(u.uGlint, pane.glint);
-      gl.uniform1f(u.uShine, pane.shine);
-      gl.uniform2fv(u.uLight, pane.light);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    },
-    dispose() {
-      textures.forEach(texture => gl.deleteTexture(texture));
-      textures.clear();
-      targets.forEach(target => {
-        gl.deleteTexture(target.texture);
-        gl.deleteFramebuffer(target.frame);
-      });
-      gl.deleteBuffer(buffer);
-      gl.deleteVertexArray(vao);
-      gl.deleteProgram(paint.program);
-      gl.deleteProgram(blur.program);
-      gl.deleteProgram(glass.program);
-    }
-  };
-};
-
-const roundedRect = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number
-) => {
-  const r = Math.max(0, Math.min(radius, width / 2, height / 2));
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + width, y, x + width, y + height, r);
-  ctx.arcTo(x + width, y + height, x, y + height, r);
-  ctx.arcTo(x, y + height, x, y, r);
-  ctx.arcTo(x, y, x + width, y, r);
-  ctx.closePath();
-};
-
-const offsetWithin = (element: HTMLElement, root: HTMLElement): [number, number] | null => {
-  let x = 0;
-  let y = 0;
-  let node: HTMLElement | null = element;
-  while (node && node !== root) {
-    x += node.offsetLeft;
-    y += node.offsetTop;
-    node = node.offsetParent as HTMLElement | null;
-  }
-  return node === root ? [x, y] : null;
-};
-
-const isClear = (color: string) => !color || color === 'transparent' || /rgba?\([^)]*[,/]\s*0\s*\)$/.test(color);
-
-const drawText = (
-  ctx: CanvasRenderingContext2D,
-  element: Element,
-  x: number,
-  y: number,
-  width: number,
-  style: CSSStyleDeclaration
-) => {
-  const text = Array.from(element.childNodes)
-    .filter(node => node.nodeType === 3)
-    .map(node => node.textContent)
-    .join('')
-    .trim();
-  if (!text) return;
-  const size = parseFloat(style.fontSize) || 12;
-  const lineHeight = parseFloat(style.lineHeight) || size * 1.2;
-  const left = x + (parseFloat(style.paddingLeft) || 0);
-  const top = y + (parseFloat(style.paddingTop) || 0);
-  const room = width - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
-  ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-  ctx.fillStyle = style.color;
-  ctx.textBaseline = 'middle';
-  const fit = (line: string) => {
-    if (ctx.measureText(line).width <= room) return line;
-    let cut = line;
-    while (cut.length > 1 && ctx.measureText(`${cut}â¦`).width > room) cut = cut.slice(0, -1);
-    return `${cut.trimEnd()}â¦`;
-  };
-  if (style.whiteSpace === 'nowrap') {
-    ctx.fillText(fit(text), left, top + lineHeight / 2);
-    return;
-  }
-  let line = '';
-  let row = 0;
-  text.split(/\s+/).forEach(word => {
-    const next = line ? `${line} ${word}` : word;
-    if (line && ctx.measureText(next).width > room) {
-      ctx.fillText(line, left, top + lineHeight * (row + 0.5));
-      row += 1;
-      line = word;
-    } else {
-      line = next;
-    }
-  });
-  if (line) ctx.fillText(line, left, top + lineHeight * (row + 0.5));
-};
-
-const rasterize = (node: HTMLElement, dpr: number, skipImages: boolean) => {
-  const width = Math.max(1, node.offsetWidth);
-  const height = Math.max(1, node.offsetHeight);
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(width * dpr));
-  canvas.height = Math.max(1, Math.round(height * dpr));
-  const pending: HTMLImageElement[] = [];
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return { canvas, pending };
-  ctx.scale(dpr, dpr);
-  const paint = (element: HTMLElement, x: number, y: number) => {
-    const style = getComputedStyle(element);
-    if (style.display === 'none' || style.visibility === 'hidden') return;
-    const w = element.offsetWidth;
-    const h = element.offsetHeight;
-    const radius = parseFloat(style.borderTopLeftRadius) || 0;
-    const opacity = element !== node && Number.isFinite(parseFloat(style.opacity)) ? parseFloat(style.opacity) : 1;
-    ctx.save();
-    ctx.globalAlpha *= opacity;
-    if (!isClear(style.backgroundColor)) {
-      ctx.fillStyle = style.backgroundColor;
-      roundedRect(ctx, x, y, w, h, radius);
-      ctx.fill();
-    }
-    if (style.overflow !== 'visible') {
-      roundedRect(ctx, x, y, w, h, radius);
-      ctx.clip();
-    }
-    if (element instanceof HTMLImageElement) {
-      if (!element.complete || !element.naturalWidth) pending.push(element);
-      else if (!skipImages) {
-        const ratio = Math.max(w / element.naturalWidth, h / element.naturalHeight);
-        const sw = w / ratio;
-        const sh = h / ratio;
-        ctx.drawImage(element, (element.naturalWidth - sw) / 2, (element.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
-      }
-    } else {
-      drawText(ctx, element, x, y, w, style);
-      Array.from(element.children).forEach(child => {
-        const at = offsetWithin(child as HTMLElement, node);
-        if (at) paint(child as HTMLElement, at[0], at[1]);
-      });
-    }
-    ctx.restore();
-  };
-  paint(node, 0, 0);
-  return { canvas, pending };
-};
-
-const paintBack = (g: Geometry, top: string, bottom: string, dpr: number) => {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(g.w * dpr));
-  canvas.height = Math.max(1, Math.round((g.tabH + g.h) * dpr));
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return canvas;
-  ctx.scale(dpr, dpr);
-  const fill = ctx.createLinearGradient(0, 0, 0, g.tabH + g.h);
-  fill.addColorStop(0, top);
-  fill.addColorStop(1, bottom);
-  ctx.fillStyle = fill;
-  ctx.fill(new Path2D(backPath(g)));
-  return canvas;
-};
-
 const THEMES: Record<'dark' | 'light', Record<string, string>> = {
   dark: {
     '--folder-ground': 'rgba(0, 0, 0, 0.42)',
@@ -963,7 +417,7 @@ const THEMES: Record<'dark' | 'light', Record<string, string>> = {
   }
 };
 
-const LAYER = 'absolute top-0 left-0 origin-top-left will-change-transform';
+const LAYER = 'absolute top-0 left-0 origin-top-left';
 const FACE = 'absolute inset-0 overflow-hidden';
 const TAB_TEXT =
   'absolute top-0 box-border flex items-center justify-center overflow-hidden leading-none font-semibold text-ellipsis whitespace-nowrap';
@@ -971,38 +425,22 @@ const TAB_STYLE: CSSProperties = {
   height: 'var(--folder-tab-h)',
   paddingTop: 'calc(1px * var(--folder-scale))',
   color: 'var(--folder-tab-ink)',
-  fontSize: 'calc(10.5px * var(--folder-scale))',
-  letterSpacing: '-0.005em'
-};
-const RECT_SHADOW =
-  '0 calc(1px * var(--folder-scale)) calc(2px * var(--folder-scale)) var(--folder-ground), 0 calc(10px * var(--folder-scale)) calc(28px * var(--folder-scale)) var(--folder-ground-soft)';
-const PAPER_SHADOW =
-  '0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 calc(1px * var(--folder-scale)) calc(2px * var(--folder-scale)) rgba(0, 0, 0, 0.12), 0 calc((2px + var(--folder-lift, 0) * 16px) * var(--folder-scale)) calc((5px + var(--folder-lift, 0) * 26px) * var(--folder-scale)) rgba(0, 0, 0, calc(0.1 + var(--folder-lift, 0) * 0.14))';
-const FACE_LIGHT =
-  'linear-gradient(rgba(255, 255, 255, var(--folder-glint, 0)), rgba(255, 255, 255, var(--folder-glint, 0))), rgba(0, 0, 0, var(--folder-dim, 0))';
-const GUTTER = 'linear-gradient(90deg, rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0))';
-const INSIDE_FILL = 'linear-gradient(180deg, var(--folder-inside-top), var(--folder-inside-bottom))';
-const GLASS_FACE: CSSProperties = {
-  background:
-    'linear-gradient(160deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.08) 46%, rgba(255, 255, 255, 0.16) 100%), rgba(var(--folder-rgb), 0.24)',
-  boxShadow: 'inset 0 0 0 1px rgba(255, 255, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.6)',
-  WebkitBackdropFilter: 'blur(var(--folder-frost)) saturate(1.8)',
-  backdropFilter: 'blur(var(--folder-frost)) saturate(1.8)'
+  fontSize: 'calc(10.5px * var(--folder-scale))'
 };
 const SKINS: Record<string, { back: string; outer: CSSProperties; inner: CSSProperties }> = {
   solid: {
-    back: INSIDE_FILL,
-    outer: {
-      background:
-        'linear-gradient(160deg, var(--folder-front-top) 0%, var(--folder-base) 48%, var(--folder-front-bottom) 100%)',
-      boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.05)'
-    },
-    inner: { background: INSIDE_FILL }
+    back: 'var(--folder-inside-bottom)',
+    outer: { background: 'var(--folder-base)', border: '1px solid var(--border)' },
+    inner: { background: 'var(--folder-inside-bottom)' }
   },
-  glass: { back: INSIDE_FILL, outer: GLASS_FACE, inner: GLASS_FACE },
+  glass: {
+    back: 'var(--folder-inside-bottom)',
+    outer: { background: 'var(--folder-base)', border: '1px solid var(--border)' },
+    inner: { background: 'var(--folder-inside-bottom)' }
+  },
   matte: {
     back: 'var(--folder-inside-bottom)',
-    outer: { background: 'var(--folder-base)' },
+    outer: { background: 'var(--folder-base)', border: '1px solid var(--border)' },
     inner: { background: 'var(--folder-inside-bottom)' }
   }
 };
@@ -1014,8 +452,7 @@ const DOC_STYLE: CSSProperties = {
 const DOC_TITLE_STYLE: CSSProperties = {
   marginBottom: 'calc(4px * var(--folder-scale))',
   color: 'var(--folder-paper-text)',
-  fontSize: 'calc(11px * var(--folder-scale))',
-  letterSpacing: '-0.01em'
+  fontSize: 'calc(11px * var(--folder-scale))'
 };
 const DOC_TEXT_STYLE: CSSProperties = {
   marginTop: 'calc(-6px * var(--folder-scale))',
@@ -1175,8 +612,8 @@ const Folder = ({
   label,
   mode = 'flap',
   variant = 'solid',
-  color = '#3d8bff',
-  paperColor = '#ffffff',
+  color = 'var(--primary)',
+  paperColor = 'var(--card)',
   tabPosition = 'right',
   layout = 'spread',
   size = 1,
@@ -1186,15 +623,16 @@ const Folder = ({
   onOpenChange,
   onItemClick,
   onItemDrop,
-  draggable = true,
-  zoomOnClick = true,
-  peek = true,
-  intro = true,
-  tilt = 0.5,
-  bounce = 0.4,
+  draggable = false,
+  zoomOnClick = false,
+  peek = false,
+  intro = false,
+  tilt = 0,
+  bounce = 0,
   speed = 1,
   frost = 0.25,
   closeOnOutsideClick = true,
+  decorative = false,
   theme = 'dark',
   className = '',
   style,
@@ -1203,22 +641,15 @@ const Folder = ({
   const rootRef = useRef<HTMLDivElement>(null);
   const backRef = useRef<HTMLDivElement>(null);
   const frontRef = useRef<HTMLDivElement>(null);
-  const groundRef = useRef<HTMLSpanElement>(null);
-  const castRef = useRef<HTMLSpanElement>(null);
-  const shadeRef = useRef<HTMLSpanElement>(null);
-  const glassRef = useRef<HTMLCanvasElement>(null);
   const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
   const measureRef = useRef<HTMLSpanElement>(null);
   const engineRef = useRef<Engine | null>(null);
-  const rendererRef = useRef<Renderer | null>(null);
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const [labelWidth, setLabelWidth] = useState(0);
   const [outside, setOutside] = useState<number[]>([]);
-  const [gpu, setGpu] = useState(false);
   const isControlled = open !== undefined;
   const isOpen = isControlled ? Boolean(open) : internalOpen;
   const book = mode === 'book';
-  const glass = variant === 'glass';
 
   const entries = useMemo<FolderEntry[]>(() => {
     const custom = Children.toArray(children).filter(isValidElement);
@@ -1227,7 +658,7 @@ const Folder = ({
   }, [children, items]);
   const count = entries.length;
 
-  const scale = Math.max(0.3, Number(size) || 1);
+  const scale = Math.max(0.05, Number(size) || 1);
   const g = measureFolder(book, scale, labelWidth, Boolean(label), tabPosition);
   const total = g.tabH + g.h;
   const view = book
@@ -1284,7 +715,7 @@ const Folder = ({
     frost: clamp(frost, 0, 1),
     count,
     entries,
-    glass,
+    glass: false,
     light: theme === 'light',
     tint: rgb,
     insideTop,
@@ -1299,7 +730,8 @@ const Folder = ({
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const reduce =
+      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion();
 
     const spring = (value: number): Spring => ({ value, velocity: 0 });
     const state: EngineState = {
@@ -1330,8 +762,7 @@ const Folder = ({
       dropCount: 0,
       intro: { phase: 'done', start: 0, opening: false },
       anchor: spring(0),
-      appear: 1,
-      content: { key: '', entries: null, renderer: null }
+      appear: 1
     };
 
     const ensureItems = (n: number) => {
@@ -1381,6 +812,11 @@ const Folder = ({
     };
 
     const integrate = (item: Spring, target: number, omega: number, zeta: number, dt: number) => {
+      if (reduce) {
+        item.value = target;
+        item.velocity = 0;
+        return false;
+      }
       const k = omega * omega;
       const d = 2 * zeta * omega;
       const steps = Math.max(1, Math.ceil(dt / STEP));
@@ -1726,34 +1162,6 @@ const Folder = ({
       else state.last = 0;
     };
 
-    const refreshContent = (renderer: Renderer, s: Settings) => {
-      if (
-        state.content.key === s.content &&
-        state.content.entries === s.entries &&
-        state.content.renderer === renderer
-      ) {
-        return;
-      }
-      state.content = { key: s.content, entries: s.entries, renderer };
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const keys = new Set(['back']);
-      renderer.upload('back', paintBack(s.g, s.insideTop, s.insideBottom, dpr));
-      itemRefs.current.slice(0, s.count).forEach((node, index) => {
-        if (!node) return;
-        const key = `item-${index}`;
-        keys.add(key);
-        let result = rasterize(node, dpr, false);
-        try {
-          renderer.upload(key, result.canvas);
-        } catch {
-          result = rasterize(node, dpr, true);
-          renderer.upload(key, result.canvas);
-        }
-        result.pending.forEach(image => image.addEventListener('load', invalidate, { once: true }));
-      });
-      renderer.prune(keys);
-    };
-
     const write = () => {
       const s = settingsRef.current;
       const { w, h, tabH, frontTop, frontH, docW, docH, scale, book: isBook } = s.g;
@@ -1804,25 +1212,6 @@ const Folder = ({
         front.style.setProperty('--folder-dim', dim.toFixed(3));
       }
 
-      const rise = isBook ? Math.max(0, Math.sin(-angle)) : 0;
-      if (groundRef.current) {
-        groundRef.current.style.transform = toCss(multiply(folder, move(0, isBook ? tabH : tabH + h)));
-        groundRef.current.style.opacity = (0.75 + state.lift.value * 0.25).toFixed(3);
-      }
-      if (castRef.current) {
-        castRef.current.style.transform = toCss(
-          chain(folder, move(w * rise * 0.12, frontTop + h * rise * 0.04), stretch(Math.cos(angle), 1))
-        );
-        castRef.current.style.opacity = (flipped ? 1 - rise * 0.7 : 0).toFixed(3);
-      }
-      if (shadeRef.current) {
-        const edge = w * Math.cos(angle) + w * rise * 0.36;
-        shadeRef.current.style.transform = toCss(
-          chain(folder, move(0, frontTop + h * rise * 0.03), stretch(edge / w, 1))
-        );
-        shadeRef.current.style.zIndex = edge > 0 ? '39' : '2';
-        shadeRef.current.style.opacity = (clamp(rise * 4, 0, 1) * (1 - rise * 0.45)).toFixed(3);
-      }
 
       const outs = state.items
         .map((item, index): [ItemState, number] => [item, index])
@@ -1854,59 +1243,6 @@ const Folder = ({
         node.style.opacity = item.alpha.value < 0.995 ? Math.max(0, item.alpha.value).toFixed(3) : '';
       });
 
-      const canvas = glassRef.current;
-      const renderer = rendererRef.current;
-      if (!canvas || !renderer || !s.glass) return;
-      canvas.style.zIndex = frontZ;
-      refreshContent(renderer, s);
-      const layers: Scene['layers'] = [];
-      if (!flipped) {
-        layers.push({ key: 'back', matrix: folder, width: w, height: tabH + h, alpha: 1 });
-        matrices
-          .filter(entry => entry.inside)
-          .sort((a, b) => a.layer - b.layer)
-          .forEach(entry =>
-            layers.push({
-              key: `item-${entry.index}`,
-              matrix: entry.matrix,
-              width: docW,
-              height: docH,
-              alpha: entry.alpha
-            })
-          );
-      }
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      renderer.render({
-        dpr,
-        depth: s.depth,
-        origin: [pivotX, pivotY],
-        view: s.view,
-        layers,
-        glass: {
-          matrix: frontMatrix,
-          width: w,
-          height: frontH,
-          radii: isBook ? [0, s.g.r, s.g.r, 0] : [s.g.r, s.g.r, s.g.r, s.g.r],
-          spine: isBook ? w * 2 : 0,
-          bleed: flipped ? 2 : 0,
-          morph: isBook ? clamp((unfold - 0.55) / 0.45, 0, 1) ** 2 : 0,
-          insideTop: s.insideTone[0],
-          insideBottom: s.insideTone[1],
-          tabRatio: tabH / (tabH + h),
-          gutter: [12 * scale, isBook ? 0.12 * unfold : 0],
-          bevel: 12 * scale,
-          strength: 14 * scale,
-          split: 0.26,
-          lens: 0.02,
-          frost: s.frost * 6 * scale,
-          tint: [s.tint[0] / 255, s.tint[1] / 255, s.tint[2] / 255, s.light ? 0.1 : 0.14],
-          haze: 0.04 + s.frost * 0.1,
-          dim: dim * 0.8,
-          glint,
-          shine: s.light ? 0.72 : 0.85,
-          light: flipped ? [0.55, -0.83] : [-0.55, -0.83]
-        }
-      });
     };
 
     const wake = () => {
@@ -1917,11 +1253,6 @@ const Folder = ({
       if (state.intro.phase !== 'wait') return;
       state.intro.phase = 'run';
       state.intro.start = performance.now() / 1000;
-      wake();
-    };
-
-    const invalidate = () => {
-      state.content.key = '';
       wake();
     };
 
@@ -2107,7 +1438,6 @@ const Folder = ({
     window.addEventListener('pointercancel', onUp);
     document.addEventListener('pointerdown', onDocumentDown);
     document.addEventListener('keydown', onKey);
-    document.fonts?.ready.then(invalidate);
 
     let observer: IntersectionObserver | null = null;
     if (settingsRef.current.intro && !reduce) {
@@ -2130,7 +1460,6 @@ const Folder = ({
 
     engineRef.current = {
       wake,
-      invalidate,
       consumeClick: () => {
         if (!state.suppressClick) return false;
         state.suppressClick = false;
@@ -2165,29 +1494,6 @@ const Folder = ({
       engineRef.current = null;
     };
   }, []);
-
-  useEffect(() => {
-    if (!glass) return undefined;
-    const canvas = glassRef.current;
-    if (!canvas) return undefined;
-    const renderer = createGlass(canvas);
-    if (!renderer) return undefined;
-    rendererRef.current = renderer;
-    setGpu(true);
-    const onLost = (event: Event) => {
-      event.preventDefault();
-      rendererRef.current = null;
-      setGpu(false);
-    };
-    canvas.addEventListener('webglcontextlost', onLost);
-    engineRef.current?.invalidate();
-    return () => {
-      canvas.removeEventListener('webglcontextlost', onLost);
-      renderer.dispose();
-      if (rendererRef.current === renderer) rendererRef.current = null;
-      setGpu(false);
-    };
-  }, [glass]);
 
   useEffect(() => {
     engineRef.current?.wake();
@@ -2252,65 +1558,33 @@ const Folder = ({
       data-variant={variant}
       data-theme={theme === 'light' ? 'light' : 'dark'}
       data-open={isOpen ? '' : undefined}
-      data-gl={glass && gpu ? '' : undefined}
       data-draggable={draggable ? '' : undefined}
       style={vars}
     >
       <div
-        className="group/stage absolute inset-0 isolate cursor-pointer outline-none"
+        className={`group/stage absolute inset-0 isolate outline-none ${decorative ? '' : 'cursor-pointer'}`}
         style={{
           perspective: 'var(--folder-depth)',
           perspectiveOrigin: 'calc(var(--folder-w) / 2) calc(var(--folder-tab-h) + var(--folder-h) / 2)'
         }}
-        role="button"
-        tabIndex={0}
-        aria-expanded={isOpen}
-        aria-label={label ? `${label} folder` : 'Folder'}
-        onClick={toggle}
-        onKeyDown={event => {
-          if (event.target !== event.currentTarget) return;
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            toggle();
-          }
-        }}
+        role={decorative ? undefined : 'button'}
+        tabIndex={decorative ? -1 : 0}
+        aria-hidden={decorative ? true : undefined}
+        aria-expanded={decorative ? undefined : isOpen}
+        aria-label={decorative ? undefined : label ? `${label} folder` : 'Folder'}
+        onClick={decorative ? undefined : toggle}
+        onKeyDown={
+          decorative
+            ? undefined
+            : event => {
+                if (event.target !== event.currentTarget) return;
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  toggle();
+                }
+              }
+        }
       >
-        <span
-          ref={groundRef}
-          className={`${LAYER} pointer-events-none z-[1]`}
-          style={
-            book
-              ? {
-                  width: 'var(--folder-w)',
-                  height: 'var(--folder-h)',
-                  borderRadius: 'var(--folder-front-radius)',
-                  boxShadow: RECT_SHADOW
-                }
-              : {
-                  width: 'var(--folder-w)',
-                  height: 'calc(var(--folder-h) * 0.14)',
-                  marginTop: 'calc(var(--folder-h) * -0.07)',
-                  borderRadius: '50%',
-                  background: 'var(--folder-ground)',
-                  filter: 'blur(calc(var(--folder-h) * 0.05))'
-                }
-          }
-          aria-hidden="true"
-        />
-        {book && (
-          <span
-            ref={castRef}
-            className={`${LAYER} pointer-events-none z-[1]`}
-            style={{
-              width: 'var(--folder-w)',
-              height: 'calc(var(--folder-h) - var(--folder-front-y) + var(--folder-tab-h))',
-              borderRadius: 'var(--folder-front-radius)',
-              boxShadow: RECT_SHADOW
-            }}
-            aria-hidden="true"
-          />
-        )}
-
         <div
           ref={backRef}
           className={`${LAYER} z-[4]`}
@@ -2318,17 +1592,6 @@ const Folder = ({
           aria-hidden="true"
         >
           <div className="absolute inset-0" style={{ clipPath: `path('${shape}')`, background: skin.back }}>
-            {book && (
-              <span
-                className="absolute bottom-0 left-0"
-                style={{
-                  top: 'var(--folder-tab-h)',
-                  width: 'calc(12px * var(--folder-scale))',
-                  background: GUTTER,
-                  opacity: 'var(--folder-gutter, 0)'
-                }}
-              />
-            )}
           </div>
           <svg
             className="pointer-events-none absolute inset-0 overflow-visible"
@@ -2366,13 +1629,13 @@ const Folder = ({
                 height: 'var(--folder-doc-h)',
                 borderRadius: 'calc(7px * var(--folder-scale))',
                 background: 'var(--folder-paper)',
-                boxShadow: PAPER_SHADOW,
+                border: '1px solid var(--border)',
                 cursor: draggable ? 'grab' : isOpen ? 'pointer' : undefined,
                 touchAction: draggable ? 'none' : undefined
               }}
               data-folder-item={index}
               role={interactive ? 'button' : undefined}
-              tabIndex={interactive ? 0 : -1}
+              tabIndex={interactive && !decorative ? 0 : -1}
               onClick={event => onItemActivate(event, index)}
               onKeyDown={event => {
                 if (!interactive || (event.key !== 'Enter' && event.key !== ' ')) return;
@@ -2386,21 +1649,6 @@ const Folder = ({
           );
         })}
 
-        {book && (
-          <span
-            ref={shadeRef}
-            className={`${LAYER} pointer-events-none z-[39] opacity-0`}
-            style={{
-              width: 'var(--folder-w)',
-              height: 'var(--folder-front-h)',
-              borderRadius: 'var(--folder-front-radius)',
-              background: 'linear-gradient(90deg, rgba(0, 0, 0, 0.34), rgba(0, 0, 0, 0.16))',
-              filter: 'blur(calc(6px * var(--folder-scale)))'
-            }}
-            aria-hidden="true"
-          />
-        )}
-
         <div
           ref={frontRef}
           className={`group/front ${LAYER} z-[40]`}
@@ -2409,39 +1657,19 @@ const Folder = ({
           aria-hidden="true"
         >
           <div
-            className={`${FACE} group-data-[face=inner]/front:invisible group-data-[gl]/folder:invisible!`}
+            className={`${FACE} group-data-[face=inner]/front:invisible`}
             style={{ ...skin.outer, borderRadius: 'var(--folder-front-radius)' }}
           >
-            <span
-              className="pointer-events-none absolute inset-0 rounded-[inherit]"
-              style={{ background: FACE_LIGHT }}
-            />
           </div>
           {book && (
             <div
-              className={`${FACE} invisible group-data-[face=inner]/front:visible group-data-[gl]/folder:invisible!`}
+              className={`${FACE} invisible group-data-[face=inner]/front:visible`}
               style={{ ...skin.inner, borderRadius: 'var(--folder-front-radius)', left: -1 }}
             >
-              <span
-                className="absolute top-0 bottom-0 left-0"
-                style={{ width: 'calc(12px * var(--folder-scale))', background: GUTTER }}
-              />
-              <span
-                className="pointer-events-none absolute inset-0 rounded-[inherit]"
-                style={{ background: FACE_LIGHT }}
-              />
             </div>
           )}
         </div>
 
-        {glass && (
-          <canvas
-            ref={glassRef}
-            className="pointer-events-none absolute z-[40]"
-            aria-hidden="true"
-            style={{ left: view.x, top: view.y, width: view.width, height: view.height }}
-          />
-        )}
       </div>
 
       {label && (

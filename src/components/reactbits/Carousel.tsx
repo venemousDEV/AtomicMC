@@ -1,5 +1,15 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/Carousel-TS-TW).
+// Local changes for AtomicMC:
+// - Lucide icons instead of Hugeicons; decorative icons are hidden from screen readers
+// - flat token surfaces: no gradients, blur, shadows, hover filters, press scale
+//   or letter spacing; text over images sits on a solid `bg-card` surface
+// - ease-out tween (no spring overshoot); durations use the 100 to 300ms tokens
+// - honours the in-app Reduce animations switch alongside `prefers-reduced-motion`:
+//   no autoplay, no slide transform (instant swap), no animation loop
+// - arrow, dot and bar controls are 40px targets
+
 import {
   isValidElement,
   useEffect,
@@ -10,16 +20,8 @@ import {
   type ReactElement,
   type ReactNode
 } from 'react';
-import { HugeiconsIcon } from '@hugeicons/react';
-import {
-  ArrowLeft01Icon,
-  ArrowRight01Icon,
-  CommandIcon,
-  Drag04Icon,
-  Image01Icon,
-  Layers01Icon,
-  Timer02Icon
-} from '@hugeicons/core-free-icons';
+import { ArrowLeft, ArrowRight, Command, Image as ImageIcon, Layers, MoveHorizontal, Timer } from 'lucide-react';
+import { isReducedMotion, subscribeReducedMotion } from '@/lib/motion';
 
 export interface CarouselItem {
   id?: string | number;
@@ -95,55 +97,54 @@ const ROOT_BARE = `${ROOT} gap-5`;
 const ROOT_FRAMED = `${ROOT} gap-4`;
 const STAGE_BASE =
   'relative box-border flex flex-col items-center gap-3 self-stretch group-focus-visible/root:outline-2 group-focus-visible/root:outline-offset-4 group-focus-visible/root:outline-[var(--carousel-ink)]';
-const STAGE_PANEL =
-  'overflow-hidden p-2.5 [background:var(--carousel-frame)] [box-shadow:var(--carousel-frame-shadow)] backdrop-blur-[20px] backdrop-saturate-[1.6]';
+const STAGE_PANEL = 'overflow-hidden p-2.5 [background:var(--carousel-frame)]';
 const STAGE = `${STAGE_BASE} rounded-[var(--carousel-radius)]`;
 const STAGE_FRAME = `${STAGE_BASE} ${STAGE_PANEL} rounded-[calc(var(--carousel-radius)+10px)]`;
 const STAGE_RING = `${STAGE_BASE} ${STAGE_PANEL} rounded-full`;
-const FRAME_RIM =
-  'pointer-events-none absolute inset-0 z-30 rounded-[inherit] [box-shadow:inset_0_0_0_1px_var(--carousel-frame-edge),inset_0_1px_0_var(--carousel-frame-highlight)]';
+// The rims are hairline borders now; the gradient highlights and shadows are gone.
+const FRAME_RIM = 'pointer-events-none absolute inset-0 z-30 rounded-[inherit] border border-border';
 const VIEWPORT =
   'relative touch-pan-y select-none self-stretch data-[draggable=true]:cursor-grab data-[dragging=true]:cursor-grabbing';
-const SLIDE = 'group/slide absolute top-0 [backface-visibility:hidden] will-change-[transform,opacity]';
+const SLIDE = 'group/slide absolute top-0 [backface-visibility:hidden]';
 const SLIDE_OTHER = `${SLIDE} cursor-pointer`;
 const CARD_BASE =
-  'relative box-border h-full w-full overflow-hidden rounded-[var(--carousel-radius)] text-[var(--carousel-ink)] [background:var(--carousel-tile)] [box-shadow:var(--carousel-tile-shadow)] transition-[filter] duration-250 group-hover/slide:[filter:var(--carousel-hover)]';
-const CARD = `${CARD_BASE} flex flex-col items-start justify-between gap-4 p-[calc(20px*var(--carousel-scale,1))]`;
-const CARD_ROUND = `${CARD_BASE} flex flex-col items-center justify-center gap-[14px] p-[14%] text-center`;
+  'relative box-border h-full w-full overflow-hidden rounded-[var(--carousel-radius)] bg-card text-foreground transition-colors duration-150 ease-[var(--ease-out)]';
+const CARD = `${CARD_BASE} flex flex-col items-start justify-between gap-4 p-[calc(16px*var(--carousel-scale,1))]`;
+const CARD_ROUND = `${CARD_BASE} flex flex-col items-center justify-center gap-3 p-[14%] text-center`;
 const CARD_CUSTOM = `${CARD_BASE} block p-0`;
-const CARD_RIM =
-  'pointer-events-none absolute inset-0 rounded-[inherit] [box-shadow:inset_0_0_0_1px_var(--carousel-tile-edge),inset_0_1px_0_var(--carousel-tile-highlight)]';
+const CARD_RIM = 'pointer-events-none absolute inset-0 rounded-[inherit] border border-border';
 const IMAGE = 'pointer-events-none absolute inset-0 h-full w-full object-cover';
 const SCRIM_BASE = 'pointer-events-none absolute inset-0 opacity-[var(--carousel-focus,1)]';
-const SCRIM = `${SCRIM_BASE} bg-[linear-gradient(to_top,rgba(0,0,0,0.62)_0%,rgba(0,0,0,0.6)_8%,rgba(0,0,0,0.54)_17%,rgba(0,0,0,0.45)_26%,rgba(0,0,0,0.34)_36%,rgba(0,0,0,0.22)_46%,rgba(0,0,0,0.11)_56%,rgba(0,0,0,0.04)_64%,rgba(0,0,0,0)_72%)]`;
+// Flat scrims (no gradient). Text over an image gets its own card surface below.
+const SCRIM = `${SCRIM_BASE} bg-black/45`;
 const SCRIM_ROUND = `${SCRIM_BASE} bg-black/30`;
 const ICON_BASE = 'relative grid h-8 w-8 flex-none place-items-center rounded-full [&_svg]:h-4 [&_svg]:w-4';
-const ICON = `${ICON_BASE} bg-[var(--carousel-badge)] text-[var(--carousel-ink)]`;
-const ICON_IMAGE = `${ICON_BASE} bg-white/18 text-white backdrop-blur-[10px]`;
+const ICON = `${ICON_BASE} bg-muted text-foreground`;
+const ICON_IMAGE = `${ICON_BASE} bg-card text-foreground`;
 const TEXT = 'relative mt-auto opacity-[var(--carousel-focus,1)]';
 const TEXT_ROUND = 'relative mt-0 opacity-[var(--carousel-focus,1)]';
-const TITLE_BASE = 'text-[calc(18px*var(--carousel-scale,1))] font-semibold leading-[1.25] tracking-[-0.01em]';
-const TITLE = TITLE_BASE;
-const TITLE_IMAGE = `${TITLE_BASE} text-white`;
-const DESCRIPTION_BASE = 'mb-0 mt-1 text-[calc(14px*var(--carousel-scale,1))] leading-[1.45]';
-const DESCRIPTION = `${DESCRIPTION_BASE} text-[var(--carousel-muted)]`;
-const DESCRIPTION_IMAGE = `${DESCRIPTION_BASE} text-white/78`;
+// Text on an image sits on an opaque card surface, not on the scrim.
+const TEXT_IMAGE = 'relative mt-auto rounded-[8px] bg-card px-3 py-2 text-foreground opacity-[var(--carousel-focus,1)]';
+const TEXT_IMAGE_ROUND = 'relative mt-0 rounded-[8px] bg-card px-3 py-2 text-foreground opacity-[var(--carousel-focus,1)]';
+const TITLE = 'text-title font-medium';
+const DESCRIPTION = 'mb-0 mt-1 text-body text-muted-foreground';
 const SHADE = 'pointer-events-none absolute inset-0 rounded-[var(--carousel-radius)] bg-black';
 const CONTROLS = 'flex max-w-full items-center justify-center gap-3';
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--carousel-ink)]';
-const ARROW = `grid h-8 w-8 flex-none cursor-pointer place-items-center rounded-full border-none p-0 text-[var(--carousel-ink)] [background:var(--carousel-tile)] [box-shadow:inset_0_0_0_1px_var(--carousel-tile-edge),inset_0_1px_0_var(--carousel-tile-highlight),var(--carousel-tile-shadow)] transition-[opacity,filter,transform] duration-200 disabled:cursor-default disabled:opacity-35 enabled:hover:[filter:var(--carousel-hover)] enabled:active:scale-[0.92] enabled:active:duration-0 enabled:active:[filter:var(--carousel-press)] ${FOCUS}`;
-const DOTS = 'flex items-center';
-const DOT = `group/dot grid h-5 w-5 cursor-pointer place-items-center rounded-full border-none bg-transparent p-0 ${FOCUS}`;
-const DOT_MARK_BASE = 'h-2 w-2 rounded-full transition-[background-color,transform] duration-200';
+// 40px targets. Hover and press only change colour (no scale, no filter).
+const ARROW = `grid h-10 w-10 flex-none cursor-pointer place-items-center rounded-full border border-input bg-card p-0 text-foreground transition-[background-color,border-color] duration-150 ease-[var(--ease-out)] disabled:cursor-default disabled:opacity-35 enabled:hover:bg-muted enabled:active:bg-[color-mix(in_srgb,var(--foreground)_14%,transparent)] enabled:active:duration-100 ${FOCUS}`;
+const DOTS = 'flex flex-wrap items-center justify-center';
+const DOT = `group/dot grid h-10 w-10 cursor-pointer place-items-center rounded-full border-none bg-transparent p-0 ${FOCUS}`;
+const DOT_MARK_BASE = 'h-2 w-2 rounded-full transition-[background-color,transform] duration-200 ease-[var(--ease-out)]';
 const DOT_MARK = `${DOT_MARK_BASE} bg-[var(--carousel-faint)] group-hover/dot:bg-[var(--carousel-soft)]`;
 const DOT_MARK_ACTIVE = `${DOT_MARK_BASE} scale-[1.2] bg-[var(--carousel-ink)]`;
 const BARS = 'flex min-w-0 flex-1 gap-1.5';
-const BAR = `group/bar flex h-5 flex-1 cursor-pointer items-center border-none bg-transparent p-0 ${FOCUS}`;
+const BAR = `group/bar flex h-10 flex-1 cursor-pointer items-center border-none bg-transparent p-0 ${FOCUS}`;
 const BAR_TRACK =
   'relative h-[3px] w-full overflow-hidden rounded-[3px] bg-[var(--carousel-faint)] transition-colors duration-200 group-hover/bar:bg-[var(--carousel-soft)]';
 const BAR_FILL = 'absolute inset-0 origin-left bg-[var(--carousel-ink)]';
-const COUNTER = 'flex items-baseline gap-1.5 overflow-hidden text-[13px] tabular-nums text-[var(--carousel-muted)]';
-const COUNTER_CURRENT = 'inline-block text-[var(--carousel-ink)]';
+const COUNTER = 'flex items-baseline gap-1.5 overflow-hidden text-secondary tabular-nums text-muted-foreground';
+const COUNTER_CURRENT = 'inline-block text-foreground';
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -152,78 +153,85 @@ const DEFAULT_ITEMS: CarouselItem[] = [
     id: 1,
     title: 'Swipe with momentum',
     description: 'Fling the cards and they glide into place.',
-    icon: <HugeiconsIcon icon={Drag04Icon} size={16} strokeWidth={1.8} />
+    icon: <MoveHorizontal size={16} strokeWidth={1.75} aria-hidden="true" />
   },
   {
     id: 2,
     title: 'Autoplay with a timer',
     description: 'The indicator fills up so people know what comes next.',
-    icon: <HugeiconsIcon icon={Timer02Icon} size={16} strokeWidth={1.8} />
+    icon: <Timer size={16} strokeWidth={1.75} aria-hidden="true" />
   },
   {
     id: 3,
     title: 'Five transitions',
     description: 'Tilt, slide, scale, fade or turn the cards like a cube.',
-    icon: <HugeiconsIcon icon={Layers01Icon} size={16} strokeWidth={1.8} />
+    icon: <Layers size={16} strokeWidth={1.75} aria-hidden="true" />
   },
   {
     id: 4,
     title: 'Keyboard friendly',
     description: 'Arrow keys, Home and End move between the cards.',
-    icon: <HugeiconsIcon icon={CommandIcon} size={16} strokeWidth={1.8} />
+    icon: <Command size={16} strokeWidth={1.75} aria-hidden="true" />
   },
   {
     id: 5,
     title: 'Bring any content',
     description: 'Pass text, images or your own components as cards.',
-    icon: <HugeiconsIcon icon={Image01Icon} size={16} strokeWidth={1.8} />
+    icon: <ImageIcon size={16} strokeWidth={1.75} aria-hidden="true" />
   }
 ];
 
+// The `theme` prop is kept for API compatibility, but both branches now use the
+// same AtomicMC tokens, so the carousel follows the app's light/dark mode.
+// Flat values only: no gradients, glows, shadows or hover filters. The variable
+// names stay so any caller passing `--carousel-*` overrides still works.
+const CAROUSEL_TOKENS: Record<string, string> = {
+  '--carousel-frame': 'var(--card)',
+  '--carousel-frame-edge': 'none',
+  '--carousel-frame-highlight': 'none',
+  '--carousel-frame-shadow': 'none',
+  '--carousel-tile': 'var(--card)',
+  '--carousel-tile-edge': 'none',
+  '--carousel-tile-highlight': 'none',
+  '--carousel-tile-shadow': 'none',
+  '--carousel-ink': 'var(--foreground)',
+  '--carousel-muted': 'var(--muted-foreground)',
+  '--carousel-faint': 'var(--border)',
+  '--carousel-soft': 'var(--muted-foreground)',
+  '--carousel-badge': 'var(--muted)',
+  '--carousel-hover': 'none',
+  '--carousel-press': 'none'
+};
+
 const THEMES: Record<string, Record<string, string>> = {
-  dark: {
-    '--carousel-frame': 'rgba(38, 35, 46, 0.66)',
-    '--carousel-frame-edge': 'rgba(255, 255, 255, 0.08)',
-    '--carousel-frame-highlight': 'rgba(255, 255, 255, 0.07)',
-    '--carousel-frame-shadow': '0 22px 44px -20px rgba(0, 0, 0, 0.8), 0 6px 16px -8px rgba(0, 0, 0, 0.5)',
-    '--carousel-tile': 'linear-gradient(180deg, #3a3644 0%, #27242f 100%)',
-    '--carousel-tile-edge': 'rgba(255, 255, 255, 0.07)',
-    '--carousel-tile-highlight': 'rgba(255, 255, 255, 0.12)',
-    '--carousel-tile-shadow': '0 4px 10px -4px rgba(0, 0, 0, 0.7)',
-    '--carousel-ink': '#f4f4f5',
-    '--carousel-muted': 'rgba(244, 244, 245, 0.6)',
-    '--carousel-faint': 'rgba(255, 255, 255, 0.22)',
-    '--carousel-soft': 'rgba(255, 255, 255, 0.42)',
-    '--carousel-badge': 'rgba(255, 255, 255, 0.08)',
-    '--carousel-hover': 'brightness(1.12)',
-    '--carousel-press': 'brightness(0.8)'
-  },
-  light: {
-    '--carousel-frame': 'rgba(240, 240, 243, 0.8)',
-    '--carousel-frame-edge': 'rgba(24, 24, 27, 0.07)',
-    '--carousel-frame-highlight': 'rgba(255, 255, 255, 0.95)',
-    '--carousel-frame-shadow': '0 22px 44px -22px rgba(24, 24, 27, 0.3), 0 6px 16px -10px rgba(24, 24, 27, 0.16)',
-    '--carousel-tile': 'linear-gradient(180deg, #ffffff 0%, #f6f6f8 100%)',
-    '--carousel-tile-edge': 'rgba(24, 24, 27, 0.08)',
-    '--carousel-tile-highlight': 'rgba(255, 255, 255, 1)',
-    '--carousel-tile-shadow': '0 4px 10px -5px rgba(24, 24, 27, 0.25)',
-    '--carousel-ink': '#27272a',
-    '--carousel-muted': 'rgba(39, 39, 42, 0.6)',
-    '--carousel-faint': 'rgba(24, 24, 27, 0.16)',
-    '--carousel-soft': 'rgba(24, 24, 27, 0.34)',
-    '--carousel-badge': 'rgba(24, 24, 27, 0.05)',
-    '--carousel-hover': 'brightness(0.97)',
-    '--carousel-press': 'brightness(0.92)'
-  }
+  dark: CAROUSEL_TOKENS,
+  light: CAROUSEL_TOKENS
 };
 
 const EFFECTS = ['tilt', 'slide', 'scale', 'fade', 'cube'];
-const STIFFNESS = 150;
-const DAMPING = 24;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const wrap = (value: number, count: number) => ((value % count) + count) % count;
 const nearest = (offset: number, count: number) => wrap(offset + count / 2, count) - count / 2;
+
+// DESIGN.md ease-out: cubic-bezier(0.16, 1, 0.3, 1). The slide tween below
+// runs on requestAnimationFrame, so it needs the curve as a function.
+const EASE_X1 = 0.16;
+const EASE_X2 = 0.3;
+const easeOutProgress = (t: number) => {
+  const x = clamp(t, 0, 1);
+  let lo = 0;
+  let hi = 1;
+  let u = x;
+  for (let i = 0; i < 12; i++) {
+    u = (lo + hi) / 2;
+    const curveX = 3 * (1 - u) * (1 - u) * u * EASE_X1 + 3 * (1 - u) * u * u * EASE_X2 + u * u * u;
+    if (curveX < x) lo = u;
+    else hi = u;
+  }
+  // y1 = y2 = 1, so y(u) = 3u - 3u² + u³.
+  return 3 * u - 3 * u * u + u * u * u;
+};
 
 const smootherstep = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 
@@ -290,9 +298,25 @@ const keyOf = (item: CarouselEntry, index: number) => {
   return index;
 };
 
-const Chevron = ({ flip = false }: { flip?: boolean }) => (
-  <HugeiconsIcon icon={flip ? ArrowLeft01Icon : ArrowRight01Icon} size={16} strokeWidth={2} />
-);
+// Reduced motion: no slide transform. Only the current slide is shown, so
+// moving between slides is an instant swap (no easing, no rAF loop).
+const reducedPose = (index: number, position: number, s: Settings) => {
+  const current = s.loop ? wrap(Math.round(position), s.count) : clamp(Math.round(position), 0, s.count - 1);
+  const on = index === current;
+  return {
+    transform: 'none',
+    opacity: on ? 1 : 0,
+    visible: on,
+    layer: on ? 10 : 0,
+    shade: 0,
+    focus: on ? 1 : 0
+  };
+};
+
+const Chevron = ({ flip = false }: { flip?: boolean }) => {
+  const Icon = flip ? ArrowLeft : ArrowRight;
+  return <Icon size={16} strokeWidth={1.75} aria-hidden="true" />;
+};
 
 const Card = ({ item, round, compact }: { item: CarouselEntry; round: boolean; compact: boolean }) => {
   if (isValidElement(item)) {
@@ -311,15 +335,22 @@ const Card = ({ item, round, compact }: { item: CarouselEntry; round: boolean; c
     description
   }: CarouselItem = typeof item === 'string' ? { image: item } : (item ?? {});
   const text = Boolean(title || description);
+  const textClass = image
+    ? round
+      ? TEXT_IMAGE_ROUND
+      : TEXT_IMAGE
+    : round
+      ? TEXT_ROUND
+      : TEXT;
   return (
     <div className={round ? CARD_ROUND : CARD}>
       {image && <img className={IMAGE} src={image} alt={alt} draggable={false} decoding="async" />}
       {image && text && <span className={round ? SCRIM_ROUND : SCRIM} />}
       {mark && <span className={image ? ICON_IMAGE : ICON}>{mark}</span>}
       {text && (
-        <div className={round ? TEXT_ROUND : TEXT}>
-          {title && <div className={image ? TITLE_IMAGE : TITLE}>{title}</div>}
-          {description && !compact && <p className={image ? DESCRIPTION_IMAGE : DESCRIPTION}>{description}</p>}
+        <div className={textClass}>
+          {title && <div className={TITLE}>{title}</div>}
+          {description && !compact && <p className={DESCRIPTION}>{description}</p>}
         </div>
       )}
       <span className={CARD_RIM} />
@@ -372,6 +403,14 @@ export default function Carousel({
   const reportedRef = useRef(active);
   const previousRef = useRef(active);
 
+  // Motion preference: the OS setting (or saved choice) and the in-app Reduce
+  // animations switch. Subscribing re-renders when either one changes so the
+  // slides snap to the instant pose and autoplay stops.
+  const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && isReducedMotion());
+  const reducedRef = useRef(reduced);
+  reducedRef.current = reduced;
+  useEffect(() => subscribeReducedMotion(setReduced), []);
+
   const side = stacked || (round && frame) ? 0 : clamp(peek, 0, width * 0.2);
   const slot = Math.max(40, width - side * 2);
   const diameter = frame ? slot : Math.min(slot, slot / ratio);
@@ -389,7 +428,7 @@ export default function Carousel({
     cardWidth,
     span: cardWidth + Math.max(0, gap),
     loop: loop && count > 1,
-    autoplay: autoplay && count > 1,
+    autoplay: autoplay && count > 1 && !reduced,
     autoplayDelay: Math.max(600, autoplayDelay),
     pauseOnHover,
     draggable: draggable && count > 1,
@@ -405,11 +444,21 @@ export default function Carousel({
     const viewport = viewportRef.current;
     if (!root || !stage || !viewport) return undefined;
 
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    // True when slides should jump instead of animating: the Windows motion
+    // setting, the saved choice in motion.ts, or the in-app switch.
+    const prefersReduce = () =>
+      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) ||
+      isReducedMotion() ||
+      reducedRef.current;
+
+    // The slide tween replaces the upstream spring: `p` eases from `from` to
+    // `target` over `duration` ms with the design ease-out curve (no overshoot).
     const state = {
       p: startRef.current,
-      v: 0,
+      from: startRef.current,
       target: startRef.current,
+      started: 0,
+      duration: 0,
       shown: startRef.current,
       elapsed: 0,
       hovered: false,
@@ -427,12 +476,12 @@ export default function Carousel({
     const unit = (s: Settings) => (s.mode === 'fade' || s.mode === 'cube' ? s.cardWidth : s.span);
     const limit = (s: Settings, value: number) => (s.loop ? value : clamp(value, 0, s.count - 1));
 
-    const apply = () => {
+    const apply = (instant: boolean) => {
       const s = settingsRef.current;
       for (let i = 0; i < s.count; i++) {
         const slide = slideRefs.current[i];
         if (!slide) continue;
-        const next = pose(i, state.p, s);
+        const next = instant ? reducedPose(i, state.p, s) : pose(i, state.p, s);
         slide.style.transform = next.transform;
         slide.style.opacity = String(next.opacity);
         slide.style.visibility = next.visible ? 'visible' : 'hidden';
@@ -470,24 +519,23 @@ export default function Carousel({
       raf = 0;
       if (!alive) return;
       const s = settingsRef.current;
+      const reduced = prefersReduce();
       const dt = state.last ? Math.min(0.05, (now - state.last) / 1000) : 1 / 60;
       state.last = now;
       let busy = false;
       if (!state.drag?.moved && !state.wheeling) {
-        if (reduce) {
+        if (reduced) {
+          // No slide motion: settle on the target at once and stop looping.
           state.p = state.target;
-          state.v = 0;
-        } else {
-          const steps = Math.ceil(dt * 240);
-          const h = dt / steps;
-          for (let k = 0; k < steps; k++) {
-            state.v += (STIFFNESS * (state.target - state.p) - DAMPING * state.v) * h;
-            state.p += state.v * h;
-          }
-          if (Math.abs(state.target - state.p) < 0.0004 && Math.abs(state.v) < 0.004) {
+          state.from = state.target;
+          state.started = 0;
+        } else if (state.started) {
+          const progress = state.duration > 0 ? (now - state.started) / state.duration : 1;
+          if (progress >= 1) {
             state.p = state.target;
-            state.v = 0;
+            state.started = 0;
           } else {
+            state.p = state.from + (state.target - state.from) * easeOutProgress(progress);
             busy = true;
           }
         }
@@ -496,12 +544,14 @@ export default function Carousel({
           state.p = state.target;
         }
       }
-      if (s.autoplay && !paused(s)) {
+      if (s.autoplay && !reduced && !paused(s)) {
         state.elapsed += dt * 1000;
         if (state.elapsed >= s.autoplayDelay) step(1, true);
         busy = true;
+      } else if (reduced) {
+        state.elapsed = 0;
       }
-      apply();
+      apply(reduced);
       if (busy) raf = requestAnimationFrame(tick);
       else state.last = 0;
     };
@@ -511,11 +561,24 @@ export default function Carousel({
     };
 
     const moveTo = (target: number) => {
-      state.target = target;
+      const reduced = prefersReduce();
+      const s = settingsRef.current;
       state.elapsed = 0;
+      state.target = reduced && s.loop && s.count ? wrap(target, s.count) : target;
+      if (reduced) {
+        // Jump straight to the slide; nothing to animate.
+        state.p = state.target;
+        state.from = state.target;
+        state.started = 0;
+      } else {
+        state.from = state.p;
+        state.started = performance.now();
+        // Only the 200ms and 300ms tokens are used for slide changes.
+        state.duration = Math.abs(state.target - state.p) > 1.5 ? 300 : 200;
+      }
       announce();
-      apply();
-      wake();
+      apply(reduced);
+      if (!reduced) wake();
     };
 
     const step = (direction: number, auto = false) => {
@@ -572,12 +635,14 @@ export default function Carousel({
       }
       const raw = drag.p - (event.clientX - drag.x) / unit(s);
       state.p = s.loop ? raw : band(raw, s.count - 1);
-      state.v = 0;
+      // The pointer takes over: stop the tween until the drag ends.
+      state.started = 0;
+      state.from = state.p;
       state.target = Math.round(limit(s, state.p));
       drag.samples.push([event.timeStamp, event.clientX]);
       if (drag.samples.length > 8) drag.samples.shift();
       announce();
-      apply();
+      apply(prefersReduce());
     };
 
     const onPointerUp = (event: PointerEvent) => {
@@ -607,8 +672,6 @@ export default function Carousel({
         else if (Math.abs(travelled) > 0.18) target += Math.sign(travelled);
       }
       if (!s.loop) target = clamp(target, 0, s.count - 1);
-      const inside = s.loop || (state.p >= 0 && state.p <= s.count - 1);
-      state.v = inside ? velocity : 0;
       moveTo(target);
     };
 
@@ -625,11 +688,12 @@ export default function Carousel({
       event.preventDefault();
       const raw = state.p + event.deltaX / unit(s);
       state.p = s.loop ? raw : clamp(raw, -0.15, s.count - 0.85);
-      state.v = 0;
+      state.started = 0;
+      state.from = state.p;
       state.wheeling = true;
       state.target = Math.round(limit(s, state.p));
       announce();
-      apply();
+      apply(prefersReduce());
       window.clearTimeout(state.wheelTimer);
       state.wheelTimer = window.setTimeout(() => {
         state.wheeling = false;
@@ -715,8 +779,9 @@ export default function Carousel({
           state.p = clamp(state.p, -0.3, s.count - 0.7);
         }
         announce();
-        apply();
-        wake();
+        const reduced = prefersReduce();
+        apply(reduced);
+        if (!reduced) wake();
       }
     };
     engineRef.current.sync();
@@ -758,14 +823,21 @@ export default function Carousel({
     previousRef.current = active;
     const counter = counterRef.current;
     if (!counter?.animate || previous === active) return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    // Reduced motion: the number swaps without sliding.
+    if (
+      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) ||
+      isReducedMotion() ||
+      reducedRef.current
+    )
+      return;
     const delta = loop && count > 1 ? nearest(active - previous, count) : active - previous;
     counter.animate(
       [
         { transform: `translateY(${delta > 0 ? 70 : -70}%)`, opacity: 0 },
         { transform: 'translateY(0)', opacity: 1 }
       ],
-      { duration: 320, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+      // 200ms token with the DESIGN.md ease-out curve.
+      { duration: 200, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
     );
   }, [active, count, loop]);
 
@@ -893,7 +965,7 @@ export default function Carousel({
           }}
         >
           {items.map((item, index) => {
-            const initial = pose(index, active, settings);
+            const initial = reduced ? reducedPose(index, active, settings) : pose(index, active, settings);
             return (
               <div
                 key={keyOf(item, index)}

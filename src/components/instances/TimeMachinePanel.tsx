@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import {
   Camera,
-  HardDrive,
   History,
   LoaderCircle,
   RotateCcw,
@@ -18,8 +17,11 @@ import { cn } from "cn";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { RestoreSnapshotDialog } from "@/components/instances/RestoreSnapshotDialog";
-import { TimelineScrubber } from "@/components/instances/TimelineScrubber";
+import ActivityRibbon from "@/components/reactbits/ActivityRibbon";
+import ChapterRail from "@/components/reactbits/ChapterRail";
 import HoldButton from "@/components/reactbits/HoldButton";
+import SloshGauge from "@/components/reactbits/SloshGauge";
+import TimeWheel from "@/components/reactbits/TimeWheel";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -55,6 +57,9 @@ import {
   type SnapshotInfo,
   type SnapshotReason,
 } from "@/lib/timeMachine";
+
+/** The snapshot tank is drawn against this friendly reference size. */
+const USAGE_REFERENCE_BYTES = 1024 * 1024 * 1024;
 
 /** The scope control adds "default" on top of the three stored levels. */
 type ScopeChoice = TimeMachineScope | "default";
@@ -316,6 +321,40 @@ export function TimeMachinePanel({
     [snapshots, t],
   );
 
+  // One chapter per snapshot for the rail (oldest to newest), and one point
+  // per snapshot for the disk usage ribbon.
+  const railChapters = useMemo(
+    () =>
+      ordered.map((snapshot, index) => ({
+        title: snapshot.label,
+        start: index,
+      })),
+    [ordered],
+  );
+  const usagePoints = useMemo(
+    () =>
+      ordered.map((snapshot) => ({
+        label: formatTime(snapshot.createdMs),
+        value: snapshot.totalBytes,
+      })),
+    [ordered],
+  );
+  const dayOptions = useMemo(
+    () => groups.map((group) => group.label),
+    [groups],
+  );
+  const selectedDayLabel =
+    groups.find((group) =>
+      group.items.some((snapshot) => snapshot.id === selected?.id),
+    )?.label ??
+    dayOptions[0] ??
+    "";
+  const usageValue = Math.min(
+    100,
+    Math.max(0, Math.round(((usage ?? 0) / USAGE_REFERENCE_BYTES) * 100)),
+  );
+  const usageText = t("timeMachine.using", { size: formatBytes(usage ?? 0) });
+
   const scopeValue: ScopeChoice = instance.timeMachineScope ?? "default";
   const effectiveScope: TimeMachineScope =
     instance.timeMachineScope ?? config?.timeMachineScope ?? "modsAndConfigs";
@@ -473,24 +512,80 @@ export function TimeMachinePanel({
         <>
           <section
             aria-label={t("timeMachine.timeline")}
-            className="rounded-xl border border-border bg-card px-4 py-3"
+            className="flex flex-col gap-3"
           >
-            <TimelineScrubber
-              count={ordered.length}
-              value={selectedIndex}
-              ariaLabel={t("timeMachine.timeline")}
-              valueText={t("timeMachine.timelineValue", {
-                index: selectedIndex + 1,
-                count: ordered.length,
-                label: selected.label,
-                when: formatWhen(selected.createdMs),
-              })}
-              oldestLabel={t("timeMachine.oldest")}
-              newestLabel={t("timeMachine.newest")}
-              onValueChange={(index) => {
+            <div className="flex flex-wrap items-start gap-3">
+              {/* React Bits ChapterRail: one chapter per snapshot, the
+                  playhead selects the snapshot shown below. */}
+              <ChapterRail
+                chapters={railChapters}
+                duration={ordered.length}
+                value={selectedIndex}
+                valueText={t("timeMachine.timelineValue", {
+                  index: selectedIndex + 1,
+                  count: ordered.length,
+                  label: selected.label,
+                  when: formatWhen(selected.createdMs),
+                })}
+                onChange={(seconds) => {
+                  const index = Math.min(
+                    ordered.length - 1,
+                    Math.max(0, Math.round(seconds)),
+                  );
+                  const picked = ordered[index];
+                  if (picked !== undefined) setSelectedId(picked.id);
+                }}
+                format={(seconds) =>
+                  `${Math.min(ordered.length, Math.round(seconds) + 1)} / ${ordered.length}`
+                }
+                showTime={false}
+                snap
+                step={1}
+                accentColor="var(--primary)"
+                surfaceColor="var(--card)"
+                inkColor="var(--foreground)"
+                ariaLabel={t("timeMachine.timeline")}
+                className="min-w-0 flex-1 basis-[280px]"
+              />
+              <div className="flex shrink-0 flex-col gap-1.5">
+                <span className="text-meta text-muted-foreground">
+                  Jump to day
+                </span>
+                {/* React Bits TimeWheel (list mode): jump to a day group. */}
+                <TimeWheel
+                  options={dayOptions}
+                  value={selectedDayLabel}
+                  onChange={(label) => {
+                    const group = groups.find((item) => item.label === label);
+                    const newest = group?.items[0];
+                    if (newest !== undefined) setSelectedId(newest.id);
+                  }}
+                  rowHeight={32}
+                  visibleRows={3}
+                  fontSize={16}
+                  surfaceColor="var(--card)"
+                  selectionColor="var(--muted)"
+                  inkColor="var(--foreground)"
+                  ariaLabel="Jump to day"
+                />
+              </div>
+            </div>
+            {/* React Bits ActivityRibbon: snapshot size over time. */}
+            <ActivityRibbon
+              data={usagePoints}
+              index={selectedIndex}
+              onIndexChange={(index) => {
                 const picked = ordered[index];
                 if (picked !== undefined) setSelectedId(picked.id);
               }}
+              label={t("timeMachine.fieldSize")}
+              unit=""
+              formatValue={formatBytes}
+              color="var(--primary)"
+              height={72}
+              showGrid={false}
+              showDelta
+              showRange={ordered.length > 1}
             />
           </section>
 
@@ -653,16 +748,25 @@ export function TimeMachinePanel({
                 label: t(SCOPE_LABELS[choice]),
               }))}
             />
-            <span className="inline-flex items-center gap-1.5 text-meta text-muted-foreground">
-              <HardDrive
-                className="size-4"
-                strokeWidth={1.75}
-                aria-hidden
+            <div className="flex items-center gap-2">
+              {/* React Bits SloshGauge: snapshot disk usage, read-only. */}
+              <SloshGauge
+                value={usageValue}
+                interactive={false}
+                showValue={false}
+                width={32}
+                height={48}
+                radius={10}
+                ticks={0}
+                tilt={0.2}
+                liquidColor="var(--primary)"
+                glassColor="var(--card)"
+                ariaLabel={usageText}
               />
-              {t("timeMachine.using", {
-                size: formatBytes(usage ?? 0),
-              })}
-            </span>
+              <span className="text-meta text-muted-foreground">
+                {usageText}
+              </span>
+            </div>
           </div>
         </section>
       )}

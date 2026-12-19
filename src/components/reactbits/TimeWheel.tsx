@@ -1,4 +1,14 @@
 ﻿'use client';
+
+// Vendored from React Bits (https://reactbits.dev/r/TimeWheel-TS-TW).
+// Local changes for AtomicMC:
+// - token defaults (`--card`, `--muted`, `--foreground`) and a hairline
+//   border with no drop shadows or letter spacing
+// - snap motion has no bounce; honours the in-app Reduce animations switch
+//   alongside `prefers-reduced-motion` (the wheel jumps to the value)
+// - new optional `options` prop turns the wheel into a single list picker
+//   (e.g. jump to a day); `value`/`onChange` then hold the chosen label
+
 import {
   useCallback,
   useEffect,
@@ -18,11 +28,14 @@ import {
   useTransform,
   type MotionValue
 } from 'motion/react';
+import { isReducedMotion } from '@/lib/motion';
 
 export interface TimeWheelProps {
   value?: string;
   defaultValue?: string;
   onChange?: (value: string) => void;
+  /** When given, one wheel lists these labels instead of the hour/minute wheels. */
+  options?: readonly string[];
   format?: '12h' | '24h';
   minuteStep?: number;
   rowHeight?: number;
@@ -46,6 +59,7 @@ export default function TimeWheel({
   value,
   defaultValue = '09:41',
   onChange,
+  options,
   format = '12h',
   minuteStep = 1,
   rowHeight = 40,
@@ -53,22 +67,32 @@ export default function TimeWheel({
   fontSize = 22,
   inertia = 0.15,
   settle = 0.32,
-  surfaceColor = '#171719',
-  selectionColor = '#2b2b2e',
-  inkColor = '#fafafa',
+  surfaceColor = 'var(--card)',
+  selectionColor = 'var(--muted)',
+  inkColor = 'var(--foreground)',
   disabled = false,
   ariaLabel = 'Time',
   className = ''
 }: TimeWheelProps) {
   const [local, setLocal] = useState(defaultValue);
-  const [hours, minutes] = (value ?? local).split(':').map(Number);
+  const list = options !== undefined && options.length > 0;
+  const [hours, minutes] = (list ? '00:00' : (value ?? local)).split(':').map(Number);
   const hour = clamp(Math.trunc(hours) || 0, 0, 23);
   const step = clamp(Math.round(minuteStep), 1, 59);
   const minute = clamp(Math.round((minutes || 0) / step), 0, Math.floor(59 / step)) * step;
   const twelve = format === '12h';
   const wheel = { height: clamp(rowHeight, 28, 72), rows: visibleRows, inertia, settle, disabled };
+  const listIndex = list
+    ? clamp(options.indexOf(value ?? local), 0, options.length - 1)
+    : 0;
   const change = (h: number, m: number) => {
     const next = `${pad(h)}:${pad(m)}`;
+    if (value === undefined) setLocal(next);
+    onChange?.(next);
+  };
+  const pick = (i: number) => {
+    const next = options ? options[i] : undefined;
+    if (next === undefined) return;
     if (value === undefined) setLocal(next);
     onChange?.(next);
   };
@@ -76,11 +100,11 @@ export default function TimeWheel({
     <div
       role="group"
       aria-label={ariaLabel}
-      className={`relative isolate box-border flex max-w-full select-none items-center overflow-hidden rounded-[24px] py-[6px] px-[12px] [font-family:inherit] tracking-[-0.035em] font-[520] leading-none tabular-nums shadow-[inset_0_0_0_1px_light-dark(#0001,transparent),0_6px_20px_#0001] ${className}`}
+      className={`relative isolate box-border flex max-w-full select-none items-center overflow-hidden rounded-[12px] border border-border py-1.5 px-3 [font-family:inherit] font-medium leading-none tabular-nums ${className}`}
       style={
         {
           height: wheel.height * visibleRows + 12,
-          width: twelve ? 252 : 188,
+          width: list ? 160 : twelve ? 252 : 188,
           background: surfaceColor,
           color: inkColor,
           fontSize,
@@ -89,9 +113,21 @@ export default function TimeWheel({
       }
     >
       <div
-        className="pointer-events-none absolute inset-x-[8px] rounded-[12px] shadow-[0_1px_4px_#0001]"
+        className="pointer-events-none absolute inset-x-2 rounded-[8px]"
         style={{ height: wheel.height, background: selectionColor }}
       />
+      {list ? (
+        <Wheel
+          {...wheel}
+          label={ariaLabel}
+          count={options.length}
+          index={listIndex}
+          text={i => options[i]}
+          change={pick}
+          bounded
+        />
+      ) : (
+        <>
       <Wheel
         {...wheel}
         label="Hour"
@@ -121,6 +157,8 @@ export default function TimeWheel({
           change={i => change((hour % 12) + i * 12, minute)}
           bounded
         />
+      )}
+        </>
       )}
     </div>
   );
@@ -152,7 +190,7 @@ function Wheel({
   disabled,
   bounded = false
 }: WheelProps) {
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotion() || isReducedMotion();
   const root = useRef<HTMLDivElement>(null);
   const position = useMotionValue(index);
   const [center, setCenter] = useState(index);
@@ -170,7 +208,7 @@ function Wheel({
   const snap = useCallback(
     (n: number) => {
       if (reduced || settle <= 0) position.jump(n);
-      else animate(position, n, { type: 'spring', duration: settle, bounce: 0.14 });
+      else animate(position, n, { type: 'spring', duration: settle, bounce: 0 });
     },
     [position, reduced, settle]
   );
@@ -241,8 +279,8 @@ function Wheel({
       role="spinbutton"
       aria-label={label}
       aria-valuemin={label === 'Hour' && count === 12 ? 1 : 0}
-      aria-valuemax={label === 'Hour' && count === 12 ? 12 : bounded ? 1 : Number(text(count - 1))}
-      aria-valuenow={bounded ? index : Number(text(index))}
+      aria-valuemax={label === 'Hour' && count === 12 ? 12 : bounded ? count - 1 : Number(text(count - 1)) || undefined}
+      aria-valuenow={bounded ? index : Number(text(index)) || undefined}
       aria-valuetext={text(index)}
       aria-disabled={disabled}
       tabIndex={disabled ? -1 : 0}

@@ -1,6 +1,24 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/CircularGallery-TS-TW).
+// Local changes for AtomicMC:
+// - flat cards with no drop shadow or blur pass (the WebGL card shader draws
+//   only the rounded tile and its ring); no hover lift (hover never changes
+//   size) and no `will-change` on labels
+// - colours accept `var(--token)` values resolved before going to WebGL or
+//   canvas; `textColor` defaults to `var(--foreground)`
+// - default font is the bundled Figtree (`500 30px Figtree`); no remote font
+//   stylesheet is fetched unless a caller passes `fontUrl`
+// - sample items are local flat-colour SVG data URLs built from the theme
+//   tokens, so the demo works offline
+// - honours the in-app Reduce animations switch alongside
+//   `prefers-reduced-motion`: no auto-scroll, no intro, no continuous loop
+// - when WebGL2 is unavailable it renders a flat scrollable row of tiles
+// - the close control uses Lucide `X` with a 1.75 stroke
+
 import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes } from 'react';
+import { X } from 'lucide-react';
+import { isReducedMotion } from '@/lib/motion';
 
 export type GalleryItem = {
   image: string;
@@ -23,6 +41,7 @@ export interface CircularGalleryProps extends Omit<HTMLAttributes<HTMLDivElement
   gap?: number;
   wave?: number;
   fadeEdges?: number;
+  /** Kept for API compatibility; cards are drawn flat, so no drop shadow is drawn. */
   shadow?: number;
   grayscale?: boolean;
   showTitles?: boolean;
@@ -48,7 +67,6 @@ type Settings = {
   gap: number;
   wave: number;
   fadeEdges: number;
-  shadow: number;
   grayscale: boolean;
   showTitles: boolean;
   snap: boolean;
@@ -128,8 +146,7 @@ type Engine = {
 
 type Program = { program: WebGLProgram; uniforms: Record<string, WebGLUniformLocation | null> };
 
-const DEFAULT_FONT = 'bold 30px Figtree';
-const DEFAULT_FONT_URL = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400;700&display=swap';
+const DEFAULT_FONT = '500 30px Figtree';
 const SEGMENTS_X = 32;
 const SEGMENTS_Y = 24;
 const INTRO_SECONDS = 1.4;
@@ -138,7 +155,7 @@ const CLASSES = {
   root: 'relative h-full w-full cursor-grab touch-pan-y select-none overflow-hidden data-[dragging]:cursor-grabbing data-[pointer]:cursor-pointer',
   canvas: 'absolute inset-0 block h-full w-full',
   labels: 'pointer-events-none absolute inset-0',
-  label: 'absolute left-0 top-0 whitespace-nowrap leading-[1.2] will-change-[transform,opacity]',
+  label: 'absolute left-0 top-0 whitespace-nowrap leading-[1.2]',
   caption: 'pointer-events-none absolute left-1/2 top-0 w-[min(90%,36rem)] text-center opacity-0',
   captionText: 'm-0 leading-[1.5] opacity-65',
   close:
@@ -146,20 +163,42 @@ const CLASSES = {
   hidden: 'sr-only'
 };
 const STEPS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
-const DEFAULT_ITEMS: GalleryItem[] = [
-  { image: 'https://picsum.photos/seed/1/800/600', text: 'Bridge' },
-  { image: 'https://picsum.photos/seed/2/800/600', text: 'Desk Setup' },
-  { image: 'https://picsum.photos/seed/3/800/600', text: 'Waterfall' },
-  { image: 'https://picsum.photos/seed/4/800/600', text: 'Strawberries' },
-  { image: 'https://picsum.photos/seed/5/800/600', text: 'Deep Diving' },
-  { image: 'https://picsum.photos/seed/16/800/600', text: 'Train Track' },
-  { image: 'https://picsum.photos/seed/17/800/600', text: 'Santorini' },
-  { image: 'https://picsum.photos/seed/8/800/600', text: 'Blurry Lights' },
-  { image: 'https://picsum.photos/seed/9/800/600', text: 'New York' },
-  { image: 'https://picsum.photos/seed/10/800/600', text: 'Good Boy' },
-  { image: 'https://picsum.photos/seed/21/800/600', text: 'Coastline' },
-  { image: 'https://picsum.photos/seed/12/800/600', text: 'Palm Trees' }
+
+/** Reads a design token (e.g. `--primary`) from the document root. */
+const tokenValue = (token: string): string => {
+  if (typeof document === 'undefined') return 'gray';
+  return getComputedStyle(document.documentElement).getPropertyValue(token).trim() || 'gray';
+};
+
+/** Turns a plain colour into a solid, gradient-free SVG tile that works offline. */
+const tileImage = (color: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600" fill="${color}"/></svg>`
+  )}`;
+
+const SWATCHES: { text: string; token: string }[] = [
+  { text: 'Accent', token: '--primary' },
+  { text: 'Sky', token: '--tint-1' },
+  { text: 'Violet', token: '--tint-2' },
+  { text: 'Leaf', token: '--tint-3' },
+  { text: 'Rose', token: '--tint-4' },
+  { text: 'Gold', token: '--tint-5' },
+  { text: 'Orange', token: '--tint-6' },
+  { text: 'Ink', token: '--foreground' }
 ];
+
+let sampleItems: GalleryItem[] | null = null;
+/** Sample items built once from the current theme tokens. */
+const getSampleItems = (): GalleryItem[] => {
+  if (!sampleItems) {
+    sampleItems = SWATCHES.map(({ text, token }) => ({ text, image: tileImage(tokenValue(token)) }));
+  }
+  return sampleItems;
+};
+
+/** True when either the OS or the in-app Reduce animations switch asks for less motion. */
+const prefersReduced = (): boolean =>
+  (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion();
 
 const VERTEX = `#version 300 es
 in vec2 aPosition;
@@ -201,9 +240,6 @@ uniform vec3 uRingColor;
 uniform float uRingWidth;
 uniform float uRingGap;
 uniform float uFade;
-uniform float uShadow;
-uniform float uBlur;
-uniform vec2 uShadowOffset;
 in vec2 vLocal;
 out vec4 outColor;
 
@@ -225,12 +261,6 @@ float edgeFade() {
 
 void main() {
   vec2 extent = uSize * 0.5;
-  if (uShadow > 0.0) {
-    float d = roundBox(vLocal - uShadowOffset, extent, uRadius);
-    float a = uShadow * (1.0 - smoothstep(-uBlur, uBlur, d)) * uAlpha * edgeFade();
-    outColor = vec4(0.0, 0.0, 0.0, a);
-    return;
-  }
   float d = roundBox(vLocal, extent, uRadius);
   float pixel = max(length(vec2(dFdx(d), dFdy(d))), 1e-4);
   float cover = clamp(0.5 - d / pixel, 0.0, 1.0);
@@ -300,13 +330,13 @@ async function loadFontFromFile(url: string): Promise<string> {
 }
 
 async function resolveFont(font: string, fontUrl?: string): Promise<string> {
-  const url = fontUrl || (font === DEFAULT_FONT ? DEFAULT_FONT_URL : null);
-  if (!url) return font;
+  // Figtree is bundled with the app, so only an explicit `fontUrl` is fetched.
+  if (!fontUrl) return font;
   try {
-    const isStylesheet = url.includes('fonts.googleapis.com') || /\.css(\?.*)?$/i.test(url);
-    const family = isStylesheet ? await loadFontFromStylesheet(url) : await loadFontFromFile(url);
+    const isStylesheet = /\.css(\?.*)?$/i.test(fontUrl) || fontUrl.includes('fonts.googleapis');
+    const family = isStylesheet ? await loadFontFromStylesheet(fontUrl) : await loadFontFromFile(fontUrl);
     const sizeMatch = font.match(/^\s*(.*?\d+px)/);
-    return `${sizeMatch ? sizeMatch[1].trim() : 'bold 30px'} "${family}"`;
+    return `${sizeMatch ? sizeMatch[1].trim() : DEFAULT_FONT} "${family}"`;
   } catch {
     return font;
   }
@@ -354,7 +384,7 @@ const link = (gl: WebGL2RenderingContext): Program | null => {
 const CircularGallery = ({
   items,
   bend = 3,
-  textColor = '#ffffff',
+  textColor = 'var(--foreground)',
   borderRadius = 0.05,
   font = DEFAULT_FONT,
   fontUrl,
@@ -365,7 +395,6 @@ const CircularGallery = ({
   gap = 0.26,
   wave = 1,
   fadeEdges = 0.12,
-  shadow = 0.25,
   grayscale = false,
   showTitles = true,
   snap = true,
@@ -388,7 +417,9 @@ const CircularGallery = ({
   const fontRef = useRef(font);
   const [active, setActive] = useState(0);
   const [open, setOpen] = useState(false);
-  const list = Array.isArray(items) && items.length ? items : DEFAULT_ITEMS;
+  // Set when WebGL2 is unavailable so the gallery shows a flat row of tiles.
+  const [fallback, setFallback] = useState(false);
+  const list = Array.isArray(items) && items.length ? items : getSampleItems();
   const settings: Settings = {
     items: list,
     bend,
@@ -401,7 +432,6 @@ const CircularGallery = ({
     gap: Math.max(0, gap),
     wave: Math.max(0, wave),
     fadeEdges: clamp(fadeEdges, 0, 0.5),
-    shadow: clamp(shadow, 0, 1),
     grayscale,
     showTitles,
     snap,
@@ -433,17 +463,24 @@ const CircularGallery = ({
     const canvas = canvasRef.current;
     const labelLayer = labelsRef.current;
     const caption = captionRef.current;
-    const gl = canvas?.getContext('webgl2', {
+    if (!container || !canvas || !labelLayer || !caption) return undefined;
+    const gl = canvas.getContext('webgl2', {
       alpha: true,
       premultipliedAlpha: true,
       antialias: false,
       depth: false,
       stencil: false
     });
-    if (!container || !canvas || !labelLayer || !caption || !gl) return undefined;
-
+    // No WebGL2: render the flat tile row instead of an empty canvas.
+    if (!gl) {
+      setFallback(true);
+      return undefined;
+    }
     const program = link(gl);
-    if (!program) return undefined;
+    if (!program) {
+      setFallback(true);
+      return undefined;
+    }
     const u = program.uniforms;
 
     const vertices: number[] = [];
@@ -478,14 +515,22 @@ const CircularGallery = ({
 
     const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
     const colorCache = new Map<string, number[]>();
+    /** Resolves `var(--token)` to its computed colour so the canvas can read it. */
+    const resolveColor = (value: string): string => {
+      const trimmed = value.trim();
+      const match = /^var\((--[^),]+)\)$/.exec(trimmed);
+      if (!match) return trimmed;
+      return getComputedStyle(document.documentElement).getPropertyValue(match[1]).trim() || trimmed;
+    };
     const parse = (value: string): number[] => {
-      const key = String(value);
+      // The key is the resolved colour, so a theme change re-reads the token.
+      const key = resolveColor(String(value));
       const cached = colorCache.get(key);
       if (cached) return cached;
       let rgb = [1, 1, 1];
       if (probe) {
         probe.clearRect(0, 0, 1, 1);
-        probe.fillStyle = '#ffffff';
+        probe.fillStyle = 'white';
         probe.fillStyle = key;
         probe.fillRect(0, 0, 1, 1);
         const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
@@ -495,7 +540,6 @@ const CircularGallery = ({
       return rgb;
     };
 
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     const textures = new Map<string, TextureEntry>();
     const view = { width: 1, height: 1, ratio: 1 };
     const state: GalleryState = {
@@ -504,7 +548,7 @@ const CircularGallery = ({
       velocity: 0,
       open: 0,
       openTarget: 0,
-      intro: settingsRef.current.intro && !reduce ? 0 : 1,
+      intro: settingsRef.current.intro && !prefersReduced() ? 0 : 1,
       waveTime: 0,
       ring: 0,
       keyboard: false,
@@ -638,7 +682,6 @@ const CircularGallery = ({
         const order = Math.abs(slot * spacing - state.scroll) / spacing;
         const shown = ease(clamp(state.intro * 2.2 - order * 0.22, 0, 1));
         const hover = state.hover.get(slot) || 0;
-        const lift = 1 + hover * 0.04 * (1 - focus);
         const card: Card = {
           slot,
           index,
@@ -647,8 +690,9 @@ const CircularGallery = ({
           x: mix(x, 0, focus),
           y: mix(arc.y, frame.y, focus) - (1 - shown) * h * 0.18,
           angle: arc.angle * (1 - focus),
-          w: mix(w, frame.width, focus) * lift,
-          h: mix(h, frame.height, focus) * lift,
+          // Hover never changes the card size or position; it only reveals colour.
+          w: mix(w, frame.width, focus),
+          h: mix(h, frame.height, focus),
           radius: s.borderRadius * Math.min(w, h),
           alpha: shown * mix(1, 0.12, state.open * (1 - focus)),
           dim: state.open * (1 - focus) * 0.4,
@@ -670,6 +714,7 @@ const CircularGallery = ({
     const draw = (metrics: Metrics) => {
       const s = settingsRef.current;
       const ratio = view.ratio;
+      const reduce = prefersReduced();
       const speed = Math.min(Math.abs(state.velocity) / Math.max(metrics.spacing * 4, 1), 1);
       const wavePx = reduce ? 0 : s.wave * speed * view.height * 0.08 * ratio;
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -687,10 +732,11 @@ const CircularGallery = ({
       gl.uniform3fv(u.uRingColor, parse(s.textColor));
       gl.uniform1f(u.uRingWidth, 2 * ratio);
       gl.uniform1f(u.uRingGap, 5 * ratio);
+      // A small quad padding keeps the antialiased edge of the tile inside the mesh.
+      gl.uniform1f(u.uPad, 2 * ratio);
       gl.activeTexture(gl.TEXTURE0);
       gl.uniform1i(u.uTexture, 0);
       const count = SEGMENTS_X * SEGMENTS_Y * 6;
-      const blur = Math.max(10, metrics.h * 0.09) * ratio;
       const place = (card: Card) => {
         gl.uniform2f(u.uCenter, card.x * ratio, card.y * ratio);
         gl.uniform2f(u.uSize, card.w * ratio, card.h * ratio);
@@ -699,19 +745,7 @@ const CircularGallery = ({
         gl.uniform1f(u.uWave, wavePx * (1 - card.focus));
         gl.uniform1f(u.uAlpha, card.alpha);
       };
-      if (s.shadow > 0) {
-        gl.uniform1f(u.uShadow, s.shadow);
-        gl.uniform1f(u.uBlur, blur);
-        gl.uniform2f(u.uShadowOffset, 0, -blur * 0.45);
-        gl.uniform1f(u.uPad, blur * 1.6);
-        gl.bindTexture(gl.TEXTURE_2D, blank);
-        cards.forEach(card => {
-          place(card);
-          gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
-        });
-      }
-      gl.uniform1f(u.uShadow, 0);
-      gl.uniform1f(u.uPad, 10 * ratio);
+      // Cards are drawn flat: one pass, no drop-shadow layer.
       cards.forEach(card => {
         place(card);
         const entry = card.entry;
@@ -813,6 +847,7 @@ const CircularGallery = ({
       }
       if (!visible || document.hidden) return;
       const s = settingsRef.current;
+      const reduce = prefersReduced();
       const dt = last ? clamp((now - last) / 1000, 0.0005, 0.05) : 1 / 60;
       last = now;
       if (s.items !== lastItems) {
@@ -835,19 +870,20 @@ const CircularGallery = ({
       state.scroll += (state.target - state.scroll) * follow;
       if (Math.abs(state.target - state.scroll) < 0.05) state.scroll = state.target;
       const velocity = (state.scroll - before) / dt;
-      state.velocity += (velocity - state.velocity) * (1 - Math.exp(-dt / 0.08));
+      state.velocity = reduce ? 0 : state.velocity + (velocity - state.velocity) * (1 - Math.exp(-dt / 0.08));
       if (Math.abs(state.velocity) < 0.5) state.velocity = 0;
       state.waveTime += dt * 2.4;
       const openFollow = reduce ? 1 : 1 - Math.exp(-dt / 0.14);
       state.open += (state.openTarget - state.open) * openFollow;
       if (Math.abs(state.openTarget - state.open) < 0.001) state.open = state.openTarget;
-      state.ring += ((state.keyboard ? 1 : 0) - state.ring) * (1 - Math.exp(-dt / 0.1));
-      if (Math.abs((state.keyboard ? 1 : 0) - state.ring) < 0.002) state.ring = state.keyboard ? 1 : 0;
-      if (state.intro < 1) state.intro = Math.min(1, state.intro + dt / INTRO_SECONDS);
+      const ringGoal = state.keyboard ? 1 : 0;
+      state.ring = reduce ? ringGoal : state.ring + (ringGoal - state.ring) * (1 - Math.exp(-dt / 0.1));
+      if (Math.abs(ringGoal - state.ring) < 0.002) state.ring = ringGoal;
+      if (state.intro < 1) state.intro = reduce ? 1 : Math.min(1, state.intro + dt / INTRO_SECONDS);
       let settling = false;
       state.hover.forEach((value, slot) => {
         const goal = slot === state.hovered ? 1 : 0;
-        const next = value + (goal - value) * (1 - Math.exp(-dt / 0.12));
+        const next = reduce ? goal : value + (goal - value) * (1 - Math.exp(-dt / 0.12));
         if (Math.abs(goal - next) < 0.002) {
           if (goal === 0) state.hover.delete(slot);
           else state.hover.set(slot, 1);
@@ -1186,6 +1222,42 @@ const CircularGallery = ({
   const count = list.length;
   const current = list[active % count] || list[0];
 
+  // No WebGL2: a flat, scrollable row of token-coloured tiles keeps the demo usable.
+  if (fallback) {
+    return (
+      <div
+        ref={containerRef}
+        className={`relative h-full w-full select-none overflow-hidden${className ? ` ${className}` : ''}`}
+        style={{ color: textColor, ...style }}
+        role="region"
+        aria-roledescription="carousel"
+        aria-label="Image gallery"
+        {...rest}
+      >
+        <ul className="flex h-full w-full items-center gap-3 overflow-x-auto p-4">
+          {list.map((item, index) => (
+            <li key={`${item.image}-${index}`} className="shrink-0">
+              <button
+                type="button"
+                className="flex w-40 flex-col gap-2 rounded-lg border border-border bg-card p-2 text-left text-foreground [transition:border-color_var(--motion-150)_var(--ease-out)] hover:border-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                aria-label={`${item.text || item.alt || 'Image'}, ${index + 1} of ${count}`}
+                onClick={() => onItemClick?.(item, index)}
+              >
+                <img
+                  src={item.image}
+                  alt={item.alt || ''}
+                  className="block aspect-[4/3] w-full rounded-md object-cover"
+                  draggable={false}
+                />
+                {item.text ? <span className="truncate text-sm font-medium">{item.text}</span> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+
   return (
     <div
       ref={containerRef}
@@ -1210,9 +1282,7 @@ const CircularGallery = ({
         aria-label="Close"
         onClick={() => engineRef.current?.close()}
       >
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-          <path d="M4 4l10 10M14 4L4 14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
+        <X size={18} strokeWidth={1.75} aria-hidden="true" />
       </button>
       <ul className={CLASSES.hidden} data-gallery-list="">
         {list.map((item, index) => (

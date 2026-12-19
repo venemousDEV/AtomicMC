@@ -60,6 +60,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import BorderGlow from "@/components/reactbits/BorderGlow"
+import CircularGallery from "@/components/reactbits/CircularGallery"
 import DotGrid from "@/components/reactbits/DotGrid"
 import ElasticSlider from "@/components/reactbits/ElasticSlider"
 import GlareHover from "@/components/reactbits/GlareHover"
@@ -597,6 +598,18 @@ export default function DevComponentsPage() {
               className="h-full w-full"
             />
           </div>
+        </div>
+      </SettingsSection>
+
+      <SettingsSection
+        title="React Bits · CircularGallery"
+        description="Gallery-only. A curved shelf of sample tiles; it holds still when animations are reduced and falls back to a flat row without WebGL."
+      >
+        <div className="h-[360px] w-full overflow-hidden rounded-lg border border-border bg-card">
+          <CircularGallery
+            textColor="var(--foreground)"
+            className="h-full w-full"
+          />
         </div>
       </SettingsSection>
 

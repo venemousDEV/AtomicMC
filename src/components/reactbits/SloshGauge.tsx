@@ -1,5 +1,15 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/SloshGauge-TS-TW).
+// Local changes for AtomicMC:
+// - token defaults (`--primary`, `--card`, `--foreground`) and colour inputs
+//   accept `var(--token)` values resolved before going to WebGL; no letter
+//   spacing
+// - honours the in-app Reduce animations switch alongside
+//   `prefers-reduced-motion` (the liquid holds still and a flat fill shows
+//   when WebGL is unavailable)
+
+
 import React, {
   useEffect,
   useLayoutEffect,
@@ -8,6 +18,7 @@ import React, {
   type KeyboardEvent,
   type PointerEvent
 } from 'react';
+import { isReducedMotion } from '@/lib/motion';
 export interface SloshGaugeProps {
   value?: number;
   defaultValue?: number;
@@ -76,11 +87,24 @@ const STEP = 2;
 const BIG = 10;
 const BAND = 14;
 
-const rgb = (hex: string) => {
-  const raw = hex.replace('#', '');
-  const full = raw.length === 3 ? [...raw].map(c => c + c).join('') : raw;
-  const n = parseInt(full, 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+const resolveColor = (color: string) => {
+  const trimmed = color.trim();
+  const match = /^var\((--[^),]+)\)$/.exec(trimmed);
+  if (!match || typeof document === 'undefined') return trimmed;
+  return getComputedStyle(document.documentElement).getPropertyValue(match[1]).trim() || trimmed;
+};
+
+const rgb = (input: string) => {
+  let hex = resolveColor(input);
+  if (/^#/.test(hex)) {
+    hex = hex.replace('#', '');
+    const full = hex.length === 3 ? [...hex].map(c => c + c).join('') : hex.slice(0, 6);
+    const n = parseInt(full, 16);
+    if (!Number.isNaN(n)) return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  const match = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/.exec(hex);
+  if (match) return [Number(match[1]) || 0, Number(match[2]) || 0, Number(match[3]) || 0];
+  return [0, 0, 0];
 };
 
 const onColor = (hex: string) => {
@@ -180,8 +204,8 @@ const SloshGauge: React.FC<SloshGaugeProps> = ({
   interactive = false,
   showValue = true,
   disabled = false,
-  liquidColor = '#566d89',
-  glassColor = '#1d1d20',
+  liquidColor = 'var(--primary)',
+  glassColor = 'var(--card)',
   width = 112,
   height = 220,
   radius = 24,
@@ -339,7 +363,7 @@ const SloshGauge: React.FC<SloshGaugeProps> = ({
       s.last = 0;
     };
     const sync = () => {
-      reduce.current = mq.matches;
+      reduce.current = mq.matches || isReducedMotion();
       const { width, height, liquidColor } = live.current;
       water.current?.configure(width, height, liquidColor);
       fill.hidden = !!water.current;
@@ -566,11 +590,11 @@ const SloshGauge: React.FC<SloshGaugeProps> = ({
       )}
       {showValue ? (
         <span
-          className="pointer-events-none absolute bottom-[var(--sg-inset)] left-[var(--sg-inset)] inline-flex items-baseline gap-[0.08em] tracking-[-0.05em] [color:var(--sg-ink)]"
+          className="pointer-events-none absolute bottom-[var(--sg-inset)] left-[var(--sg-inset)] inline-flex items-baseline gap-[0.08em] [color:var(--sg-ink)]"
           aria-hidden="true"
         >
           <span ref={readout}>{label}</span>
-          <span style={{ fontSize: '0.58em', letterSpacing: '-0.02em', opacity: 0.78 }}>{unit}</span>
+          <span style={{ fontSize: '0.58em', opacity: 0.78 }}>{unit}</span>
         </span>
       ) : null}
     </div>

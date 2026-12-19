@@ -2,13 +2,7 @@
 // play/stop/install action.
 
 import { useState } from "react";
-import {
-  Download,
-  FolderOpen,
-  LoaderCircle,
-  Play,
-  Square,
-} from "lucide-react";
+import { Download, LoaderCircle, Play, Square } from "lucide-react";
 
 import { InlineInstanceName } from "@/components/instances/InlineInstanceName";
 import { InstanceTile } from "@/components/instances/InstanceTile";
@@ -18,6 +12,7 @@ import {
 } from "@/components/instances/instanceTint";
 import { StatusBadge } from "@/components/StatusBadge";
 import ClickSpark from "@/components/reactbits/ClickSpark";
+import Folder from "@/components/reactbits/Folder";
 import SpecularButton from "@/components/reactbits/SpecularButton";
 import { Button } from "@/components/ui/button";
 import {
@@ -121,7 +116,16 @@ export function InstancePageHeader({
               disabled={busy}
               aria-label="Open instance folder"
             >
-              <FolderOpen strokeWidth={1.75} />
+              {/* React Bits Folder: the folder face of the button. It is
+                  decorative here; the button itself owns the click. */}
+              <span className="pointer-events-none flex items-center justify-center">
+                <Folder
+                  decorative
+                  size={0.1}
+                  color="var(--primary)"
+                  paperColor="var(--card)"
+                />
+              </span>
             </Button>
           </TooltipTrigger>
           <TooltipContent side="bottom">Open instance folder</TooltipContent>

@@ -1,14 +1,22 @@
 ﻿'use client';
+
+// Vendored from React Bits (https://reactbits.dev/r/ActivityRibbon-TS-TW).
+// Local changes for AtomicMC:
+// - flat token surface and ink (`--card`, `--foreground`, `--border`,
+//   `--primary`); no gradient area fill, mask, shadow, blur or letter spacing
+// - durations use the 200ms token and the in-app Reduce animations switch
+//   settles the readout instantly
+
 import {
   useState,
   useRef,
   useEffect,
   useLayoutEffect,
-  useId,
   useMemo,
   type CSSProperties,
   type PointerEvent
 } from 'react';
+import { isReducedMotion } from '@/lib/motion';
 
 export type ActivityPoint = { label: string; value: number };
 export interface ActivityRibbonProps {
@@ -89,7 +97,7 @@ function Readout({ text, index, measure }: { text: string; index: number; measur
     }
     start.current = () => {
       const next = target.current;
-      if (reduced.matches) {
+      if (reduced.matches || isReducedMotion()) {
         settle();
         return;
       }
@@ -120,21 +128,20 @@ function Readout({ text, index, measure }: { text: string; index: number; measur
   const before = Array.from(roll.from.text);
   const after = Array.from(roll.to.text);
   const aligned = before.length === after.length;
-  const blur = Math.min(1.05, Math.abs(roll.velocity) * 0.072);
   const style = (offset: number) => {
     const y = (offset - roll.position) * roll.direction;
     return {
       transform: `translateY(${y * 84}%) scaleY(${1 - y * y * 0.15})`,
-      opacity: Math.min(1, (1 - Math.abs(y)) * 2.5),
-      filter: blur > 0.1 ? `blur(${blur.toFixed(2)}px)` : undefined
+      opacity: Math.min(1, (1 - Math.abs(y)) * 2.5)
     };
   };
   return (
     <span
-      className="text-[34px] leading-[40px] font-medium tracking-[-.055em] inline-grid whitespace-pre before:content-[attr(data-measure)] before:invisible before:[grid-area:1/1]"
+      className="font-medium inline-grid whitespace-pre before:content-[attr(data-measure)] before:invisible before:[grid-area:1/1]"
+      style={{ fontSize: 34, lineHeight: '40px' }}
       data-measure={measure}
     >
-      <span className="flex [grid-area:1/1] -my-[4px] -mx-[6px] py-[4px] px-[6px] [mask-image:linear-gradient(to_bottom,transparent,#000_21%,#000_81%,transparent)]">
+      <span className="flex [grid-area:1/1] -my-1 -mx-1.5 py-1 px-1.5">
         {(aligned ? before : [roll.from.text]).map((char, i) => {
           const next = aligned ? after[i] : roll.to.text;
           return (
@@ -202,7 +209,7 @@ export default function ActivityRibbon({
   defaultIndex,
   onIndexChange,
   formatValue = format.format,
-  color = '#9280ff',
+  color = 'var(--primary)',
   width = 388,
   height = 115,
   strokeWidth = 2.25,
@@ -226,7 +233,6 @@ export default function ActivityRibbon({
       }, ''),
     [data, formatValue]
   );
-  const id = useId().replace(/:/g, '');
   const plot = useRef<HTMLDivElement>(null);
   const fraction = n > 1 ? selected / (n - 1) : 0.5;
   const progress = useRef(fraction);
@@ -263,9 +269,9 @@ export default function ActivityRibbon({
   useEffect(() => {
     const el = plot.current;
     if (!el) return;
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches || isReducedMotion();
     const from = progress.current;
-    const duration = still ? 0 : Math.min(260, 80 + Math.abs(from - fraction) * 350);
+    const duration = still ? 0 : Math.min(200, 100 + Math.abs(from - fraction) * 300);
     let frame = 0;
     const start = performance.now();
     function draw(now: number) {
@@ -301,7 +307,7 @@ export default function ActivityRibbon({
   const labels = [...new Set([0, Math.floor(n / 2), n - 1])];
   return (
     <div
-      className={`[--ac-muted:light-dark(#686871,#a5a5af)] [--ac-base:light-dark(#fff,#19191b)] text-[color:light-dark(#171719,#fafafa)] bg-[var(--ac-base)] shadow-[0_0_0_1px_light-dark(#16161c12,transparent),0_4px_16px_light-dark(#1212200c,transparent)] max-w-full pt-[20px] px-[22px] pb-[18px] rounded-[24px] text-[14px] leading-[20px] tracking-[-.02em] tabular-nums select-none ${className}`}
+      className={`[--ac-muted:var(--muted-foreground)] [--ac-base:var(--card)] text-foreground bg-card border border-border max-w-full pt-5 px-5 pb-4 rounded-xl text-body tabular-nums select-none ${className}`}
       style={
         {
           width,
@@ -312,7 +318,7 @@ export default function ActivityRibbon({
       }
     >
       <div className="flex items-center justify-between gap-[12px]">
-        <span className="flex items-center gap-[8px] text-[13px] font-medium leading-[22px] [&>svg]:text-[color:var(--ac-muted)]">
+        <span className="flex items-center gap-2 text-secondary font-medium [&>svg]:text-muted-foreground">
           <svg
             width="16"
             height="16"
@@ -329,9 +335,9 @@ export default function ActivityRibbon({
         </span>
         {showDelta && delta !== null && (
           <span
-            className="inline-flex items-center gap-[5px] font-medium py-[3px] px-[8px] rounded-[8px] text-[12px] leading-[16px] tracking-[-.01em] text-[color:light-dark(#bf373a,#ff9093)] bg-[color-mix(in_srgb,currentColor_10%,transparent)] data-[up=true]:text-[color:light-dark(#07784e,#64d6a5)]"
+            className="inline-flex items-center gap-1 font-medium py-0.5 px-2 rounded-md text-meta text-danger bg-[color-mix(in_srgb,currentColor_10%,transparent)] data-[up=true]:text-primary"
             data-up={delta >= 0}
-            title={`${delta.toFixed(1)}% from the previous sample`}
+            aria-label={`${delta.toFixed(1)}% from the previous sample`}
           >
             <svg
               width="14"
@@ -352,11 +358,11 @@ export default function ActivityRibbon({
           </span>
         )}
       </div>
-      <div className="flex items-baseline gap-[8px] mt-[6px] mb-[22px] flex-wrap" aria-hidden="true">
+      <div className="flex items-baseline gap-2 mt-1.5 mb-5 flex-wrap" aria-hidden="true">
         <Readout index={selected} text={value} measure={measure} />
-        {unit && <span className="text-[color:var(--ac-muted)] text-[13px]">{unit}</span>}
+        {unit && <span className="text-muted-foreground text-secondary">{unit}</span>}
       </div>
-      <div className="flex gap-[13px] mb-[35px] text-[11px] leading-[14px] tracking-[-.01em]">
+      <div className="flex gap-3 mb-8 text-meta">
         <div
           role="slider"
           aria-label={label}
@@ -365,7 +371,7 @@ export default function ActivityRibbon({
           aria-valuemin={0}
           aria-valuemax={n - 1}
           tabIndex={0}
-          className="group relative flex-1 min-w-0 touch-pan-y cursor-crosshair [-webkit-tap-highlight-color:transparent] rounded-[4px] focus-visible:[outline:1px_solid_#8889] outline-offset-[5px]"
+          className="group relative flex-1 min-w-0 touch-pan-y cursor-crosshair [-webkit-tap-highlight-color:transparent] rounded focus-visible:[outline:1px_solid_var(--ring)] outline-offset-4"
           style={{ height }}
           ref={plot}
           data-engaged={engaged}
@@ -415,7 +421,7 @@ export default function ActivityRibbon({
               <span
                 aria-hidden="true"
                 key={i}
-                className="absolute inset-x-0 h-px opacity-[.13] bg-[repeating-linear-gradient(90deg,currentColor_0_3px,transparent_3px_7px)]"
+                className="absolute inset-x-0 h-px bg-border"
                 style={{ top: `${i * 50}%` }}
               />
             ))}
@@ -426,12 +432,6 @@ export default function ActivityRibbon({
             preserveAspectRatio="none"
             fill="none"
           >
-            <defs>
-              <linearGradient id={id} x1="0" x2="0" y1="0" y2="100" gradientUnits="userSpaceOnUse">
-                <stop stopColor="var(--ac-ink)" stopOpacity=".4" />
-                <stop offset="1" stopColor="var(--ac-ink)" stopOpacity=".015" />
-              </linearGradient>
-            </defs>
             <path
               d={graphic.d}
               vectorEffect="non-scaling-stroke"
@@ -442,7 +442,6 @@ export default function ActivityRibbon({
               strokeLinejoin="round"
             />
             <g style={{ clipPath: 'inset(-10% calc(100% - var(--ac-x)) -10% -1%)' }}>
-              <path d={graphic.d + 'L1000 100H0Z'} fill={`url(#${id})`} />
               <path
                 d={graphic.d}
                 vectorEffect="non-scaling-stroke"
@@ -454,11 +453,11 @@ export default function ActivityRibbon({
             </g>
           </svg>
           <div
-            className="absolute -top-[5px] -bottom-[6px] left-[var(--ac-x)] w-px -translate-x-1/2 bg-[linear-gradient(transparent,var(--ac-ink)_32%,var(--ac-ink)_68%,transparent)] opacity-[.64] pointer-events-none"
+            className="absolute -top-[5px] -bottom-[6px] left-[var(--ac-x)] w-px -translate-x-1/2 bg-[var(--ac-ink)] opacity-40 pointer-events-none"
             aria-hidden="true"
           />
           <div
-            className="absolute left-[var(--ac-x)] top-[var(--ac-y)] -translate-1/2 size-[10px] rounded-full bg-[var(--ac-ink)] shadow-[0_0_0_2px_var(--ac-base),0_0_0_6px_color-mix(in_srgb,var(--ac-ink)_18%,transparent)] pointer-events-none motion-safe:[transition:width_.18s_ease-out,height_.18s_ease-out] motion-safe:group-data-[engaged=true]:size-[12px]"
+            className="absolute left-[var(--ac-x)] top-[var(--ac-y)] -translate-1/2 size-2.5 rounded-full bg-[var(--ac-ink)] pointer-events-none"
             aria-hidden="true"
           />
           {showRange &&
@@ -468,7 +467,7 @@ export default function ActivityRibbon({
                 <span
                   aria-hidden="true"
                   data-tick={at}
-                  className="absolute top-[calc(100%+13px)] py-[4px] truncate pointer-events-none text-[color:var(--ac-muted)] max-w-[26%]"
+                  className="absolute top-[calc(100%+13px)] py-1 truncate pointer-events-none text-muted-foreground max-w-[26%]"
                   key={i}
                   style={{ left: `${at * 100}%`, transform: `translateX(-${at * 100}%)`, opacity: 0 }}
                 >
@@ -478,7 +477,7 @@ export default function ActivityRibbon({
             })}
           <span
             data-stamp=""
-            className="absolute top-[calc(100%+13px)] py-[4px] truncate pointer-events-none left-[clamp(12px,var(--ac-x),100%_-_12px)] -translate-x-1/2 text-[color:var(--ac-base)] bg-[light-dark(#18181b,#f0f0f1)] rounded-[7px] min-w-[49px] max-w-[42%] px-[7px] text-center font-[550]"
+            className="absolute top-[calc(100%+13px)] py-1 truncate pointer-events-none left-[clamp(12px,var(--ac-x),100%_-_12px)] -translate-x-1/2 text-background bg-foreground rounded-md min-w-[49px] max-w-[42%] px-2 text-center font-medium"
             aria-hidden="true"
           >
             {current.label}
@@ -486,7 +485,7 @@ export default function ActivityRibbon({
         </div>
         {showGrid && (
           <div
-            className="flex flex-col justify-between text-end text-[color:var(--ac-muted)] -my-[7px]"
+            className="flex flex-col justify-between text-end text-muted-foreground -my-2"
             aria-hidden="true"
           >
             {scale.map((v, i) => (

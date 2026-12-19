@@ -1,6 +1,18 @@
 ﻿'use client';
+
+// Vendored from React Bits (https://reactbits.dev/r/ChapterRail-TS-TW).
+// Local changes for AtomicMC:
+// - token defaults (`--primary`, `--card`, `--foreground`) and a hairline
+//   border with no drop shadows or letter spacing
+// - no spring or hover scale on the playhead; durations use the 150/200ms
+//   tokens; honours the in-app Reduce animations switch alongside
+//   `prefers-reduced-motion`
+// - new optional `format` and `valueText` props let the caller word the
+//   position readout and the slider value (e.g. snapshot 3 of 7)
+
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { AnimatePresence, motion, useReducedMotion, useSpring, useTransform } from 'motion/react';
+import { isReducedMotion } from '@/lib/motion';
 
 export interface Chapter {
   title: string;
@@ -26,6 +38,10 @@ export interface ChapterRailProps {
   snap?: boolean;
   step?: number;
   ariaLabel?: string;
+  /** Wording of the position readout; minutes:seconds by default. */
+  format?: (seconds: number) => string;
+  /** Screen reader wording for the slider value. */
+  valueText?: string;
   disabled?: boolean;
   className?: string;
 }
@@ -53,9 +69,9 @@ export default function ChapterRail({
   defaultValue = 53,
   onChange,
   onCommit,
-  accentColor = '#91caff',
-  surfaceColor = '#19191b',
-  inkColor = '#fafafa',
+  accentColor = 'var(--primary)',
+  surfaceColor = 'var(--card)',
+  inkColor = 'var(--foreground)',
   height = 7,
   gap = 4,
   thumbSize = 14,
@@ -65,6 +81,8 @@ export default function ChapterRail({
   snap = true,
   step = 1,
   ariaLabel = 'Playback position',
+  format = clock,
+  valueText,
   disabled = false,
   className = ''
 }: ChapterRailProps) {
@@ -79,7 +97,7 @@ export default function ChapterRail({
   const [hover, setHover] = useState<number | null>(null);
   const [focus, setFocus] = useState(false);
   const drag = useRef<number | null>(null);
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotion() || isReducedMotion();
   const time = clamp(value ?? local, 0, total);
   const at = (s: number) => parts.reduce((current, c, i) => (c.start <= s ? i : current), 0);
   const index = at(time);
@@ -87,7 +105,7 @@ export default function ChapterRail({
   const peekIndex = at(peek);
   const preview = parts[peekIndex];
   const visible = showPreview && !disabled && (hover !== null || focus);
-  const follow = useSpring(0, { stiffness: 580, damping: 39, mass: 0.72 });
+  const follow = useSpring(0, { duration: 0.2, bounce: 0 });
   const left = useTransform(follow, v => `clamp(var(--chapter-half), ${v}%, 100% - var(--chapter-half))`);
   const previewAt = (seconds: number) => {
     const percent = (100 * seconds) / total;
@@ -133,7 +151,7 @@ export default function ChapterRail({
   };
   return (
     <div
-      className={`relative box-border w-full max-w-[366px] outline-offset-2 has-[:focus-visible]:[outline:1px_solid_color-mix(in_srgb,var(--chapter-ink)_36%,transparent)] select-none rounded-[21px] px-[18px] pt-[15px] pb-[6px] bg-[var(--chapter-surface)] [color:var(--chapter-ink)] tabular-nums [font-family:inherit] shadow-[inset_0_0_0_1px_light-dark(#0001,transparent),0_4px_14px_#0001] ${className}`}
+      className={`relative box-border w-full max-w-[366px] outline-offset-2 has-[:focus-visible]:[outline:1px_solid_color-mix(in_srgb,var(--chapter-ink)_36%,transparent)] select-none rounded-[12px] px-[18px] pt-[15px] pb-[6px] bg-[var(--chapter-surface)] [color:var(--chapter-ink)] border border-border tabular-nums [font-family:inherit] ${className}`}
       style={
         {
           '--chapter-ink': inkColor,
@@ -150,10 +168,10 @@ export default function ChapterRail({
           <motion.div
             key="preview"
             aria-hidden="true"
-            className="pointer-events-none absolute bottom-[calc(100%+9px)] z-[1] box-border w-[var(--chapter-width)] max-w-full -translate-x-1/2 origin-bottom rounded-[15px] bg-[var(--chapter-surface)] p-[5px] shadow-[inset_0_0_0_1px_light-dark(#0001,transparent),0_6px_18px_#0002]"
-            initial={{ opacity: 0, y: reduced ? 0 : 6, scale: reduced ? 1 : 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: reduced ? 0 : 4, scale: reduced ? 1 : 0.97 }}
+            className="pointer-events-none absolute bottom-[calc(100%+9px)] z-[1] box-border w-[var(--chapter-width)] max-w-full -translate-x-1/2 origin-bottom rounded-[12px] bg-[var(--chapter-surface)] border border-border p-[5px]"
+            initial={{ opacity: 0, y: reduced ? 0 : 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: reduced ? 0 : 4 }}
             transition={{ duration: reduced ? 0 : 0.15, ease: 'easeOut' }}
             style={{
               left:
@@ -169,20 +187,20 @@ export default function ChapterRail({
                   key={preview.thumbnail}
                   alt=""
                   src={preview.thumbnail}
-                  initial={{ opacity: 0.35, scale: reduced ? 1 : 1.04 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: reduced ? 0 : 0.18 }}
+                  initial={{ opacity: 0.35 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: reduced ? 0 : 0.15 }}
                 />
               </div>
             )}
-            <div className="flex items-center gap-[5px] px-[6px] pt-[8px] pb-[4px] text-[12px] leading-[1.25] tracking-[-0.018em]">
-              <span className="flex-1 truncate font-[540]">{preview.title}</span>
-              <span className="whitespace-nowrap text-[0.93em] font-[450]">{clock(peek)}</span>
+            <div className="flex items-center gap-[5px] px-[6px] pt-2 pb-1 text-meta leading-[1.25]">
+              <span className="flex-1 truncate font-medium">{preview.title}</span>
+              <span className="whitespace-nowrap font-normal" style={{ fontSize: '0.93em' }}>{format(peek)}</span>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
-      <div className="flex items-center gap-[10px] text-[14px] leading-[1.25] tracking-[-0.02em]">
+      <div className="flex items-center gap-[10px] text-body leading-[1.25]">
         {parts[index].thumbnail ? (
           <img
             className="block h-[30px] w-[44px] shrink-0 rounded-[8px] object-cover"
@@ -190,23 +208,23 @@ export default function ChapterRail({
             src={parts[index].thumbnail}
           />
         ) : (
-          <span className="grid size-[30px] place-items-center rounded-[8px] text-[12px] font-semibold [background:color-mix(in_srgb,var(--chapter-ink)_8%,transparent)]">
+          <span className="grid size-[30px] place-items-center rounded-[8px] text-meta font-semibold [background:color-mix(in_srgb,var(--chapter-ink)_8%,transparent)]">
             {String(index + 1).padStart(2, '0')}
           </span>
         )}
         <motion.span
-          className="flex-1 truncate font-[540]"
+          className="flex-1 truncate font-medium"
           key={index}
           initial={{ opacity: reduced ? 1 : 0.5, y: reduced ? 0 : 3 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: reduced ? 0 : 0.16 }}
+          transition={{ duration: reduced ? 0 : 0.15 }}
         >
           {parts[index].title}
         </motion.span>
         {showTime && (
-          <span className="whitespace-nowrap text-[0.93em] font-[450]">
-            {clock(time)}
-            <span className="opacity-60"> / {clock(total)}</span>
+          <span className="whitespace-nowrap" style={{ fontSize: '0.93em' }}>
+            {format(time)}
+            <span className="opacity-60"> / {format(total)}</span>
           </span>
         )}
       </div>
@@ -217,7 +235,7 @@ export default function ChapterRail({
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={time}
-        aria-valuetext={`${parts[index].title}, ${clock(time)} of ${clock(total)}`}
+        aria-valuetext={valueText ?? `${parts[index].title}, ${format(time)} of ${format(total)}`}
         aria-disabled={disabled}
         tabIndex={disabled ? -1 : 0}
         onKeyDown={keyDown}
@@ -265,7 +283,7 @@ export default function ChapterRail({
                 key={part.start}
                 initial={false}
                 animate={{ height: height + (hot ? 4 : 0) }}
-                transition={{ duration: reduced ? 0 : 0.14 }}
+                transition={{ duration: reduced ? 0 : 0.15 }}
                 style={{
                   left: `${(100 * part.start) / total}%`,
                   width: `${(100 * span) / total}%`,
@@ -286,12 +304,9 @@ export default function ChapterRail({
             );
           })}
         </div>
-        <motion.span
-          className="pointer-events-none absolute -translate-x-1/2 rounded-full bg-[var(--chapter-accent)] shadow-[0_1px_4px_#0003]"
+        <span
+          className="pointer-events-none absolute -translate-x-1/2 rounded-full bg-[var(--chapter-accent)]"
           style={{ width: thumbSize, height: thumbSize, left: `${(100 * time) / total}%` }}
-          initial={false}
-          animate={{ scale: !reduced && !disabled && (hover !== null || focus) ? 1.21 : 1 }}
-          transition={{ type: 'spring', stiffness: 470, damping: 27 }}
         />
         {hover !== null && !disabled && (
           <span

@@ -14,9 +14,9 @@ import { toast } from "@/components/ui/toaster";
 
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
-import { ScreenshotThumb } from "@/components/instances/ScreenshotThumb";
 import { ScreenshotViewerDialog } from "@/components/instances/ScreenshotViewerDialog";
 import HoldButton from "@/components/reactbits/HoldButton";
+import Masonry, { type MasonryItem } from "@/components/reactbits/Masonry";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -27,13 +27,16 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { DataTableBulkBar, DataTableToolbarSlot } from "@/components/ui/data-table";
 import { SearchField } from "@/components/ui/search-field";
 import { useDelayedLoading } from "@/hooks/useDelayedLoading";
+import { cn } from "cn";
 import { openInstancePath, type Instance } from "@/lib/instances";
 import {
   deleteScreenshot,
   listScreenshots,
+  readScreenshotCached,
   type Screenshot,
 } from "@/lib/screenshots";
 
@@ -74,8 +77,14 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
   );
   /** Counts the focus requests, so the same thumbnail can be asked twice. */
   const focusIdRef = useRef(0);
-  /** The picture buttons, so the focus can go back to a thumbnail. */
-  const thumbRefs = useRef(new Map<string, HTMLButtonElement>());
+  /** The gallery root, so the focus can go back to a thumbnail. */
+  const galleryRef = useRef<HTMLDivElement>(null);
+  /** The picture data URLs per file name (and files that could not be read). */
+  const [thumbs, setThumbs] = useState<
+    Record<string, { url?: string; failed?: boolean }>
+  >({});
+  /** The files a picture has already been requested for. */
+  const requestedRef = useRef(new Set<string>());
 
   const showSkeleton = useDelayedLoading(loading);
   const requestId = useRef(0);
@@ -106,17 +115,6 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
     void refresh(true);
   }, [refresh]);
 
-  // Move the focus to the requested thumbnail once it is on the page.
-  useEffect(() => {
-    if (focusRequest === null) return;
-    const button = thumbRefs.current.get(focusRequest.name);
-    // The tile may still be outside the visible area, so try again after the
-    // next list change.
-    if (button === undefined) return;
-    button.focus();
-    setFocusRequest(null);
-  }, [focusRequest, shots]);
-
   // The selection mode is on while the user picked something, even if the
   // "Select" button was not pressed.
   const selecting = selectionMode || selected.size > 0;
@@ -128,12 +126,86 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
     );
   }, [shots, query]);
 
+  // Read the picture data of the shots on screen. The data is cached, so
+  // clearing the search or scrolling does not read a file again.
+  useEffect(() => {
+    for (const shot of filteredShots) {
+      if (requestedRef.current.has(shot.name)) continue;
+      requestedRef.current.add(shot.name);
+      readScreenshotCached(instance.id, shot.name)
+        .then((url) => {
+          setThumbs((current) => ({ ...current, [shot.name]: { url } }));
+        })
+        .catch(() => {
+          setThumbs((current) => ({ ...current, [shot.name]: { failed: true } }));
+        });
+    }
+  }, [filteredShots, instance.id]);
+
+  // The gallery tiles: one per screenshot whose picture has loaded.
+  const tiles = useMemo<MasonryItem[]>(
+    () =>
+      filteredShots.flatMap((shot) => {
+        const url = thumbs[shot.name]?.url;
+        if (url === undefined) return [];
+        return [
+          {
+            id: shot.name,
+            img: url,
+            alt: shot.name,
+            title: shot.name,
+            description: formatDate(shot.modified),
+          },
+        ];
+      }),
+    [filteredShots, thumbs],
+  );
+  const shotsByName = useMemo(() => {
+    const map = new Map<string, Screenshot>();
+    for (const shot of shots ?? []) map.set(shot.name, shot);
+    return map;
+  }, [shots]);
+
+  const showGallery =
+    !showSkeleton &&
+    error === null &&
+    shots !== null &&
+    shots.length > 0 &&
+    filteredShots.length > 0;
+
+  // Move the focus to the requested thumbnail once it is on the page.
+  useEffect(() => {
+    if (focusRequest === null) return;
+    const root = galleryRef.current;
+    if (root === null) return;
+    const card = root.querySelector<HTMLElement>(
+      `[data-id="${CSS.escape(focusRequest.name)}"] [data-card]`,
+    );
+    // The tile may not have a picture yet, so try again after the next list
+    // or picture change.
+    if (card === null) return;
+    card.focus();
+    setFocusRequest(null);
+  }, [focusRequest, tiles, showGallery]);
+
   // Drop selected names that are no longer in the list after a refresh.
   useEffect(() => {
     if (shots === null) return;
+    const names = new Set(shots.map((shot) => shot.name));
+    for (const name of Array.from(requestedRef.current)) {
+      if (!names.has(name)) requestedRef.current.delete(name);
+    }
+    setThumbs((current) => {
+      const keys = Object.keys(current);
+      if (keys.every((key) => names.has(key))) return current;
+      const next = { ...current };
+      for (const key of keys) {
+        if (!names.has(key)) delete next[key];
+      }
+      return next;
+    });
     setSelected((current) => {
       if (current.size === 0) return current;
-      const names = new Set(shots.map((shot) => shot.name));
       const next = new Set(Array.from(current).filter((name) => names.has(name)));
       return next.size === current.size ? current : next;
     });
@@ -176,6 +248,8 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
     const index = shots?.findIndex((shot) => shot.name === screenshot.name) ?? -1;
     if (index >= 0) setViewerIndex(index);
   }
+
+  const selectedIds = useMemo(() => Array.from(selected), [selected]);
 
   /** Asks for the focus to move to a thumbnail. */
   function requestFocus(name: string | undefined) {
@@ -233,13 +307,6 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
     }
     await refresh();
   }
-
-  const showGallery =
-    !showSkeleton &&
-    error === null &&
-    shots !== null &&
-    shots.length > 0 &&
-    filteredShots.length > 0;
 
   let footerText = "Loading screenshots";
   if (!loading && !showSkeleton) {
@@ -357,34 +424,57 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
             className="min-h-48"
           />
         ) : showGallery ? (
-          <div className="shots-grid">
-            {filteredShots.map((screenshot) => (
-              <div key={screenshot.name} className="flex min-w-0 flex-col gap-2">
-                <ScreenshotThumb
-                  instanceId={instance.id}
-                  screenshot={screenshot}
-                  selected={selected.has(screenshot.name)}
-                  showCheckbox={selecting}
-                  onToggleSelect={toggleSelect}
-                  onOpen={openViewer}
-                  buttonRef={(element) => {
-                    if (element === null) {
-                      thumbRefs.current.delete(screenshot.name);
-                    } else {
-                      thumbRefs.current.set(screenshot.name, element);
-                    }
-                  }}
-                />
-                <div className="min-w-0">
-                  <p className="truncate text-secondary text-foreground">
-                    {screenshot.name}
-                  </p>
-                  <p className="truncate text-meta text-muted-foreground">
-                    {formatDate(screenshot.modified)}
-                  </p>
-                </div>
-              </div>
-            ))}
+          <div ref={galleryRef} className="w-full">
+            {tiles.length === 0 ? (
+              <ScreenshotsSkeleton />
+            ) : (
+              // React Bits Masonry: the screenshot gallery. The tiles are flat
+              // (no hover zoom) and clicking one opens the viewer dialog.
+              <Masonry
+                items={tiles}
+                columns="auto"
+                columnWidth={180}
+                gap={16}
+                radius={8}
+                duration={0.3}
+                bounce={0}
+                hoverEffect="none"
+                captions="always"
+                revealOnScroll={false}
+                lightbox={false}
+                draggable={false}
+                selectedIds={selectedIds}
+                onItemClick={(item) => {
+                  const shot = shotsByName.get(String(item.id));
+                  if (shot !== undefined) openViewer(shot);
+                }}
+                renderOverlay={(item) => {
+                  const shot = shotsByName.get(String(item.id));
+                  if (shot === undefined) return null;
+                  return (
+                    <div
+                      className={cn(
+                        "transition-state focus-within:opacity-100",
+                        selecting
+                          ? "opacity-100"
+                          : "opacity-0 group-hover/item:opacity-100",
+                      )}
+                    >
+                      <Checkbox
+                        checked={selected.has(shot.name)}
+                        onCheckedChange={(checked) => {
+                          // "indeterminate" never happens here, so every
+                          // change flips the screenshot in or out.
+                          if (checked !== "indeterminate") toggleSelect(shot);
+                        }}
+                        aria-label={`Select ${shot.name}`}
+                        className="bg-card"
+                      />
+                    </div>
+                  );
+                }}
+              />
+            )}
           </div>
         ) : null}
       </div>

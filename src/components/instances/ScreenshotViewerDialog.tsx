@@ -2,7 +2,7 @@
 // Previous / Next buttons (the left and right arrow keys work too), the file
 // name, and the actions to copy or delete the picture.
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "@/components/ui/toaster";
 
+import Carousel from "@/components/reactbits/Carousel";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -23,6 +24,8 @@ import {
 } from "@/components/ui/tooltip";
 import { copyImageToClipboard } from "@/lib/clipboard";
 import { readScreenshotCached, type Screenshot } from "@/lib/screenshots";
+
+type ArrowKey = "ArrowLeft" | "ArrowRight";
 
 interface ScreenshotViewerDialogProps {
   /** The screenshots to page through, newest first. */
@@ -49,47 +52,77 @@ export function ScreenshotViewerDialog({
   onDelete,
 }: ScreenshotViewerDialogProps) {
   const current = screenshots[index];
-  const [dataUrl, setDataUrl] = useState<string | null>(null);
+  /** The picture data URLs, loaded for the shown picture and its neighbours. */
+  const [dataUrls, setDataUrls] = useState<Record<string, string>>({});
+  /** The files a picture has already been requested for. */
+  const requestedRef = useRef(new Set<string>());
+  /** The wrapper around the carousel, so the arrow keys can reach it. */
+  const carouselHostRef = useRef<HTMLDivElement>(null);
   const [copying, setCopying] = useState(false);
 
-  // Load the picture of the shown screenshot. The data is cached, so the
-  // picture is usually already there from the gallery.
+  // Load the shown picture and the ones next to it, so paging is instant. The
+  // data is cached, so the pictures are usually already there from the gallery.
   useEffect(() => {
-    if (current === undefined) return;
-    let cancelled = false;
-    setDataUrl(null);
-    readScreenshotCached(instanceId, current.name)
-      .then((url) => {
-        if (!cancelled) setDataUrl(url);
-      })
-      .catch(() => {
-        if (!cancelled) setDataUrl(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [current, instanceId]);
+    const wanted: string[] = [];
+    for (const offset of [0, 1, -1]) {
+      const shot = screenshots[index + offset];
+      if (shot !== undefined) wanted.push(shot.name);
+    }
+    for (const name of wanted) {
+      if (requestedRef.current.has(name)) continue;
+      requestedRef.current.add(name);
+      readScreenshotCached(instanceId, name)
+        .then((url) => {
+          setDataUrls((current) => ({ ...current, [name]: url }));
+        })
+        .catch(() => {
+          // A picture that cannot be read keeps the spinner; moving on and
+          // back tries again.
+          requestedRef.current.delete(name);
+        });
+    }
+  }, [screenshots, index, instanceId]);
+
+  // Put the focus on the carousel, so the arrow keys page right away.
+  useEffect(() => {
+    const root = carouselHostRef.current?.querySelector<HTMLElement>(
+      '[role="region"]',
+    );
+    root?.focus({ preventScroll: true });
+  }, []);
+
+  const items = useMemo(
+    () =>
+      screenshots.map((shot) => ({
+        id: shot.name,
+        image: dataUrls[shot.name],
+        alt: shot.name,
+      })),
+    [screenshots, dataUrls],
+  );
 
   if (current === undefined) return null;
+
+  const dataUrl = dataUrls[current.name];
+
+  /** Sends a paging key to the carousel (the carousel owns the animation). */
+  function sendKey(key: ArrowKey) {
+    const root = carouselHostRef.current?.querySelector<HTMLElement>(
+      '[role="region"]',
+    );
+    if (root === null || root === undefined) return;
+    root.focus({ preventScroll: true });
+    root.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+    );
+  }
 
   const isFirst = index <= 0;
   const isLast = index >= screenshots.length - 1;
 
-  /** Shows the previous screenshot. */
-  function showPrevious() {
-    if (isFirst) return;
-    onIndexChange(index - 1);
-  }
-
-  /** Shows the next screenshot. */
-  function showNext() {
-    if (isLast) return;
-    onIndexChange(index + 1);
-  }
-
   /** Puts the picture on the system clipboard. */
   async function handleCopy() {
-    if (dataUrl === null) return;
+    if (dataUrl === undefined) return;
     setCopying(true);
     try {
       await copyImageToClipboard(dataUrl);
@@ -117,13 +150,15 @@ export function ScreenshotViewerDialog({
         aria-describedby={undefined}
         className="flex h-[90vh] max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl"
         onKeyDown={(event) => {
-          // The left and right arrow keys page through the pictures.
+          // The left and right arrow keys page through the pictures. When the
+          // focus is inside the carousel, it already handled the key.
+          if (event.defaultPrevented) return;
           if (event.key === "ArrowLeft") {
             event.preventDefault();
-            showPrevious();
+            sendKey("ArrowLeft");
           } else if (event.key === "ArrowRight") {
             event.preventDefault();
-            showNext();
+            sendKey("ArrowRight");
           }
         }}
       >
@@ -142,7 +177,7 @@ export function ScreenshotViewerDialog({
               variant="secondary"
               size="sm"
               onClick={() => void handleCopy()}
-              disabled={copying || dataUrl === null}
+              disabled={copying || dataUrl === undefined}
             >
               {copying ? (
                 <LoaderCircle className="animate-spin" aria-hidden />
@@ -183,7 +218,7 @@ export function ScreenshotViewerDialog({
               <Button
                 variant="secondary"
                 size="icon-lg"
-                onClick={showPrevious}
+                onClick={() => sendKey("ArrowLeft")}
                 disabled={isFirst}
                 aria-label="Previous screenshot"
                 className="shrink-0 rounded-full"
@@ -194,18 +229,34 @@ export function ScreenshotViewerDialog({
             <TooltipContent side="right">Previous screenshot</TooltipContent>
           </Tooltip>
 
-          <div className="flex min-h-0 flex-1 items-center justify-center">
-            {dataUrl !== null ? (
-              <img
-                src={dataUrl}
-                alt={current.name}
-                className="max-h-full max-w-full rounded-md border border-border object-contain"
-              />
-            ) : (
-              <LoaderCircle
-                className="size-5 animate-spin text-muted-foreground"
-                aria-hidden
-              />
+          {/* React Bits Carousel: pages through the screenshots with a fade. */}
+          <div
+            ref={carouselHostRef}
+            className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center"
+          >
+            <Carousel
+              items={items}
+              baseWidth="100%"
+              aspectRatio={16 / 9}
+              radius={8}
+              frame={false}
+              effect="fade"
+              indicator="none"
+              arrows={false}
+              autoplay={false}
+              loop={false}
+              draggable
+              initialIndex={index}
+              onChange={onIndexChange}
+              className="min-w-0"
+            />
+            {dataUrl === undefined && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <LoaderCircle
+                  className="size-5 animate-spin text-muted-foreground"
+                  aria-hidden
+                />
+              </div>
             )}
           </div>
 
@@ -214,7 +265,7 @@ export function ScreenshotViewerDialog({
               <Button
                 variant="secondary"
                 size="icon-lg"
-                onClick={showNext}
+                onClick={() => sendKey("ArrowRight")}
                 disabled={isLast}
                 aria-label="Next screenshot"
                 className="shrink-0 rounded-full"
