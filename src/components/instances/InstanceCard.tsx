@@ -2,10 +2,10 @@
 // with tooltip, name, loader/version metadata and the actions menu. The whole
 // card opens the instance; the card button is focused before Play.
 //
-// React Bits TiltedCard gives the card a small pointer tilt, and PixelCard
-// paints a quiet pixel shimmer along the surface on hover. The Play button and
-// actions menu are marked `data-no-tilt` so the card lies flat while they are
-// hovered and the control stays easy to hit.
+// React Bits PixelCard paints a quiet pixel shimmer along the surface on hover.
+// TiltedCard wraps it with its tilt turned off (rotateAmplitude 0, parallax 0)
+// so nothing on the card rotates, scales or shifts while hovered; the Play
+// button and actions menu are marked `data-no-tilt`.
 
 import { useRef, useState, type CSSProperties } from "react";
 import {
@@ -207,11 +207,11 @@ export function InstanceCard({
         imageWidth="100%"
         imageHeight="100%"
         radius={8}
-        rotateAmplitude={3}
+        rotateAmplitude={0}
         scaleOnHover={1}
         glare={0}
         shadow={0}
-        parallax={0.6}
+        parallax={0}
         gyroscope={false}
         intro={false}
         className="h-full w-full"
@@ -222,7 +222,7 @@ export function InstanceCard({
           gap={12}
           speed={18}
           pixelSize={2}
-          revealDuration={500}
+          revealDuration={300}
           spotlight={0.3}
           glow={0}
           opacity={0.55}

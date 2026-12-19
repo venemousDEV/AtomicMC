@@ -178,7 +178,7 @@ export default function PixelCard({
   pixelSize = 2,
   shape = 'square',
   origin = 'center',
-  revealDuration = 600,
+  revealDuration = 300,
   spotlight = 0.5,
   glow = 0.5,
   glowColor,

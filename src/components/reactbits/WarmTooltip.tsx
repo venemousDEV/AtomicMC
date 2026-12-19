@@ -3,7 +3,9 @@
 // Vendored from React Bits (https://reactbits.dev/r/WarmTooltip-TS-TW).
 // Local changes for AtomicMC:
 // - the bubble is a solid token surface (no drop shadow, no blur, no lean,
-//   no letter-spacing); callers pass `popScale={1}` and `popBlur={0}`
+//   no letter-spacing): the defaults are flat (travel=0, lean=0, popScale=1,
+//   popBlur=0) and the layer swap only fades and shifts by a few pixels
+// - `popBlur` is kept in the prop shape for compatibility and does nothing
 // - animates with `motion`; honours both `prefers-reduced-motion` and the
 //   in-app Reduce animations switch through `useAppReducedMotion`
 // - `WarmTooltipGroup` is mounted once in App.tsx so moving between shell
@@ -180,22 +182,20 @@ const LAYER: Variants = {
   enter: ({ dir, across }: Swap) => ({
     opacity: dir === 0 ? 1 : 0,
     x: across ? 0 : SWAP_SHIFT * dir,
-    y: across ? SWAP_SHIFT * dir : 0,
-    filter: dir === 0 ? 'blur(0px)' : 'blur(3px)'
+    y: across ? SWAP_SHIFT * dir : 0
   }),
-  show: { opacity: 1, x: 0, y: 0, filter: 'blur(0px)' },
+  show: { opacity: 1, x: 0, y: 0 },
   exit: ({ dir, across }: Swap) => ({
     opacity: 0,
     x: across ? 0 : -SWAP_SHIFT * dir,
-    y: across ? -SWAP_SHIFT * dir : 0,
-    filter: 'blur(3px)'
+    y: across ? -SWAP_SHIFT * dir : 0
   })
 };
 
 const GroupContext = createContext<GroupApi | null>(null);
 
 export const WarmTooltipGroup = forwardRef<WarmTooltipGroupHandle, WarmTooltipGroupProps>(function WarmTooltipGroup(
-  { delay = 400, warmWindow = 300, travel = 320, lean = 8, onWarmChange, children },
+  { delay = 400, warmWindow = 300, travel = 0, lean = 0, onWarmChange, children },
   ref
 ) {
   const reduce = useAppReducedMotion();
@@ -258,10 +258,6 @@ export const WarmTooltipGroup = forwardRef<WarmTooltipGroupHandle, WarmTooltipGr
     const tx = horizontal(side) ? 0 : rise;
     const ty = horizontal(side) ? rise : 0;
     return `translate(${tx}px, ${ty}px) scale(${scale}) rotate(${rotate}deg)`;
-  });
-  const blur = useTransform(presence, p => {
-    const c = st.current.current;
-    return reduce || !c ? 'none' : `blur(${c.popBlur * (1 - p)}px)`;
   });
 
   const isWarm = () => st.current.state !== 'closed' || now() < st.current.warmUntil;
@@ -453,7 +449,7 @@ export const WarmTooltipGroup = forwardRef<WarmTooltipGroupHandle, WarmTooltipGr
             >
               <motion.span
                 className="absolute inset-0 rounded-[var(--wt-radius)] [background:var(--wt-surface)] [color:var(--wt-ink)] [transform-origin:var(--wt-origin)]"
-                style={{ transform: pop, opacity: presence, filter: blur }}
+                style={{ transform: pop, opacity: presence }}
               >
                 <AnimatePresence initial={false} custom={st.current.swap}>
                   <motion.span
@@ -709,8 +705,8 @@ const WarmTooltip: React.FC<WarmTooltipProps> = ({
   gap = 8,
   arrow = true,
   popDuration = 160,
-  popScale = 0.94,
-  popBlur = 4,
+  popScale = 1,
+  popBlur = 0,
   showFuse = false,
   longPress = 500,
   disabled = false,

@@ -2,9 +2,12 @@
 
 // Vendored from React Bits (https://reactbits.dev/r/SpotlightCard-TS-TW).
 // Local changes for AtomicMC:
-// - surface, rim and spotlight colours are design tokens (no drop shadow,
-//   no hard-coded palettes); the card has no built-in radius or padding so the
+// - surface, rim and wash colours are design tokens (no drop shadow, no
+//   hard-coded palettes); the card has no built-in radius or padding so the
 //   caller keeps its own layout
+// - no gradients: the pointer spotlight is a flat token wash that fades in
+//   while a child is hovered or focused (no radial gradient follows the
+//   pointer, no grain mask)
 // - honours the in-app Reduce animations switch alongside
 //   `prefers-reduced-motion`
 
@@ -70,22 +73,6 @@ const NOISE =
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-const falloff = (color: string, softness: number) => {
-  const soft = clamp(softness, 0, 1);
-  const core = (1 - soft) ** 1.5 * 0.85;
-  const stop = (alpha: number, at: number) =>
-    `color-mix(in srgb, ${color} ${(alpha * 100).toFixed(2)}%, transparent) ${(at * 100).toFixed(2)}%`;
-  const list = [stop(1, 0)];
-  for (let i = 0; i <= 14; i++) {
-    const t = core + ((1 - core) * i) / 14;
-    const g = (t - core) / (1 - core);
-    const smooth = 1 - g * g * (3 - 2 * g);
-    const glow = Math.exp(-4.6 * g * g) * (1 - g ** 6);
-    list.push(stop(smooth + (glow - smooth) * soft, t));
-  }
-  return list.join(', ');
-};
-
 const CARD =
   'relative isolate overflow-hidden [background-color:var(--spotlight-card-surface)]';
 
@@ -117,8 +104,10 @@ const SpotlightCard = ({
   const form = SHAPES.includes(shape) ? shape : 'circle';
   const settings: Settings = {
     shape: form,
-    fill: falloff(color, softness),
-    edge: falloff(color, 1),
+    // Flat token colours; `softness` and `shape` remain in the props for
+    // compatibility but the wash has no gradient.
+    fill: color,
+    edge: color,
     size: Math.max(20, spotlightSize),
     intensity: clamp(intensity, 0, 1) * palette.fill,
     borderGlow: clamp(borderGlow, 0, 1) * palette.edge,
@@ -151,36 +140,21 @@ const SpotlightCard = ({
     let last = 0;
     let alive = true;
 
-    const gradient = (s: Settings, size: number, x: number, y: number, stops: string) => {
-      if (s.shape === 'beam') {
-        const reach = Math.max(size * 0.6, y + size * 0.55);
-        return `radial-gradient(${(size * 0.55).toFixed(1)}px ${reach.toFixed(1)}px at ${x.toFixed(1)}px 0px, ${stops})`;
-      }
-      return `radial-gradient(circle ${size.toFixed(1)}px at ${x.toFixed(1)}px ${y.toFixed(1)}px, ${stops})`;
-    };
-
     const paint = (s: Settings) => {
-      const size = s.size * (1 + 0.2 * state.flare);
       const boost = 1 + 0.7 * state.flare;
-      const fill = gradient(s, size, state.x, state.y, s.fill);
-      const rim = gradient(s, size * 0.6, state.x, s.shape === 'beam' ? 0 : state.y, s.edge);
-      if (fill !== drawn.light) {
-        drawn.light = fill;
-        light.style.background = fill;
+      if (s.fill !== drawn.light) {
+        drawn.light = s.fill;
+        light.style.background = s.fill;
       }
-      if (rim !== drawn.edge) {
-        drawn.edge = rim;
-        edge.style.background = rim;
+      if (s.edge !== drawn.edge) {
+        drawn.edge = s.edge;
+        edge.style.background = s.edge;
       }
       light.style.opacity = String(Math.min(1, state.presence * s.intensity * boost));
       edge.style.opacity = String(Math.min(1, state.presence * s.borderGlow * boost));
-      const grainy = s.grain > 0 ? gradient(s, size, state.x, state.y, '#000 0%, transparent 100%') : 'none';
-      if (grainy !== drawn.noise) {
-        drawn.noise = grainy;
-        noise.style.webkitMaskImage = grainy;
-        noise.style.maskImage = grainy;
-      }
-      noise.style.opacity = String(state.presence * s.grain);
+      // Grain is off: the noise texture needs a gradient mask, which the
+      // design rules do not allow on app surfaces.
+      noise.style.opacity = '0';
     };
 
     const tick = (now: number) => {

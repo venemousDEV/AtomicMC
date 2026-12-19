@@ -78,43 +78,30 @@ interface Engine {
   refresh: () => void;
 }
 
+// Flat token palette only: solid surfaces, hairline border, no gradients,
+// blur or drop shadows. The dark and light entries are kept for the prop
+// shape; both resolve through the app's theme tokens.
+const FLAT_PALETTE: Record<string, string> = {
+  '--pn-surface': 'var(--card)',
+  '--pn-solid': 'var(--card)',
+  '--pn-edge': 'var(--border)',
+  '--pn-rim': 'transparent',
+  '--pn-shadow': 'none',
+  '--pn-text': 'var(--muted-foreground)',
+  '--pn-strong': 'var(--foreground)',
+  '--pn-pill': 'var(--primary)',
+  '--pn-pill-ink': 'var(--primary-foreground)',
+  '--pn-pill-shadow': 'none',
+  '--pn-dot': 'var(--primary)',
+  '--pn-ring': 'var(--ring)',
+  '--pn-row-hover': 'var(--muted)',
+  '--pn-tile': 'var(--card)',
+  '--pn-tile-rim': 'none'
+};
+
 const THEMES: Record<string, Record<string, string>> = {
-  dark: {
-    '--pn-surface': 'rgba(38, 35, 46, 0.66)',
-    '--pn-solid': '#26232e',
-    '--pn-edge': 'rgba(255, 255, 255, 0.08)',
-    '--pn-rim': 'rgba(255, 255, 255, 0.07)',
-    '--pn-shadow': '0 22px 44px -20px rgba(0, 0, 0, 0.8), 0 6px 16px -8px rgba(0, 0, 0, 0.5)',
-    '--pn-text': 'rgba(244, 244, 245, 0.64)',
-    '--pn-strong': '#f4f4f5',
-    '--pn-pill': 'linear-gradient(180deg, #ffffff 0%, #ebebf0 100%)',
-    '--pn-pill-ink': '#121016',
-    '--pn-pill-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 6px 16px -6px rgba(0, 0, 0, 0.6)',
-    '--pn-dot': '#f4f4f5',
-    '--pn-ring': 'rgba(244, 244, 245, 0.55)',
-    '--pn-row-hover': 'rgba(255, 255, 255, 0.06)',
-    '--pn-tile': 'linear-gradient(180deg, #3a3644 0%, #27242f 100%)',
-    '--pn-tile-rim':
-      'inset 0 0 0 1px rgba(255, 255, 255, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 10px -4px rgba(0, 0, 0, 0.7)'
-  },
-  light: {
-    '--pn-surface': 'rgba(240, 240, 243, 0.8)',
-    '--pn-solid': '#f0f0f3',
-    '--pn-edge': 'rgba(24, 24, 27, 0.07)',
-    '--pn-rim': 'rgba(255, 255, 255, 0.95)',
-    '--pn-shadow': '0 22px 44px -22px rgba(24, 24, 27, 0.3), 0 6px 16px -10px rgba(24, 24, 27, 0.16)',
-    '--pn-text': 'rgba(24, 24, 27, 0.6)',
-    '--pn-strong': '#18181b',
-    '--pn-pill': 'linear-gradient(180deg, #2c2c31 0%, #18181b 100%)',
-    '--pn-pill-ink': '#ffffff',
-    '--pn-pill-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 14px -6px rgba(24, 24, 27, 0.45)',
-    '--pn-dot': '#18181b',
-    '--pn-ring': 'rgba(24, 24, 27, 0.45)',
-    '--pn-row-hover': 'rgba(24, 24, 27, 0.05)',
-    '--pn-tile': 'linear-gradient(180deg, #ffffff 0%, #f6f6f8 100%)',
-    '--pn-tile-rim':
-      'inset 0 0 0 1px rgba(24, 24, 27, 0.08), inset 0 1px 0 rgba(255, 255, 255, 1), 0 4px 10px -5px rgba(24, 24, 27, 0.25)'
-  }
+  dark: FLAT_PALETTE,
+  light: FLAT_PALETTE
 };
 
 const SIZES: Record<string, Record<string, string>> = {
@@ -148,7 +135,7 @@ const SIZES: Record<string, Record<string, string>> = {
 };
 
 const ROOT =
-  'group/nav relative inline-flex max-w-full items-center gap-[var(--pn-gap)] text-[length:var(--pn-font)] leading-none [-webkit-tap-highlight-color:transparent] [--pn-roll:calc(var(--pn-inner)/2_+_0.7em)] data-[collapsed]:flex data-[collapsed]:w-full data-[collapsed]:justify-between data-[layout=joined]:gap-[2px] data-[layout=joined]:rounded-full data-[layout=joined]:p-[var(--pn-pad)] data-[items=pill]:[--pn-item-gap:3px] data-[panel]:[background:transparent] data-[panel]:[box-shadow:none]';
+  'group/nav relative inline-flex max-w-full items-center gap-[var(--pn-gap)] text-[length:var(--pn-font)] leading-none [-webkit-tap-highlight-color:transparent] [--pn-roll:calc(var(--pn-inner)/2_+_0.7em)] data-[collapsed]:flex data-[collapsed]:w-full data-[collapsed]:justify-between data-[layout=joined]:gap-[2px] data-[layout=joined]:rounded-full data-[layout=joined]:p-[var(--pn-pad)] data-[items=pill]:[--pn-item-gap:3px] data-[panel]:[background:transparent]';
 const SURFACE = '[background:var(--pn-surface)]';
 const RIM = 'pointer-events-none absolute inset-0 z-[4] rounded-[inherit] border border-[color:var(--pn-edge)]';
 const ROOT_RIM = 'pointer-events-none absolute inset-0 z-[4] rounded-[inherit] border border-[color:var(--pn-edge)] group-data-[panel]/nav:opacity-0';
@@ -172,13 +159,13 @@ const FACE_ALT =
 const FILL =
   'pointer-events-none absolute left-1/2 top-full z-[-1] h-[var(--pn-fill,200%)] w-[var(--pn-fill,200%)] scale-0 rounded-full [background:var(--pn-pill)] [margin:calc(var(--pn-fill,200%)/-2)_0_0_calc(var(--pn-fill,200%)/-2)] transition-transform duration-[var(--motion-200)] ease-[var(--ease-out)] group-data-[on]/slot:scale-100 group-data-[hover]/slot:scale-100 motion-reduce:transition-none';
 const GLIDE =
-  'pointer-events-none absolute inset-y-0 left-0 w-0 origin-center rounded-full opacity-0 [background:var(--pn-pill)] [box-shadow:var(--pn-pill-shadow)] will-change-[transform,width,opacity] group-data-[focus]/nav:[box-shadow:var(--pn-pill-shadow),0_0_0_2px_var(--pn-ring)]';
+  'pointer-events-none absolute inset-y-0 left-0 w-0 origin-left rounded-full opacity-0 [background:var(--pn-pill)] group-data-[focus]/nav:outline-2 group-data-[focus]/nav:outline-[color:var(--pn-ring)]';
 const INK =
   'pointer-events-none absolute inset-0 flex items-stretch gap-[var(--pn-item-gap,2px)] text-[var(--pn-pill-ink)] [clip-path:inset(0_100%_0_0)]';
 const INK_ITEM =
   'inline-flex h-full items-center justify-center gap-[0.45em] whitespace-nowrap px-[var(--pn-x)] font-medium [&_svg]:h-[1.15em] [&_svg]:w-[1.15em] [&_svg]:flex-none';
 const DOT =
-  'pointer-events-none absolute bottom-[calc((var(--pn-inner)_-_var(--pn-font))/4_-_2px)] left-0 -ml-[2px] h-[4px] w-[4px] rounded-full opacity-0 [background:var(--pn-dot)] transition-[background-color] duration-[var(--motion-200)] ease-[ease] will-change-[transform,opacity] group-data-[dot-lit]/nav:[background:var(--pn-pill-ink)]';
+  'pointer-events-none absolute bottom-[calc((var(--pn-inner)_-_var(--pn-font))/4_-_2px)] left-0 -ml-[2px] h-[4px] w-[4px] rounded-full opacity-0 [background:var(--pn-dot)] transition-[background-color] duration-[var(--motion-200)] ease-[ease] group-data-[dot-lit]/nav:[background:var(--pn-pill-ink)]';
 const TOGGLE =
   'relative z-[3] inline-grid h-[var(--pn-h)] w-[var(--pn-h)] flex-none cursor-pointer place-items-center rounded-full border-0 p-0 text-[var(--pn-strong)] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--pn-ring)] group-data-[layout=joined]/nav:h-[var(--pn-inner)] group-data-[layout=joined]/nav:w-[var(--pn-inner)]';
 const TOGGLE_BARE = 'bg-transparent';
@@ -239,7 +226,7 @@ const PillNav = ({
   theme = 'dark',
   layout = 'split',
   size = 'md',
-  surface = 'glass',
+  surface = 'solid',
   itemStyle = 'pill',
   hoverEffect = 'fill',
   indicator = 'dot',
@@ -247,7 +234,7 @@ const PillNav = ({
   highlightTextColor,
   barColor,
   textColor,
-  bounce = 0.3,
+  bounce = 0,
   stretch = 0.5,
   intro = true,
   collapse = 'auto',
@@ -299,15 +286,12 @@ const PillNav = ({
 
   const palette = THEMES[theme] ?? THEMES.dark;
   const vars: Record<string, string> = { ...palette, ...(SIZES[size] ?? SIZES.md) };
-  if (surface === 'glass') vars['--pn-blur'] = 'blur(20px) saturate(1.6)';
-  if (surface === 'solid') {
+  if (surface === 'glass' || surface === 'solid') {
     vars['--pn-surface'] = palette['--pn-solid'];
-    vars['--pn-blur'] = 'none';
   }
   if (surface === 'none') {
     vars['--pn-surface'] = 'transparent';
     vars['--pn-shadow'] = 'none';
-    vars['--pn-blur'] = 'none';
     vars['--pn-edge'] = 'transparent';
     vars['--pn-rim'] = 'transparent';
   }
@@ -322,7 +306,6 @@ const PillNav = ({
   if (highlightColor) {
     vars['--pn-pill'] = highlightColor;
     vars['--pn-dot'] = highlightColor;
-    vars['--pn-pill-shadow'] = 'inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 16px -6px rgba(0, 0, 0, 0.45)';
     vars['--pn-pill-ink'] = highlightTextColor || contrastInk(highlightColor) || palette['--pn-pill-ink'];
   } else if (highlightTextColor) {
     vars['--pn-pill-ink'] = highlightTextColor;
@@ -401,8 +384,14 @@ const PillNav = ({
       const target = rects[glideIndex()];
       const squash = target ? 1 - clamp((width / Math.max(target.width, 1) - 1) * 0.3, 0, 0.14) : 1;
       if (glideEl) {
-        glideEl.style.width = `${width}px`;
-        glideEl.style.transform = `translate3d(${state.x0}px, 0, 0) scale(${scale}, ${scale * squash})`;
+        // The glider spans the whole track; its width is only written when the
+        // track is measured. Per-frame movement and sizing are a transform.
+        if (trackWidth > 0 && glideEl.dataset.track !== String(trackWidth)) {
+          glideEl.style.width = `${trackWidth}px`;
+          glideEl.dataset.track = String(trackWidth);
+        }
+        const spanX = trackWidth > 0 ? width / trackWidth : 0;
+        glideEl.style.transform = `translate3d(${state.x0}px, 0, 0) scale(${spanX}, ${scale * squash})`;
         glideEl.style.opacity = `${state.alpha}`;
       }
       if (ink) {
@@ -663,7 +652,7 @@ const PillNav = ({
           { opacity: 0, transform: 'scale(0.6)' },
           { opacity: 1, transform: 'scale(1)' }
         ],
-        { duration: 700, delay, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)', fill: 'backwards' }
+        { duration: 300, delay: Math.min(delay, 150), easing: EASE_OUT, fill: 'backwards' }
       );
     const reveal = (element: HTMLElement | null) => {
       if (!element) return;
@@ -674,12 +663,12 @@ const PillNav = ({
           { clipPath: `inset(0px ${Math.max(0, width - height)}px 0px 0px round ${height / 2}px)` },
           { clipPath: `inset(0px 0px 0px 0px round ${height / 2}px)` }
         ],
-        { duration: 760, delay: 90, easing: EASE_OUT, fill: 'backwards' }
+        { duration: 300, delay: 60, easing: EASE_OUT, fill: 'backwards' }
       );
     };
     pop(logoRef.current, 0);
     if (collapsed) {
-      pop(toggleRef.current, 120);
+      pop(toggleRef.current, 100);
       return;
     }
     slideRef.current = true;
@@ -690,7 +679,7 @@ const PillNav = ({
           { opacity: 0, transform: 'translateX(-10px)' },
           { opacity: 1, transform: 'translateX(0)' }
         ],
-        { duration: 560, delay: 200 + index * 50, easing: EASE_OUT, fill: 'backwards' }
+        { duration: 200, delay: 100 + index * 30, easing: EASE_OUT, fill: 'backwards' }
       );
     });
   }, [collapsed, joined]);
@@ -715,7 +704,7 @@ const PillNav = ({
     const running: Animation[] = [];
     if (open) {
       if (reduce()) return undefined;
-      running.push(panel.animate([{ clipPath: start }, { clipPath: end }], { duration: 560, easing: EASE_OUT }));
+      running.push(panel.animate([{ clipPath: start }, { clipPath: end }], { duration: 300, easing: EASE_OUT }));
       rows.forEach((row, index) => {
         running.push(
           row.animate(
@@ -723,7 +712,7 @@ const PillNav = ({
               { opacity: 0, transform: 'translateY(-8px)' },
               { opacity: 1, transform: 'translateY(0)' }
             ],
-            { duration: 420, delay: 90 + index * 40, easing: EASE_OUT, fill: 'backwards' }
+            { duration: 200, delay: 60 + index * 20, easing: EASE_OUT, fill: 'backwards' }
           )
         );
       });
@@ -732,15 +721,23 @@ const PillNav = ({
         setPanelShown(false);
         return undefined;
       }
+      // On finish the end state is written inline (no forwards fill) and the
+      // panel unmounts; cleanup clears the inline styles if interrupted.
       const morph = panel.animate([{ clipPath: end }, { clipPath: start }], {
-        duration: 380,
-        easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
-        fill: 'forwards'
+        duration: 200,
+        easing: 'cubic-bezier(0.4, 0, 0.2, 1)'
       });
-      morph.onfinish = () => setPanelShown(false);
+      morph.onfinish = () => {
+        panel.style.clipPath = start;
+        setPanelShown(false);
+      };
       running.push(morph);
       rows.forEach(row => {
-        running.push(row.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' }));
+        const fade = row.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150 });
+        fade.onfinish = () => {
+          (row as HTMLElement).style.opacity = '0';
+        };
+        running.push(fade);
       });
     }
     return () => {
@@ -748,6 +745,8 @@ const PillNav = ({
         animation.onfinish = null;
         animation.cancel();
       });
+      panel.style.clipPath = '';
+      rows.forEach(row => ((row as HTMLElement).style.opacity = ''));
     };
   }, [open, panelShown, joined]);
 
@@ -776,8 +775,8 @@ const PillNav = ({
     if (!mark || event.pointerType === 'touch' || mark.getAnimations().length) return;
     if (isReducedMotion()) return;
     mark.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], {
-      duration: 900,
-      easing: 'cubic-bezier(0.65, 0, 0.25, 1)'
+      duration: 300,
+      easing: EASE_OUT
     });
   };
 
