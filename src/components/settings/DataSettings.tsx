@@ -7,12 +7,27 @@ import { toast } from "sonner";
 
 import { SettingsRow } from "@/components/instances/SettingsRow";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import { useI18n } from "@/i18n";
 import { getAppInfo, openLauncherFolder } from "@/lib/app-info";
+import type { LauncherConfig, TimeMachineScope } from "@/lib/config";
+
+interface DataSettingsProps {
+  /** Default Time Machine level for instances with no override. */
+  timeMachineScope: TimeMachineScope;
+  /** Saves an instant field (Time Machine default) right away. */
+  onUpdate: (patch: Partial<LauncherConfig>) => void;
+  /** True while an instant save is in flight. */
+  instantSaving: boolean;
+}
 
 /** Data section of the Settings page. */
-export function DataSettings() {
+export function DataSettings({
+  timeMachineScope,
+  onUpdate,
+  instantSaving,
+}: DataSettingsProps) {
   const { t } = useI18n();
   const [rootDir, setRootDir] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -119,6 +134,33 @@ export function DataSettings() {
               </Button>
             </div>
           )}
+        </SettingsRow>
+
+        <SettingsRow
+          label={t("settings.data.timeMachine")}
+          help={t("settings.data.timeMachineHelp")}
+          wide
+        >
+          <SegmentedControl
+            value={timeMachineScope}
+            onValueChange={(next) => onUpdate({ timeMachineScope: next })}
+            ariaLabel={t("settings.data.timeMachine")}
+            disabled={instantSaving}
+            options={[
+              {
+                value: "modsAndConfigs",
+                label: t("settings.timeMachine.modsAndConfigs"),
+              },
+              {
+                value: "plusWorlds",
+                label: t("settings.timeMachine.plusWorlds"),
+              },
+              {
+                value: "everything",
+                label: t("settings.timeMachine.everything"),
+              },
+            ]}
+          />
         </SettingsRow>
       </div>
     </section>

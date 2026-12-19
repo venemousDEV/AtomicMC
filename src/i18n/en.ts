@@ -47,6 +47,7 @@ export const en = {
   "settings.sections.general": "General",
   "settings.sections.appearance": "Appearance",
   "settings.sections.java": "Java",
+  "settings.sections.downloads": "Downloads",
   "settings.sections.data": "Data",
 
   // Settings — General.
@@ -92,6 +93,27 @@ export const en = {
   "settings.defaults.maxMemory": "Default maximum memory: {value} MB",
   "settings.defaults.jvmArgs": "Default extra JVM arguments (space-separated)",
 
+  // Settings — Downloads.
+  "settings.downloads.offline": "Work offline",
+  "settings.downloads.offlineHelp":
+    "Use files already on this computer and never download anything.",
+  "settings.downloads.proxy": "Proxy",
+  "settings.downloads.proxyHelp":
+    "Route launcher downloads through a proxy. Leave empty to connect directly.",
+  "settings.downloads.proxyPlaceholder": "http://127.0.0.1:8080",
+  "settings.downloads.proxyInvalid":
+    "Use an address that starts with http://, https:// or socks5://, or leave it empty.",
+  "settings.downloads.mirrors": "Mirrors",
+  "settings.downloads.mirrorsHelp":
+    "Mirrors are only used for files that are checked against a hash.",
+  "settings.downloads.mirrorFrom": "Mirror {index} from address",
+  "settings.downloads.mirrorTo": "Mirror {index} to address",
+  "settings.downloads.mirrorFromPlaceholder": "https://cdn.modrinth.com",
+  "settings.downloads.mirrorToPlaceholder": "https://mirror.example.com",
+  "settings.downloads.addMirror": "Add mirror",
+  "settings.downloads.removeMirror": "Remove mirror",
+  "settings.downloads.noMirrors": "No mirrors yet.",
+
   // Settings — Data.
   "settings.data.title": "Data and storage",
   "settings.data.description": "Where the launcher keeps its files.",
@@ -99,6 +121,12 @@ export const en = {
   "settings.data.openFolder": "Open folder",
   "settings.data.couldNotLoad": "Could not load the launcher folder",
   "settings.data.couldNotOpen": "Could not open the launcher folder",
+  "settings.data.timeMachine": "Time Machine default",
+  "settings.data.timeMachineHelp":
+    "How much Time Machine keeps for instances that do not choose their own level.",
+  "settings.timeMachine.modsAndConfigs": "Mods and configs only",
+  "settings.timeMachine.plusWorlds": "Mods, configs and recent worlds",
+  "settings.timeMachine.everything": "Everything, always",
 
   // Settings — save bar.
   "settings.unsaved.title": "Unsaved changes",

@@ -286,10 +286,10 @@ pub async fn read_png(dir: &Path, id: &str) -> Result<Vec<u8>, AppError> {
 **Interfaces:**
 - Consumes: `getConfig()`, `saveConfig()` with the new fields `timeMachineScope` (`"modsAndConfigs" | "plusWorlds" | "everything"`), `downloadMirrors` (`{ from, to }[]`), `proxyUrl` (`string | null`), `offlineMode` (`boolean`).
 
-- [ ] **Step 1: Downloads section.** A "Work offline" switch (saves instantly). A "Proxy" text field (label above, example placeholder `http://127.0.0.1:8080`, help text, validated on blur: must start with `http://`, `https://` or `socks5://`, or be empty). A "Mirrors" list: one row per rule with From and To inputs and a remove icon button, plus an "Add mirror" secondary button, and help text saying mirrors are only used for files that are checked against a hash. Proxy and mirrors follow the Java section's draft-and-save-bar pattern.
-- [ ] **Step 2: Data section.** A "Time Machine default" segmented control with three levels and one line of help under each: "Mods and configs only", "Mods, configs and recent worlds", "Everything, always". Saves instantly.
-- [ ] **Step 3: Verify.** `npm run build` passes. Manual checklist for the owner: toggle offline, save a proxy, add and remove a mirror, switch the Time Machine level, restart the app and confirm everything persisted; keyboard-only pass through the new controls; dark and light, all three colour directions.
-- [ ] **Step 4: Commit** `A3: settings for downloads and Time Machine default`.
+- [x] **Step 1: Downloads section.** A "Work offline" switch (saves instantly). A "Proxy" text field (label above, example placeholder `http://127.0.0.1:8080`, help text, validated on blur: must start with `http://`, `https://` or `socks5://`, or be empty). A "Mirrors" list: one row per rule with From and To inputs and a remove icon button, plus an "Add mirror" secondary button, and help text saying mirrors are only used for files that are checked against a hash. Proxy and mirrors follow the Java section's draft-and-save-bar pattern.
+- [x] **Step 2: Data section.** A "Time Machine default" segmented control with three levels and one line of help under each: "Mods and configs only", "Mods, configs and recent worlds", "Everything, always". Saves instantly.
+- [x] **Step 3: Verify.** `npm run build` passes. Manual checklist for the owner: toggle offline, save a proxy, add and remove a mirror, switch the Time Machine level, restart the app and confirm everything persisted; keyboard-only pass through the new controls; dark and light, all three colour directions.
+- [x] **Step 4: Commit** `A3: settings for downloads and Time Machine default`.
 
 ### Task A4: Crash Doctor engine
 

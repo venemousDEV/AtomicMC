@@ -2,7 +2,14 @@
 // is narrow). One highlight element slides behind the sections with
 // translateY over 200ms; labels and icons themselves never move.
 
-import { Cpu, Database, Palette, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import {
+  Cpu,
+  Database,
+  Download,
+  Palette,
+  SlidersHorizontal,
+  type LucideIcon,
+} from "lucide-react";
 
 import { ShellTip } from "@/components/shell/ShellTip";
 import { useI18n, type MessageKey } from "@/i18n";
@@ -12,6 +19,7 @@ export const SETTINGS_SECTIONS = [
   { id: "general", labelKey: "settings.sections.general", Icon: SlidersHorizontal },
   { id: "appearance", labelKey: "settings.sections.appearance", Icon: Palette },
   { id: "java", labelKey: "settings.sections.java", Icon: Cpu },
+  { id: "downloads", labelKey: "settings.sections.downloads", Icon: Download },
   { id: "data", labelKey: "settings.sections.data", Icon: Database },
 ] as const satisfies ReadonlyArray<{
   id: string;

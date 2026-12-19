@@ -1,7 +1,8 @@
-// Settings page: a 176px section rail (General, Appearance, Java, Data) and
-// one section at a time. Appearance and instance-view choices apply
-// immediately; the Java defaults are edited as a draft and saved with the bar
-// at the bottom of the content column.
+// Settings page: a 176px section rail (General, Appearance, Java, Downloads,
+// Data) and one section at a time. Appearance, offline mode and the Time
+// Machine default apply immediately; the Java defaults, proxy and mirrors are
+// edited as a draft and saved with the bar at the bottom of the content
+// column.
 
 import { useEffect, useState } from "react";
 import { LoaderCircle, Save } from "lucide-react";
@@ -12,6 +13,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { AppearanceSettings } from "@/components/settings/AppearanceSettings";
 import { DataSettings } from "@/components/settings/DataSettings";
+import { DownloadSettings } from "@/components/settings/DownloadSettings";
 import { GeneralSettings } from "@/components/settings/GeneralSettings";
 import { JavaSettings } from "@/components/settings/JavaSettings";
 import {
@@ -29,12 +31,24 @@ import {
   type InstanceViewMode,
 } from "@/lib/instanceView";
 
-/** Compares the two fields the page can edit; the draft is dirty when they differ. */
+/** Whether two mirror-rule lists have the same order and text. */
+function mirrorsEqual(a: LauncherConfig["downloadMirrors"], b: LauncherConfig["downloadMirrors"]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((rule, index) => rule.from === b[index].from && rule.to === b[index].to)
+  );
+}
+
+/** Compares the editable fields; the draft is dirty when any differ. */
 function configsDiffer(a: LauncherConfig, b: LauncherConfig): boolean {
   return (
     a.memoryMin !== b.memoryMin ||
     a.memoryMax !== b.memoryMax ||
-    a.jvmArgs !== b.jvmArgs
+    a.jvmArgs !== b.jvmArgs ||
+    a.timeMachineScope !== b.timeMachineScope ||
+    !mirrorsEqual(a.downloadMirrors, b.downloadMirrors) ||
+    a.proxyUrl !== b.proxyUrl ||
+    a.offlineMode !== b.offlineMode
   );
 }
 
@@ -48,6 +62,7 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [instantSaving, setInstantSaving] = useState(false);
   const [viewMode, setViewMode] = useState<InstanceViewMode>(getStoredInstanceView);
 
   const showSkeleton = useDelayedLoading(loading);
@@ -111,7 +126,31 @@ export default function SettingsPage() {
     }
   }
 
-  /** Throws away unsaved memory and argument edits. */
+  /**
+   * Saves an instant field (offline mode or Time Machine default) right away.
+   * Any unsaved draft edits stay in the dirty draft for the save bar.
+   */
+  async function handleInstantSave(patch: Partial<LauncherConfig>) {
+    if (config === null || savedConfig === null || instantSaving) return;
+    const previousConfig = config;
+    const previousSaved = savedConfig;
+    const nextSaved = { ...savedConfig, ...patch };
+    setConfig({ ...config, ...patch });
+    setSavedConfig(nextSaved);
+    setInstantSaving(true);
+    try {
+      await saveConfig(nextSaved);
+    } catch (err: unknown) {
+      // Put the switch/segment back so the UI matches what is on disk.
+      setConfig(previousConfig);
+      setSavedConfig(previousSaved);
+      toast.error(t("settings.saveFailed"), { description: String(err) });
+    } finally {
+      setInstantSaving(false);
+    }
+  }
+
+  /** Throws away unsaved memory, proxy and mirror edits. */
   function handleDiscard() {
     if (savedConfig !== null) setConfig(savedConfig);
   }
@@ -158,12 +197,29 @@ export default function SettingsPage() {
                   />
                 )}
 
-                {section === "data" && <DataSettings />}
+                {section === "downloads" && (
+                  <DownloadSettings
+                    offlineMode={config.offlineMode}
+                    proxyUrl={config.proxyUrl}
+                    downloadMirrors={config.downloadMirrors}
+                    onUpdate={update}
+                    onInstantUpdate={(patch) => void handleInstantSave(patch)}
+                    instantSaving={instantSaving}
+                  />
+                )}
+
+                {section === "data" && (
+                  <DataSettings
+                    timeMachineScope={config.timeMachineScope}
+                    onUpdate={(patch) => void handleInstantSave(patch)}
+                    instantSaving={instantSaving}
+                  />
+                )}
               </div>
             )}
           </div>
 
-          {/* Only the Java defaults need saving, so the bar appears when dirty. */}
+          {/* The Java defaults, proxy and mirrors need saving with the bar. */}
           <div className="collapse-grid shrink-0" data-collapsed={!dirty}>
             <div className="collapse-inner">
               <div
