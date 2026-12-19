@@ -12,7 +12,7 @@ use crate::{
     instance::{self, Instance, Loader},
     java, launch, loaders,
     meta::manifest,
-    mods, packs, paths, sharing,
+    mods, packs, paths, sharing, snapshots, time_machine,
 };
 
 /// Basic info about the launcher, shown by the frontend.
@@ -133,11 +133,111 @@ pub async fn get_instance(id: String) -> Result<Instance, AppError> {
     instance::get(&dir, &id).await
 }
 
-/// Saves edits to an instance and returns the stored result.
+/// Saves edits to an instance and returns the stored result. Changing the
+/// Minecraft version, loader or loader version takes a `BeforeChange` snapshot
+/// first.
 #[tauri::command]
-pub async fn update_instance(instance: Instance) -> Result<Instance, AppError> {
+pub async fn update_instance(
+    instance: Instance,
+    app: tauri::AppHandle,
+) -> Result<Instance, AppError> {
     let dir = paths::instances_dir()?;
+    if let Ok(previous) = instance::get(&dir, &instance.id).await {
+        let version_changed = previous.mc_version != instance.mc_version
+            || previous.loader != instance.loader
+            || previous.loader_version != instance.loader_version;
+        if version_changed {
+            snapshots::auto_snapshot(
+                &app,
+                &instance.id,
+                time_machine::SnapshotReason::BeforeChange,
+                "Before changing the version",
+            )
+            .await;
+        }
+    }
     instance::update(&dir, &instance).await
+}
+
+// Time Machine commands: thin wrappers around `snapshots::` and
+// `time_machine::`.
+
+/// Lists one instance's snapshots, newest first.
+#[tauri::command]
+pub async fn list_snapshots(
+    instance_id: String,
+) -> Result<Vec<time_machine::SnapshotInfo>, AppError> {
+    let store_dir = paths::time_machine_dir()?;
+    time_machine::list(&store_dir, &instance_id).await
+}
+
+/// Takes a named manual snapshot of one instance.
+#[tauri::command]
+pub async fn create_snapshot(
+    instance_id: String,
+    label: String,
+) -> Result<time_machine::SnapshotInfo, AppError> {
+    let store_dir = paths::time_machine_dir()?;
+    let instances_dir = paths::instances_dir()?;
+    let instance = instance::get(&instances_dir, &instance_id).await?;
+    let config = config::load(&paths::config_file()?).await?;
+    let scope = snapshots::resolve_scope(&instance, &config).await;
+    let game_dir = instance::minecraft_dir(&instances_dir, &instance_id);
+    let label = if label.trim().is_empty() {
+        "Manual snapshot".to_string()
+    } else {
+        label.trim().to_string()
+    };
+    let created = time_machine::create(
+        &store_dir,
+        &game_dir,
+        &instance_id,
+        scope,
+        time_machine::SnapshotReason::Manual,
+        &label,
+        snapshots::snapshot_meta(&instance),
+    )
+    .await?;
+    if let Err(error) =
+        time_machine::prune(&store_dir, &instance_id, &time_machine::Retention::default()).await
+    {
+        tracing::warn!("could not prune old snapshots: {error}");
+    }
+    Ok(created)
+}
+
+/// Restores one snapshot. Refused while the instance is running.
+#[tauri::command]
+pub async fn restore_snapshot(
+    instance_id: String,
+    snapshot_id: String,
+) -> Result<time_machine::SnapshotInfo, AppError> {
+    let store_dir = paths::time_machine_dir()?;
+    let instances_dir = paths::instances_dir()?;
+    let running = launch::running_instances();
+    let restored = snapshots::restore_snapshot_at(
+        &store_dir,
+        &instances_dir,
+        &instance_id,
+        &snapshot_id,
+        &running,
+    )
+    .await?;
+    Ok(restored)
+}
+
+/// Deletes one snapshot and any files only it used.
+#[tauri::command]
+pub async fn delete_snapshot(instance_id: String, snapshot_id: String) -> Result<(), AppError> {
+    let store_dir = paths::time_machine_dir()?;
+    time_machine::delete(&store_dir, &instance_id, &snapshot_id).await
+}
+
+/// Disk space in bytes used by one instance's snapshots.
+#[tauri::command]
+pub async fn time_machine_usage(instance_id: String) -> Result<u64, AppError> {
+    let store_dir = paths::time_machine_dir()?;
+    time_machine::usage_bytes(&store_dir, &instance_id).await
 }
 
 /// Deletes an instance and its whole folder.
@@ -487,6 +587,13 @@ pub async fn install_mod(
     let instances_dir = paths::instances_dir()?;
     let instance = instance::get(&instances_dir, &instance_id).await?;
     let minecraft_dir = instance::minecraft_dir(&instances_dir, &instance_id);
+    snapshots::auto_snapshot(
+        &app,
+        &instance_id,
+        time_machine::SnapshotReason::BeforeChange,
+        "Before installing a mod",
+    )
+    .await;
     let client = mods::client()?;
     let progress = install::progress_events(app);
     let cancel = install::CancelToken::new();
@@ -519,9 +626,21 @@ pub async fn set_mod_enabled(
     kind: String,
     filename: String,
     enabled: bool,
+    app: tauri::AppHandle,
 ) -> Result<(), AppError> {
     let instances_dir = paths::instances_dir()?;
     let minecraft_dir = instance::minecraft_dir(&instances_dir, &instance_id);
+    snapshots::auto_snapshot(
+        &app,
+        &instance_id,
+        time_machine::SnapshotReason::BeforeChange,
+        if enabled {
+            "Before enabling a mod"
+        } else {
+            "Before disabling a mod"
+        },
+    )
+    .await;
     mods::set_enabled(&minecraft_dir, &kind, &filename, enabled).await
 }
 
@@ -531,9 +650,17 @@ pub async fn remove_mod(
     instance_id: String,
     kind: String,
     filename: String,
+    app: tauri::AppHandle,
 ) -> Result<(), AppError> {
     let instances_dir = paths::instances_dir()?;
     let minecraft_dir = instance::minecraft_dir(&instances_dir, &instance_id);
+    snapshots::auto_snapshot(
+        &app,
+        &instance_id,
+        time_machine::SnapshotReason::BeforeChange,
+        "Before removing a mod",
+    )
+    .await;
     mods::remove(&minecraft_dir, &kind, &filename).await
 }
 

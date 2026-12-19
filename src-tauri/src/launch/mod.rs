@@ -755,6 +755,9 @@ pub fn spawn(
                     }
                     _ => tracing::warn!("could not resolve the folders for shared file sync"),
                 }
+                // Save the worlds changed by this session (PlusWorlds or
+                // Everything scope only). Never fails the exit.
+                crate::snapshots::auto_snapshot_on_game_exit(&exit_app, &event.instance_id).await;
                 if let Err(error) = exit_app.emit("game-exited", event.clone()) {
                     tracing::warn!("could not send the game exit to the frontend: {error}");
                 }

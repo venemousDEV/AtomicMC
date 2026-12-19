@@ -469,10 +469,10 @@ pub async fn ensure_injector(client: &reqwest::Client, tools_dir: &Path) -> Resu
 - Consumes: `time_machine::{create, list, restore, delete, usage_bytes, prune, Scope, SnapshotReason, SnapshotInfo, Retention}`; `paths::time_machine_dir()`.
 - Produces: `pub async fn resolve_scope(instance: &Instance, config: &LauncherConfig) -> Scope` (the instance override, otherwise the config default); `pub async fn auto_snapshot(app: &tauri::AppHandle, instance_id: &str, reason: SnapshotReason, label: &str)` (never returns an error: failures are logged and emitted as the event `time-machine-warning` with `{ instanceId, message }`; skips if a `BeforeChange` snapshot for the same instance exists from the last 60 seconds; runs `prune` with `Retention::default()` afterwards); commands `list_snapshots(instance_id)`, `create_snapshot(instance_id, label)`, `restore_snapshot(instance_id, snapshot_id)`, `delete_snapshot(instance_id, snapshot_id)`, `time_machine_usage(instance_id) -> u64`. Snapshot `meta` is `{ "mcVersion", "loader", "loaderVersion" }` taken from the instance.
 
-- [ ] **Step 1: Write the failing tests:** `instance_scope_overrides_the_config_default`; `restore_puts_mc_version_and_loader_back_on_the_instance`; `restore_is_refused_while_the_instance_is_running` (message contains "running") [Review Focus 3]; `auto_snapshot_failure_does_not_fail_the_caller`; `auto_snapshot_is_debounced_to_one_per_minute_per_instance`.
-- [ ] **Step 2: Implement the glue and register the commands.**
-- [ ] **Step 3: Hook points.** Call `auto_snapshot` with `BeforeChange` before `install_mod`, `remove_mod` and `set_mod_enabled`, and before `update_instance` when the Minecraft version, loader or loader version changes. Call it with `GameExit` when a game ends and the effective scope is `PlusWorlds` or `Everything`.
-- [ ] **Step 4: `cargo test` passes. Commit** `A9: time machine wiring`.
+- [x] **Step 1: Write the failing tests:** `instance_scope_overrides_the_config_default`; `restore_puts_mc_version_and_loader_back_on_the_instance`; `restore_is_refused_while_the_instance_is_running` (message contains "running") [Review Focus 3]; `auto_snapshot_failure_does_not_fail_the_caller`; `auto_snapshot_is_debounced_to_one_per_minute_per_instance`.
+- [x] **Step 2: Implement the glue and register the commands.**
+- [x] **Step 3: Hook points.** Call `auto_snapshot` with `BeforeChange` before `install_mod`, `remove_mod` and `set_mod_enabled`, and before `update_instance` when the Minecraft version, loader or loader version changes. Call it with `GameExit` when a game ends and the effective scope is `PlusWorlds` or `Everything`.
+- [x] **Step 4: `cargo test` passes. Commit** `A9: time machine wiring`.
 
 ### Task A10: Time Machine screen
 

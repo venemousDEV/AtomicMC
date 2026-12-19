@@ -28,6 +28,7 @@ pub mod paths;
 pub mod progress;
 pub mod shortcut;
 pub mod sharing;
+pub mod snapshots;
 pub mod skins;
 pub mod time_machine;
 
@@ -298,6 +299,11 @@ pub fn run() {
             commands::list_instances,
             commands::get_instance,
             commands::update_instance,
+            commands::list_snapshots,
+            commands::create_snapshot,
+            commands::restore_snapshot,
+            commands::delete_snapshot,
+            commands::time_machine_usage,
             commands::delete_instance,
             commands::duplicate_instance,
             commands::create_instance_shortcut,
