@@ -539,7 +539,7 @@ Work only in `..\AtomicMC-agentb` on branch `agent-b`. Edit only inside `src-tau
 - `prune`: delete the oldest snapshots beyond `max_snapshots`; for each world keep that world's entries only in the newest `snapshots_per_world` snapshots (remove it from older manifests); a snapshot left with no files is deleted; then delete every object no manifest references.
 - `usage_bytes` is the sum of object sizes on disk for that instance. Ids are `<created_ms>-<first 4 chars of a uuid>`. A manifest that cannot be read is skipped with a `tracing::warn!`, never a failure. Calls for the same instance are serialized with a per-instance `tokio::sync::Mutex` kept in a static map. Hashing and copying large files runs in `spawn_blocking` and streams; nothing reads a whole world into memory.
 
-- [ ] **Step 1: Write the failing tests** (tempdirs):
+- [x] **Step 1: Write the failing tests** (tempdirs):
   - `modsandconfigs_captures_only_mods_config_and_options`
   - `identical_content_is_stored_once` (two snapshots, same files: object count equals file count)
   - `restore_round_trip_brings_back_a_removed_mod_and_removes_an_added_one`
@@ -556,9 +556,9 @@ Work only in `..\AtomicMC-agentb` on branch `agent-b`. Edit only inside `src-tau
   - `concurrent_creates_on_one_instance_do_not_corrupt_the_store`
   - `unicode_and_space_paths_round_trip`
   - `restore_into_a_locked_file_returns_an_error_and_keeps_the_beforerestore_snapshot` (open the file for exclusive write on Windows) [Review Focus 3]
-- [ ] **Step 2: Run `cargo test time_machine` and confirm failure.**
-- [ ] **Step 3: Implement, smallest first:** object store and manifest, then `create` for `ModsAndConfigs`, `list`, `restore`, `delete`, `usage_bytes`, then the world scopes, then `prune`.
-- [ ] **Step 4: `cargo test time_machine` passes with no warnings from your files. Commit** `B1: time machine engine`.
+- [x] **Step 2: Run `cargo test time_machine` and confirm failure.**
+- [x] **Step 3: Implement, smallest first:** object store and manifest, then `create` for `ModsAndConfigs`, `list`, `restore`, `delete`, `usage_bytes`, then the world scopes, then `prune`.
+- [x] **Step 4: `cargo test time_machine` passes with no warnings from your files. Commit** `B1: time machine engine`.
 
 ### Task B2: Skin library engine
 
@@ -570,10 +570,10 @@ Work only in `..\AtomicMC-agentb` on branch `agent-b`. Edit only inside `src-tau
 - `png_dimensions` reads the 8-byte PNG signature and the IHDR width and height (big-endian at bytes 16 to 24), with no new crate.
 - `import` accepts only PNG files of exactly 64x64 or 64x32 and at most 1 MiB. Error messages are plain: "Skins must be PNG files of 64x64 or 64x32 pixels", "That file is not a PNG image", "That file is too large to be a skin". The name is trimmed and must be 1 to 32 characters.
 
-- [ ] **Step 1: Write the failing tests** (build small PNG byte arrays in the tests by writing the signature and an IHDR chunk, no image crate needed): `png_dimensions_reads_64x64_and_64x32`; `png_dimensions_rejects_non_png_bytes`; `import_rejects_128x128_with_the_plain_message`; `import_rejects_a_file_over_one_mib`; `import_rejects_an_empty_or_too_long_name`; `import_copies_the_file_and_writes_the_index`; `list_is_newest_first`; `rename_and_set_model_update_the_entry`; `delete_removes_the_file_and_the_entry`; `read_png_returns_the_stored_bytes`; `unknown_id_is_a_plain_error`; `a_missing_index_means_an_empty_library`; `a_broken_index_is_an_error_that_keeps_the_pngs` (it must never silently delete skins).
-- [ ] **Step 2: Run `cargo test skins` and confirm failure.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: `cargo test skins` passes. Commit** `B2: skin library engine`.
+- [x] **Step 1: Write the failing tests** (build small PNG byte arrays in the tests by writing the signature and an IHDR chunk, no image crate needed): `png_dimensions_reads_64x64_and_64x32`; `png_dimensions_rejects_non_png_bytes`; `import_rejects_128x128_with_the_plain_message`; `import_rejects_a_file_over_one_mib`; `import_rejects_an_empty_or_too_long_name`; `import_copies_the_file_and_writes_the_index`; `list_is_newest_first`; `rename_and_set_model_update_the_entry`; `delete_removes_the_file_and_the_entry`; `read_png_returns_the_stored_bytes`; `unknown_id_is_a_plain_error`; `a_missing_index_means_an_empty_library`; `a_broken_index_is_an_error_that_keeps_the_pngs` (it must never silently delete skins).
+- [x] **Step 2: Run `cargo test skins` and confirm failure.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: `cargo test skins` passes. Commit** `B2: skin library engine`.
 
 ---
 
