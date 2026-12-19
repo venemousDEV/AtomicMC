@@ -5,9 +5,9 @@ import { useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 
+import HoldButton from "@/components/reactbits/HoldButton";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -59,15 +59,8 @@ export function DeleteConfirmDialog({ instance, onClose, onDeleted }: DeleteConf
           <AlertDialogCancel autoFocus disabled={deleting}>
             Cancel
           </AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            disabled={deleting}
-            onClick={(event) => {
-              // Keep the dialog open until the deletion finished or errored.
-              event.preventDefault();
-              void handleConfirm();
-            }}
-          >
+          {/* Deleting an instance wipes its worlds, so it takes a 1s hold. */}
+          <HoldButton disabled={deleting} onHold={() => void handleConfirm()}>
             {deleting ? (
               <>
                 <LoaderCircle className="animate-spin" strokeWidth={1.75} />
@@ -76,7 +69,7 @@ export function DeleteConfirmDialog({ instance, onClose, onDeleted }: DeleteConf
             ) : (
               "Delete instance"
             )}
-          </AlertDialogAction>
+          </HoldButton>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

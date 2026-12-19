@@ -5,9 +5,9 @@ import { useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 
+import HoldButton from "@/components/reactbits/HoldButton";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -60,15 +60,7 @@ export function DeleteGroupDialog({ group, onClose, onDeleted }: DeleteGroupDial
           <AlertDialogCancel autoFocus disabled={deleting}>
             Cancel
           </AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            disabled={deleting}
-            onClick={(event) => {
-              // Keep the dialog open until the deletion finished or errored.
-              event.preventDefault();
-              void handleConfirm();
-            }}
-          >
+          <HoldButton disabled={deleting} onHold={() => void handleConfirm()}>
             {deleting ? (
               <>
                 <LoaderCircle className="animate-spin" strokeWidth={1.75} />
@@ -77,7 +69,7 @@ export function DeleteGroupDialog({ group, onClose, onDeleted }: DeleteGroupDial
             ) : (
               "Delete group"
             )}
-          </AlertDialogAction>
+          </HoldButton>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

@@ -14,9 +14,9 @@ import {
   PACK_TABLE_COLUMNS,
   PackListTable,
 } from "@/components/instances/PackListTable";
+import HoldButton from "@/components/reactbits/HoldButton";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -314,15 +314,7 @@ export function PacksPanel({ instance, kind }: PacksPanelProps) {
             <AlertDialogCancel autoFocus disabled={removing}>
               Cancel
             </AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={removing}
-              onClick={(event) => {
-                // Keep the dialog open until the removal finished or failed.
-                event.preventDefault();
-                void handleRemove();
-              }}
-            >
+            <HoldButton disabled={removing} onHold={() => void handleRemove()}>
               {removing ? (
                 <>
                   <LoaderCircle
@@ -335,7 +327,7 @@ export function PacksPanel({ instance, kind }: PacksPanelProps) {
               ) : (
                 "Remove"
               )}
-            </AlertDialogAction>
+            </HoldButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

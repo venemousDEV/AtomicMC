@@ -18,9 +18,9 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { WorldsServersHeader } from "@/components/instances/WorldsServersHeader";
 import { formatLastPlayed } from "@/components/instances/instanceFormat";
+import HoldButton from "@/components/reactbits/HoldButton";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -387,12 +387,9 @@ export function WorldsPanel({ instance, onPlay, playing }: WorldsPanelProps) {
             <AlertDialogCancel autoFocus disabled={busyFolder !== null}>
               Cancel
             </AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
+            <HoldButton
               disabled={busyFolder !== null}
-              onClick={(event) => {
-                // Keep the dialog open until the deletion finished or errored.
-                event.preventDefault();
+              onHold={() => {
                 if (deleting !== null) void handleDelete(deleting);
               }}
             >
@@ -408,7 +405,7 @@ export function WorldsPanel({ instance, onPlay, playing }: WorldsPanelProps) {
               ) : (
                 "Delete"
               )}
-            </AlertDialogAction>
+            </HoldButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

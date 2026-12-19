@@ -16,9 +16,9 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { ScreenshotThumb } from "@/components/instances/ScreenshotThumb";
 import { ScreenshotViewerDialog } from "@/components/instances/ScreenshotViewerDialog";
+import HoldButton from "@/components/reactbits/HoldButton";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -437,15 +437,7 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
             <AlertDialogCancel autoFocus disabled={deleting}>
               Cancel
             </AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={deleting}
-              onClick={(event) => {
-                // Keep the dialog open until the deletion finished or failed.
-                event.preventDefault();
-                void handleDelete();
-              }}
-            >
+            <HoldButton disabled={deleting} onHold={() => void handleDelete()}>
               {deleting ? (
                 <>
                   <LoaderCircle
@@ -458,7 +450,7 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
               ) : (
                 "Delete"
               )}
-            </AlertDialogAction>
+            </HoldButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

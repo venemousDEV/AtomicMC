@@ -20,9 +20,9 @@ import { cn } from "cn";
 
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
+import HoldButton from "@/components/reactbits/HoldButton";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -711,15 +711,7 @@ export function ModsPanel({ instance, onCountChange }: ModsPanelProps) {
             <AlertDialogCancel autoFocus disabled={removing}>
               Cancel
             </AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={removing}
-              onClick={(event) => {
-                // Keep the dialog open until the removal finished or failed.
-                event.preventDefault();
-                void handleRemove();
-              }}
-            >
+            <HoldButton disabled={removing} onHold={() => void handleRemove()}>
               {removing ? (
                 <>
                   <LoaderCircle
@@ -732,7 +724,7 @@ export function ModsPanel({ instance, onCountChange }: ModsPanelProps) {
               ) : (
                 "Remove"
               )}
-            </AlertDialogAction>
+            </HoldButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

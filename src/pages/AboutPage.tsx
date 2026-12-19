@@ -4,7 +4,6 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
-  AlertCircle,
   CheckCircle2,
   Download,
   FolderOpen,
@@ -18,6 +17,7 @@ import { toast } from "sonner";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { UpdateDialog, type UpdateDialogPhase } from "@/components/about/UpdateDialog";
+import LatticeLoader from "@/components/reactbits/LatticeLoader";
 import { AppLogoMark } from "@/components/shell/AppLogo";
 import { Button } from "@/components/ui/button";
 import { useDelayedLoading } from "@/hooks/useDelayedLoading";
@@ -172,28 +172,50 @@ export default function AboutPage() {
 
   /** Status line content for the current update-check state. */
   function renderStatus(): ReactNode {
+    // Checking, up to date and failed share one status glyph: the lattice
+    // loader runs a wave while checking, then resolves to a check mark or a
+    // cross in the done/error colour. The page's own live region announces it.
     if (checkError !== null) {
       return (
-        <>
-          <AlertCircle className="size-4 shrink-0 text-danger" aria-hidden />
-          <span className="text-danger">Couldn't check for updates</span>
-        </>
+        <LatticeLoader
+          status="error"
+          grid={3}
+          cellSize={4}
+          gap={2}
+          label="Checking for updates…"
+          doneLabel="You are up to date"
+          errorLabel="Couldn't check for updates"
+          announce={false}
+          className="text-danger"
+        />
       );
     }
     if (checkState === "checking") {
       return (
-        <>
-          <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden />
-          <span>Checking for updates…</span>
-        </>
+        <LatticeLoader
+          status="working"
+          grid={3}
+          cellSize={4}
+          gap={2}
+          label="Checking for updates…"
+          doneLabel="You are up to date"
+          errorLabel="Couldn't check for updates"
+          announce={false}
+        />
       );
     }
     if (checkState === "upToDate") {
       return (
-        <>
-          <CheckCircle2 className="size-4 shrink-0 text-primary" aria-hidden />
-          <span>You are up to date</span>
-        </>
+        <LatticeLoader
+          status="done"
+          grid={3}
+          cellSize={4}
+          gap={2}
+          label="Checking for updates…"
+          doneLabel="You are up to date"
+          errorLabel="Couldn't check for updates"
+          announce={false}
+        />
       );
     }
     if (checkState === "available" && update !== null) {

@@ -18,9 +18,9 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { ServerFormSlideOver } from "@/components/instances/ServerFormSlideOver";
 import { WorldsServersHeader } from "@/components/instances/WorldsServersHeader";
+import HoldButton from "@/components/reactbits/HoldButton";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -387,15 +387,7 @@ export function ServersPanel({ instance }: ServersPanelProps) {
             <AlertDialogCancel autoFocus disabled={removing}>
               Cancel
             </AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={removing}
-              onClick={(event) => {
-                // Keep the dialog open until the removal finished or failed.
-                event.preventDefault();
-                void handleRemove();
-              }}
-            >
+            <HoldButton disabled={removing} onHold={() => void handleRemove()}>
               {removing ? (
                 <>
                   <LoaderCircle
@@ -408,7 +400,7 @@ export function ServersPanel({ instance }: ServersPanelProps) {
               ) : (
                 "Remove server"
               )}
-            </AlertDialogAction>
+            </HoldButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

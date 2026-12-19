@@ -11,9 +11,9 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { SkinCard } from "@/components/accounts/SkinCard";
+import HoldButton from "@/components/reactbits/HoldButton";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -439,15 +439,7 @@ export function SkinsSection({ offlineAccounts }: SkinsSectionProps) {
             <AlertDialogCancel autoFocus disabled={deleting}>
               {t("common.cancel")}
             </AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={deleting}
-              onClick={(event) => {
-                // Keep the dialog open until the delete finished or errored.
-                event.preventDefault();
-                void handleDelete();
-              }}
-            >
+            <HoldButton disabled={deleting} onHold={() => void handleDelete()}>
               {deleting ? (
                 <>
                   <LoaderCircle
@@ -460,7 +452,7 @@ export function SkinsSection({ offlineAccounts }: SkinsSectionProps) {
               ) : (
                 t("skins.delete")
               )}
-            </AlertDialogAction>
+            </HoldButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

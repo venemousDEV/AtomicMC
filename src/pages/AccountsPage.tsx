@@ -13,9 +13,9 @@ import { AccountRow } from "@/components/accounts/AccountRow";
 import { AddAuthlibAccountSlideOver } from "@/components/accounts/AddAuthlibAccountSlideOver";
 import { AddOfflineAccountSlideOver } from "@/components/accounts/AddOfflineAccountSlideOver";
 import { SkinsSection } from "@/components/accounts/SkinsSection";
+import HoldButton from "@/components/reactbits/HoldButton";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -244,15 +244,7 @@ export default function AccountsPage() {
             <AlertDialogCancel autoFocus disabled={removeRunning}>
               Cancel
             </AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={(event) => {
-                // Keep the dialog open until the backend answered.
-                event.preventDefault();
-                void handleRemove();
-              }}
-              disabled={removeRunning}
-            >
+            <HoldButton disabled={removeRunning} onHold={() => void handleRemove()}>
               {removeRunning ? (
                 <>
                   <LoaderCircle
@@ -268,7 +260,7 @@ export default function AccountsPage() {
                   Remove account
                 </>
               )}
-            </AlertDialogAction>
+            </HoldButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

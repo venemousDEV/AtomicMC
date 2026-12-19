@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Download, LoaderCircle, Play, Square } from "lucide-react";
 
 import { StatusBadge } from "@/components/StatusBadge";
+import ClickSpark from "@/components/reactbits/ClickSpark";
 import type { InstanceInlineProgress } from "@/components/instances/InstanceCard";
 import { InstanceTile } from "@/components/instances/InstanceTile";
 import {
@@ -168,10 +169,22 @@ export function ContinueHeroBanner({
             Install
           </Button>
         ) : (
-          <Button type="button" size="lg" onClick={() => onPlay(instance)}>
-            <Play strokeWidth={1.75} />
-            Play
-          </Button>
+          // React Bits ClickSpark: a short accent burst from the Play press,
+          // marking the one primary action of the strip.
+          <ClickSpark
+            sparkColor="var(--primary)"
+            sparkSize={10}
+            sparkRadius={24}
+            sparkCount={8}
+            sparkWidth={2}
+            duration={300}
+            easing="ease-out"
+          >
+            <Button type="button" size="lg" onClick={() => onPlay(instance)}>
+              <Play strokeWidth={1.75} />
+              Play
+            </Button>
+          </ClickSpark>
         )}
       </div>
 

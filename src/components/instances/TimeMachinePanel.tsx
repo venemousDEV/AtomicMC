@@ -19,9 +19,9 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { RestoreSnapshotDialog } from "@/components/instances/RestoreSnapshotDialog";
 import { TimelineScrubber } from "@/components/instances/TimelineScrubber";
+import HoldButton from "@/components/reactbits/HoldButton";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -696,15 +696,7 @@ export function TimeMachinePanel({
             <AlertDialogCancel autoFocus disabled={deleting}>
               {t("common.cancel")}
             </AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={deleting}
-              onClick={(event) => {
-                // Keep the dialog open until the delete finished or errored.
-                event.preventDefault();
-                void handleDelete();
-              }}
-            >
+            <HoldButton disabled={deleting} onHold={() => void handleDelete()}>
               {deleting ? (
                 <>
                   <LoaderCircle
@@ -717,7 +709,7 @@ export function TimeMachinePanel({
               ) : (
                 t("timeMachine.delete")
               )}
-            </AlertDialogAction>
+            </HoldButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

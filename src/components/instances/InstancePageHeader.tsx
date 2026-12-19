@@ -17,6 +17,7 @@ import {
   instanceTileTransitionName,
 } from "@/components/instances/instanceTint";
 import { StatusBadge } from "@/components/StatusBadge";
+import ClickSpark from "@/components/reactbits/ClickSpark";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -150,14 +151,26 @@ export function InstancePageHeader({
             Install
           </Button>
         ) : (
-          <Button type="button" size="lg" onClick={onPlay} disabled={busy}>
-            {busy ? (
-              <LoaderCircle className="animate-spin" strokeWidth={1.75} />
-            ) : (
-              <Play strokeWidth={1.75} />
-            )}
-            Play
-          </Button>
+          // React Bits ClickSpark: the Play burst in the active accent.
+          <ClickSpark
+            sparkColor="var(--primary)"
+            sparkSize={10}
+            sparkRadius={24}
+            sparkCount={8}
+            sparkWidth={2}
+            duration={300}
+            easing="ease-out"
+            disabled={busy}
+          >
+            <Button type="button" size="lg" onClick={onPlay} disabled={busy}>
+              {busy ? (
+                <LoaderCircle className="animate-spin" strokeWidth={1.75} />
+              ) : (
+                <Play strokeWidth={1.75} />
+              )}
+              Play
+            </Button>
+          </ClickSpark>
         )}
       </div>
     </header>
