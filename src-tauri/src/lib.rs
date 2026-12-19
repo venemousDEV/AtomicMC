@@ -28,6 +28,7 @@ pub mod paths;
 pub mod progress;
 pub mod shortcut;
 pub mod sharing;
+pub mod skin_apply;
 pub mod snapshots;
 pub mod skins;
 pub mod time_machine;
@@ -328,6 +329,14 @@ pub fn run() {
             commands::preview_offline_uuid,
             commands::remove_account,
             commands::set_default_account,
+            commands::list_skins,
+            commands::import_skin,
+            commands::rename_skin,
+            commands::set_skin_model,
+            commands::delete_skin,
+            commands::read_skin_png,
+            commands::list_skin_assignments,
+            commands::set_account_skin,
             commands::launch_instance,
             commands::kill_instance,
             commands::list_running_instances,

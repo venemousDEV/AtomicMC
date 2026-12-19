@@ -657,6 +657,10 @@ async fn start_game(
     // install does not cover them when the instance got its loader later.
     crate::install::install_libraries(&loader_libraries, root, cancel, progress).await?;
 
+    // Offline accounts have no skin of their own, so an assigned one is
+    // applied through a small resource pack made from this version's jar.
+    apply_skin_pack(instances_dir, instance, account, &version, root).await;
+
     let command = prepare(instances_dir, instance, account, &java, &version, auth).await?;
 
     // The pre-launch command runs before the game; if it fails, the launch
@@ -667,6 +671,59 @@ async fn start_game(
     }
 
     spawn(&command, &instance.id, app)
+}
+
+/// Writes (or removes) the AtomicMC Skin pack before a launch. Only offline
+/// accounts use the local pack; signed-in accounts get their skin from their
+/// account server, so the pack is removed for them and cannot override it.
+/// A failure here is only a warning: a cosmetic pack must not stop the game.
+async fn apply_skin_pack(
+    instances_dir: &Path,
+    instance: &Instance,
+    account: &Account,
+    version: &Version,
+    root: &Path,
+) {
+    let game_dir = crate::instance::minecraft_dir(instances_dir, &instance.id);
+    let result = if account.kind == AccountType::Offline {
+        apply_offline_skin(&game_dir, account, version, root).await
+    } else {
+        crate::skin_apply::remove_skin_pack(&game_dir).await
+    };
+    if let Err(error) = result {
+        tracing::warn!("could not update the offline skin pack: {error}");
+    }
+}
+
+/// Applies (or clears) the skin assigned to one offline account.
+async fn apply_offline_skin(
+    game_dir: &Path,
+    account: &Account,
+    version: &Version,
+    root: &Path,
+) -> Result<(), AppError> {
+    let file = crate::paths::skin_assignments_file()?;
+    let Some(skin_id) = crate::skin_apply::assigned(&file, &account.uuid).await? else {
+        return crate::skin_apply::remove_skin_pack(game_dir).await;
+    };
+    let dir = crate::paths::skins_dir()?;
+    let skin_png = match crate::skins::read_png(&dir, &skin_id).await {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            // The skin was deleted or is unreadable: never leave a stale pack
+            // behind that shows a different skin than the one assigned.
+            tracing::warn!(
+                "could not read the skin assigned to {}: {error}",
+                account.username
+            );
+            return crate::skin_apply::remove_skin_pack(game_dir).await;
+        }
+    };
+    let client_jar = root
+        .join("versions")
+        .join(&version.id)
+        .join(format!("{}.jar", version.id));
+    crate::skin_apply::write_skin_pack(game_dir, &client_jar, &skin_png).await
 }
 
 /// Ids of every instance whose game is running right now.

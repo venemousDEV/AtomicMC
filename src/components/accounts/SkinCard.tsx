@@ -1,0 +1,326 @@
+// One card in the Skins grid: a flat front view of the skin drawn on a canvas
+// from its PNG (pixelated), the name and model, the "Use for" select listing
+// the offline accounts and the card menu (Rename, Change model, Delete).
+
+import { useEffect, useRef } from "react";
+import {
+  EllipsisVertical,
+  LoaderCircle,
+  Pencil,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { useI18n } from "@/i18n";
+import type { Account } from "@/lib/accounts";
+import {
+  readSkinPng,
+  type SkinEntry,
+  type SkinModel,
+} from "@/lib/skins";
+
+/** Logical size of the flat front view: 16 x 32 skin pixels. */
+const VIEW_WIDTH = 16;
+const VIEW_HEIGHT = 32;
+/** Whole-pixel scale of the canvas backing store. */
+const SCALE = 4;
+
+interface SkinCardProps {
+  skin: SkinEntry;
+  /** Offline accounts that can use this skin. */
+  accounts: Account[];
+  /** UUIDs of the accounts currently using this skin. */
+  usedBy: string[];
+  /** True while a change for this skin is being saved. */
+  busy: boolean;
+  onRename: (skin: SkinEntry) => void;
+  onChangeModel: (skin: SkinEntry) => void;
+  onDelete: (skin: SkinEntry) => void;
+  /** `null` clears the skin from every account that uses it. */
+  onUseFor: (skin: SkinEntry, accountUuid: string | null) => void;
+}
+
+/** One skin card in the Skins section grid. */
+export function SkinCard({
+  skin,
+  accounts,
+  usedBy,
+  busy,
+  onRename,
+  onChangeModel,
+  onDelete,
+  onUseFor,
+}: SkinCardProps) {
+  const { t } = useI18n();
+  const otherModel: SkinModel = skin.model === "classic" ? "slim" : "classic";
+  const selectId = `skin-use-${skin.id}`;
+
+  // Radix Select does not allow an empty string value, so "no account" gets
+  // a sentinel that is mapped to null when picked.
+  const NONE = "__none__";
+  const currentAccount =
+    usedBy.find((uuid) => accounts.some((account) => account.uuid === uuid)) ??
+    null;
+  const selectValue = currentAccount ?? NONE;
+
+  return (
+    <article className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4">
+      <div className="relative flex h-36 items-center justify-center rounded-lg bg-muted">
+        <SkinPreview
+          skinId={skin.id}
+          model={skin.model}
+          label={t("skins.previewAlt", { name: skin.name })}
+        />
+        <div className="absolute top-1.5 right-1.5">
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    disabled={busy}
+                    aria-label={t("skins.actions", { name: skin.name })}
+                  >
+                    {busy ? (
+                      <LoaderCircle
+                        className="animate-spin"
+                        strokeWidth={1.75}
+                        aria-hidden
+                      />
+                    ) : (
+                      <EllipsisVertical strokeWidth={1.75} aria-hidden />
+                    )}
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                {t("skins.actionsShort")}
+              </TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end" className="min-w-48">
+              <DropdownMenuItem
+                disabled={busy}
+                onSelect={() => onRename(skin)}
+              >
+                <Pencil strokeWidth={1.75} aria-hidden />
+                {t("skins.rename")}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={busy}
+                onSelect={() => onChangeModel(skin)}
+              >
+                <RefreshCw strokeWidth={1.75} aria-hidden />
+                {t("skins.changeModel", {
+                  model: t(
+                    otherModel === "slim"
+                      ? "skins.model.slim"
+                      : "skins.model.classic",
+                  ),
+                })}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={busy}
+                onSelect={() => onDelete(skin)}
+              >
+                <Trash2 strokeWidth={1.75} aria-hidden />
+                {t("skins.delete")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <h3 className="truncate text-body font-medium text-foreground">
+          {skin.name}
+        </h3>
+        <p className="text-meta text-muted-foreground">
+          {t(
+            skin.model === "slim"
+              ? "skins.model.slim"
+              : "skins.model.classic",
+          )}
+        </p>
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <Label htmlFor={selectId} className="text-meta text-muted-foreground">
+          {t("skins.useFor")}
+        </Label>
+        <Select
+          value={selectValue}
+          disabled={busy || accounts.length === 0}
+          onValueChange={(value) =>
+            onUseFor(skin, value === NONE ? null : value)
+          }
+        >
+          <SelectTrigger
+            id={selectId}
+            size="sm"
+            aria-label={t("skins.useForLabel", { name: skin.name })}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NONE}>{t("skins.notUsed")}</SelectItem>
+            {accounts.map((account) => (
+              <SelectItem key={account.uuid} value={account.uuid}>
+                {account.username}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {accounts.length === 0 && (
+          <p className="text-meta text-muted-foreground">
+            {t("skins.needOfflineAccount")}
+          </p>
+        )}
+      </div>
+    </article>
+  );
+}
+
+/** Draws the flat front view of a skin from its PNG onto a canvas. */
+function SkinPreview({
+  skinId,
+  model,
+  label,
+}: {
+  skinId: string;
+  model: SkinModel;
+  label: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let url: string | null = null;
+
+    async function draw() {
+      try {
+        const bytes = await readSkinPng(skinId);
+        if (cancelled) return;
+        url = URL.createObjectURL(
+          new Blob([new Uint8Array(bytes)], { type: "image/png" }),
+        );
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        if (cancelled) return;
+        const canvas = canvasRef.current;
+        if (canvas !== null) drawSkinFront(canvas, image, model);
+      } catch (err: unknown) {
+        console.error("Could not draw the skin preview", err);
+      } finally {
+        if (url !== null) URL.revokeObjectURL(url);
+      }
+    }
+
+    void draw();
+    return () => {
+      cancelled = true;
+      if (url !== null) URL.revokeObjectURL(url);
+    };
+  }, [skinId, model]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      role="img"
+      aria-label={label}
+      width={VIEW_WIDTH * SCALE}
+      height={VIEW_HEIGHT * SCALE}
+      className="h-28 w-auto [image-rendering:pixelated]"
+    />
+  );
+}
+
+/**
+ * Paints the front faces of head, body, arms and legs onto `canvas` at 4x
+ * scale without smoothing. Skins from 1.8+ are 64x64 and store both limbs;
+ * older 64x32 skins mirror the right arm and leg for the left side.
+ */
+function drawSkinFront(
+  canvas: HTMLCanvasElement,
+  image: HTMLImageElement,
+  model: SkinModel,
+) {
+  const found = canvas.getContext("2d");
+  if (found === null) return;
+  const context: CanvasRenderingContext2D = found;
+
+  canvas.width = VIEW_WIDTH * SCALE;
+  canvas.height = VIEW_HEIGHT * SCALE;
+  context.imageSmoothingEnabled = false;
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.scale(SCALE, SCALE);
+
+  const legacy = image.naturalHeight === 32;
+  const armWidth = model === "slim" ? 3 : 4;
+
+  /** Copies one rectangle of the skin PNG to the view; `flip` mirrors it. */
+  function paint(
+    sx: number,
+    sy: number,
+    sw: number,
+    sh: number,
+    dx: number,
+    dy: number,
+    dw: number,
+    dh: number,
+    flip = false,
+  ) {
+    if (!flip) {
+      context.drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh);
+      return;
+    }
+    context.save();
+    context.translate(dx + dw, dy);
+    context.scale(-1, 1);
+    context.drawImage(image, sx, sy, sw, sh, 0, 0, dw, dh);
+    context.restore();
+  }
+
+  // Head and body (the same rectangles in both skin layouts).
+  paint(8, 8, 8, 8, 4, 0, 8, 8);
+  paint(20, 20, 8, 12, 4, 8, 8, 12);
+
+  // Right arm and right leg.
+  paint(44, 20, armWidth, 12, 4 - armWidth, 8, armWidth, 12);
+  paint(4, 20, 4, 12, 4, 20, 4, 12);
+
+  if (legacy) {
+    // 64x32: the left arm and leg are mirrors of the right ones.
+    paint(44, 20, armWidth, 12, 12, 8, armWidth, 12, true);
+    paint(4, 20, 4, 12, 8, 20, 4, 12, true);
+  } else {
+    // 64x64: the left arm and leg have their own textures.
+    paint(36, 52, armWidth, 12, 12, 8, armWidth, 12);
+    paint(20, 52, 4, 12, 8, 20, 4, 12);
+  }
+}

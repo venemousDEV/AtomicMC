@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { AccountRow } from "@/components/accounts/AccountRow";
 import { AddAuthlibAccountSlideOver } from "@/components/accounts/AddAuthlibAccountSlideOver";
 import { AddOfflineAccountSlideOver } from "@/components/accounts/AddOfflineAccountSlideOver";
+import { SkinsSection } from "@/components/accounts/SkinsSection";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -113,6 +114,7 @@ export default function AccountsPage() {
   }
 
   const accounts = view?.accounts ?? [];
+  const offlineAccounts = accounts.filter((account) => account.type === "offline");
   const defaultUuid = view?.defaultUuid ?? null;
   const microsoftCount = accounts.filter((account) => account.type === "microsoft").length;
   const authlibCount = accounts.filter((account) => account.type === "authlib").length;
@@ -197,6 +199,8 @@ export default function AccountsPage() {
           {kindParts.length > 0 ? ` (${kindParts.join(", ")})` : ""}
         </p>
       )}
+
+      <SkinsSection offlineAccounts={offlineAccounts} />
 
       <AddOfflineAccountSlideOver
         open={addOpen}

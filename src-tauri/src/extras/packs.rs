@@ -51,15 +51,35 @@ fn parse_options(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Reads the instance's options.txt (empty list when the game has not run
-/// yet and the file does not exist).
-async fn read_options(instances_dir: &Path, id: &str) -> Result<Vec<(String, String)>, AppError> {
-    let path = options_file(instances_dir, id);
-    match fs::read_to_string(&path).await {
+/// Reads one options.txt (empty list when the game has not run yet and the
+/// file does not exist).
+async fn read_options_file(path: &Path) -> Result<Vec<(String, String)>, AppError> {
+    match fs::read_to_string(path).await {
         Ok(text) => Ok(parse_options(&text)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(AppError::Io(error)),
     }
+}
+
+/// Writes options back to one options.txt, preserving order and unknown lines.
+async fn save_options_file(path: &Path, options: &[(String, String)]) -> Result<(), AppError> {
+    let mut text = options
+        .iter()
+        .map(|(key, value)| format!("{key}:{value}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    text.push('\n');
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder).await?;
+    }
+    fs::write(path, text).await?;
+    Ok(())
+}
+
+/// Reads the instance's options.txt (empty list when the game has not run
+/// yet and the file does not exist).
+async fn read_options(instances_dir: &Path, id: &str) -> Result<Vec<(String, String)>, AppError> {
+    read_options_file(&options_file(instances_dir, id)).await
 }
 
 /// Writes options back to options.txt, preserving order and unknown lines.
@@ -68,15 +88,7 @@ async fn save_options(
     id: &str,
     options: &[(String, String)],
 ) -> Result<(), AppError> {
-    let mut text = options
-        .iter()
-        .map(|(key, value)| format!("{key}:{value}"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    text.push('\n');
-    fs::create_dir_all(instance::minecraft_dir(instances_dir, id)).await?;
-    fs::write(options_file(instances_dir, id), text).await?;
-    Ok(())
+    save_options_file(&options_file(instances_dir, id), options).await
 }
 
 /// Reads an option's value, or "" when the option is missing.
@@ -212,6 +224,39 @@ pub async fn set_resource_pack_enabled(
         serde_json::to_string(&packs)?,
     );
     save_options(instances_dir, id, &options).await?;
+    tracing::info!("Resource pack '{filename}' enabled: {enabled}");
+    Ok(())
+}
+
+/// Enables or disables one file resource pack given the instance's
+/// `minecraft/` folder directly instead of its id. Used by the offline skin
+/// pack, which is written into the game folder before a launch. Nothing is
+/// written when the option already has the wanted state (so a folder without
+/// `options.txt` does not get one for a pack that is being disabled).
+pub(crate) async fn set_resource_pack_in_game_dir(
+    game_dir: &Path,
+    filename: &str,
+    enabled: bool,
+) -> Result<(), AppError> {
+    let path = game_dir.join("options.txt");
+    let mut options = read_options_file(&path).await?;
+    let entry = pack_entry(filename, false);
+    let mut packs = resource_pack_list(&options);
+    let was_present = packs.contains(&entry);
+    if enabled == was_present {
+        return Ok(());
+    }
+    if enabled {
+        packs.push(entry);
+    } else {
+        packs.retain(|pack| pack != &entry);
+    }
+    set_option(
+        &mut options,
+        "resourcePacks",
+        serde_json::to_string(&packs)?,
+    );
+    save_options_file(&path, &options).await?;
     tracing::info!("Resource pack '{filename}' enabled: {enabled}");
     Ok(())
 }

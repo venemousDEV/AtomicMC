@@ -12,7 +12,7 @@ use crate::{
     instance::{self, Instance, Loader},
     java, launch, loaders,
     meta::manifest,
-    mods, packs, paths, sharing, snapshots, time_machine,
+    mods, packs, paths, sharing, skin_apply, skins, snapshots, time_machine,
 };
 
 /// Basic info about the launcher, shown by the frontend.
@@ -521,6 +521,82 @@ pub async fn remove_account(uuid: String) -> Result<(), AppError> {
 pub async fn set_default_account(uuid: String) -> Result<(), AppError> {
     let file = paths::accounts_file()?;
     auth::set_default(&file, &uuid).await
+}
+
+// Skin library and applying skins to accounts. The library lives in `skins::`;
+// the resource pack and the account assignments live in `skin_apply::`.
+
+/// Every skin in the local library, newest first.
+#[tauri::command]
+pub async fn list_skins() -> Result<Vec<skins::SkinEntry>, AppError> {
+    let dir = paths::skins_dir()?;
+    skins::list(&dir).await
+}
+
+/// Imports a PNG skin file (64x64 or 64x32) into the library.
+#[tauri::command]
+pub async fn import_skin(
+    path: String,
+    name: String,
+    model: skins::SkinModel,
+) -> Result<skins::SkinEntry, AppError> {
+    let dir = paths::skins_dir()?;
+    skins::import(&dir, Path::new(&path), &name, model).await
+}
+
+/// Renames one skin in the library.
+#[tauri::command]
+pub async fn rename_skin(id: String, name: String) -> Result<skins::SkinEntry, AppError> {
+    let dir = paths::skins_dir()?;
+    skins::rename(&dir, &id, &name).await
+}
+
+/// Switches one skin between the Classic and Slim models.
+#[tauri::command]
+pub async fn set_skin_model(
+    id: String,
+    model: skins::SkinModel,
+) -> Result<skins::SkinEntry, AppError> {
+    let dir = paths::skins_dir()?;
+    skins::set_model(&dir, &id, model).await
+}
+
+/// Deletes one skin and forgets every account that was using it.
+#[tauri::command]
+pub async fn delete_skin(id: String) -> Result<(), AppError> {
+    let dir = paths::skins_dir()?;
+    skins::delete(&dir, &id).await?;
+    // The skin is gone, so clearing its assignments must not make the delete
+    // look failed; a leftover entry is ignored at launch anyway.
+    let file = paths::skin_assignments_file()?;
+    if let Err(error) = skin_apply::forget_skin(&file, &id).await {
+        tracing::warn!("could not clear the assignments of the deleted skin {id}: {error}");
+    }
+    Ok(())
+}
+
+/// The PNG bytes of one skin, for the preview images on the Skins screen.
+#[tauri::command]
+pub async fn read_skin_png(id: String) -> Result<Vec<u8>, AppError> {
+    let dir = paths::skins_dir()?;
+    skins::read_png(&dir, &id).await
+}
+
+/// Which skin each account uses (account UUID -> skin id).
+#[tauri::command]
+pub async fn list_skin_assignments() -> Result<skin_apply::Assignments, AppError> {
+    let file = paths::skin_assignments_file()?;
+    skin_apply::assignments(&file).await
+}
+
+/// Assigns a skin from the library to an account, or clears it (`null`).
+#[tauri::command]
+pub async fn set_account_skin(
+    account_uuid: String,
+    skin_id: Option<String>,
+) -> Result<(), AppError> {
+    let file = paths::skin_assignments_file()?;
+    skin_apply::assign(&file, &account_uuid, skin_id.as_deref()).await
 }
 
 // Mods commands: Modrinth browsing, installing and instance mod management.
