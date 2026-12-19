@@ -6,6 +6,8 @@ import { Download, LoaderCircle, Play, Square } from "lucide-react";
 
 import { StatusBadge } from "@/components/StatusBadge";
 import ClickSpark from "@/components/reactbits/ClickSpark";
+import SpotlightCard from "@/components/reactbits/SpotlightCard";
+import SpecularButton from "@/components/reactbits/SpecularButton";
 import type { InstanceInlineProgress } from "@/components/instances/InstanceCard";
 import { InstanceTile } from "@/components/instances/InstanceTile";
 import {
@@ -17,6 +19,15 @@ import { instanceTint } from "@/components/instances/instanceTint";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import type { Instance } from "@/lib/instances";
+
+// SpecularButton accepts the tint as `var(--token)`; its WebGL probe reads
+// the computed value.
+const PLAY_BUTTON_TINT = {
+  tint: "var(--primary)",
+  textColor: "var(--primary-foreground)",
+  lineColor: "var(--foreground)",
+  baseColor: "var(--primary)",
+} as const;
 
 interface ContinueHeroBannerProps {
   instance: Instance;
@@ -56,7 +67,7 @@ export function ContinueHeroBanner({
   onCancelInstall,
   onKill,
 }: ContinueHeroBannerProps) {
-  const sectionRef = useRef<HTMLElement>(null);
+  const sectionRef = useRef<HTMLDivElement>(null);
   const [runningSeconds, setRunningSeconds] = useState(0);
 
   // Count up from the moment this strip sees the game running.
@@ -94,12 +105,26 @@ export function ContinueHeroBanner({
   }
 
   return (
-    <section
-      ref={sectionRef}
-      aria-label={`Continue ${instance.name}`}
-      data-tint={instanceTint(instance.id)}
-      className="continue-strip flex flex-wrap items-center gap-4 rounded-lg border border-border p-4"
-    >
+    <div ref={sectionRef} className="min-w-0">
+      {/* React Bits SpotlightCard: a token spotlight follows the pointer over
+          the strip surface, no shadow or glare. */}
+      <SpotlightCard
+        {...{ "data-tint": instanceTint(instance.id) }}
+        aria-label={`Continue ${instance.name}`}
+        spotlightColor="var(--primary)"
+        intensity={0.1}
+        spotlightSize={280}
+        softness={0.85}
+        shape="circle"
+        borderGlow={0.5}
+        proximity={60}
+        smoothing={0.3}
+        ambient={false}
+        flare={false}
+        grain={0}
+        theme="dark"
+        className="continue-strip flex flex-wrap items-center gap-4 rounded-lg border border-border p-4"
+      >
       <button
         type="button"
         onClick={handleOpen}
@@ -180,10 +205,16 @@ export function ContinueHeroBanner({
             duration={300}
             easing="ease-out"
           >
-            <Button type="button" size="lg" onClick={() => onPlay(instance)}>
+            {/* React Bits SpecularButton: the strip's primary Play action. */}
+            <SpecularButton
+              size="lg"
+              radius={8}
+              onClick={() => onPlay(instance)}
+              {...PLAY_BUTTON_TINT}
+            >
               <Play strokeWidth={1.75} />
               Play
-            </Button>
+            </SpecularButton>
           </ClickSpark>
         )}
       </div>
@@ -210,6 +241,7 @@ export function ContinueHeroBanner({
           </div>
         </div>
       </div>
-    </section>
+      </SpotlightCard>
+    </div>
   );
 }

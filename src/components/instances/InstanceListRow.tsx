@@ -185,7 +185,7 @@ export function InstanceListRow({
       }}
       onDragEnd={onDragEnd}
       className={cn(
-        "inst-table-row cursor-pointer outline-none",
+        "inst-table-row w-full cursor-pointer outline-none",
         "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
         dragging && "opacity-40",
       )}

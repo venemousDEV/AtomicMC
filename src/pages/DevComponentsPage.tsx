@@ -59,7 +59,10 @@ import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import BorderGlow from "@/components/reactbits/BorderGlow"
+import GlareHover from "@/components/reactbits/GlareHover"
 import GooeyNav from "@/components/reactbits/GooeyNav"
+import StarBorder from "@/components/reactbits/StarBorder"
 import { applyReducedMotion, isReducedMotion, subscribeReducedMotion } from "@/lib/motion"
 import { applyTheme, getResolvedTheme, subscribeTheme, type ResolvedTheme } from "@/lib/theme"
 
@@ -508,6 +511,56 @@ export default function DevComponentsPage() {
         <p className="text-meta text-muted-foreground">
           Selected: {["Overview", "Mods", "Packs", "Worlds"][gooeyIndex]}
         </p>
+      </SettingsSection>
+
+      <SettingsSection
+        title="React Bits · BorderGlow"
+        description="Gallery-only demos of wave 2 components. The real surfaces keep flat tokens."
+      >
+        <div className="flex flex-wrap items-start gap-6">
+          <BorderGlow
+            backgroundColor="var(--card)"
+            borderRadius={12}
+            edgeSensitivity={25}
+            glowRadius={20}
+            glowIntensity={0.5}
+            fillOpacity={0.25}
+            colors={["#a78bfa", "#f472b6", "#38bdf8"]}
+            className="min-w-56"
+          >
+            <div className="flex min-h-28 items-center px-5 py-4 text-secondary text-foreground">
+              Move the pointer toward the edge
+            </div>
+          </BorderGlow>
+
+          <GlareHover
+            width="240px"
+            height="112px"
+            background="var(--card)"
+            borderColor="var(--border)"
+            borderRadius="12px"
+            glareColor="#ffffff"
+            glareOpacity={0.25}
+            glareSize={24}
+            variant="streak"
+            className="grid place-items-center border border-border text-secondary text-foreground"
+          >
+            Hover for a sheen
+          </GlareHover>
+
+          <StarBorder
+            as="button"
+            onClick={() => toast("StarBorder clicked")}
+            radius={8}
+            duration={3}
+            thickness={1}
+            glow={0.5}
+            sparkle
+            theme="dark"
+          >
+            StarBorder action
+          </StarBorder>
+        </div>
       </SettingsSection>
 
       <SettingsSection title="Empty and error states" description="No illustration, one clear action.">

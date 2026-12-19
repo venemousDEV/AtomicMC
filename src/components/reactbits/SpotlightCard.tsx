@@ -1,6 +1,15 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/SpotlightCard-TS-TW).
+// Local changes for AtomicMC:
+// - surface, rim and spotlight colours are design tokens (no drop shadow,
+//   no hard-coded palettes); the card has no built-in radius or padding so the
+//   caller keeps its own layout
+// - honours the in-app Reduce animations switch alongside
+//   `prefers-reduced-motion`
+
 import React, { useEffect, useRef } from 'react';
+import { isReducedMotion } from '@/lib/motion';
 
 export type SpotlightShape = 'circle' | 'beam';
 
@@ -37,20 +46,20 @@ type Settings = {
 
 const THEMES: Record<'dark' | 'light', Palette> = {
   dark: {
-    surface: '#111111',
-    border: 'rgba(255, 255, 255, 0.08)',
-    shadow: '0 24px 48px -24px rgba(0, 0, 0, 0.6)',
-    light: '#ffffff',
+    surface: 'var(--card)',
+    border: 'var(--border)',
+    shadow: 'none',
+    light: 'var(--foreground)',
     fill: 1,
     edge: 1
   },
   light: {
-    surface: '#ffffff',
-    border: 'rgba(24, 24, 27, 0.1)',
-    shadow: '0 1px 2px rgba(24, 24, 27, 0.04), 0 18px 40px -20px rgba(24, 24, 27, 0.16)',
-    light: '#18181b',
-    fill: 0.28,
-    edge: 0.7
+    surface: 'var(--card)',
+    border: 'var(--border)',
+    shadow: 'none',
+    light: 'var(--foreground)',
+    fill: 1,
+    edge: 1
   }
 };
 
@@ -78,7 +87,7 @@ const falloff = (color: string, softness: number) => {
 };
 
 const CARD =
-  'relative isolate overflow-hidden rounded-3xl p-8 [background-color:var(--spotlight-card-surface)] [box-shadow:var(--spotlight-card-shadow)]';
+  'relative isolate overflow-hidden [background-color:var(--spotlight-card-surface)]';
 
 const SpotlightCard = ({
   children,
@@ -133,7 +142,8 @@ const SpotlightCard = ({
     const edge = edgeRef.current;
     if (!root || !light || !noise || !edge) return undefined;
 
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const reduce =
+      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion();
     const state = { x: 0, y: 0, presence: 0, flare: 0, time: Math.random() * 60, pressed: false, visible: true };
     const pointer = { x: 0, y: 0, active: false };
     const drawn = { light: '', edge: '', noise: '' };

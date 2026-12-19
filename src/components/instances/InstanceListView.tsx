@@ -4,6 +4,7 @@
 import type { InstanceInlineProgress } from "@/components/instances/InstanceCard";
 import { InstanceGroupHeader } from "@/components/instances/InstanceGroupHeader";
 import { InstanceListRow } from "@/components/instances/InstanceListRow";
+import AnimatedList from "@/components/reactbits/AnimatedList";
 import { DataTableFrame } from "@/components/ui/data-table";
 import type { Instance } from "@/lib/instances";
 
@@ -159,7 +160,14 @@ export function InstanceListView({
                     No instances in this group
                   </p>
                 ) : (
-                  section.instances.map((instance) => {
+                  <AnimatedList
+                    items={section.instances.map((instance) => ({
+                      id: instance.id,
+                      title: instance.name,
+                    }))}
+                    renderItem={(_item, index) => {
+                      const instance = section.instances[index];
+
                     const enterIndex = rowIndex++;
                     const inlineProgress =
                       activeJob !== null && activeJob.instanceId === instance.id
@@ -201,7 +209,20 @@ export function InstanceListView({
                         onRenameSave={onRenameSave}
                       />
                     );
-                  })
+                    }}
+                    selectable={false}
+                    animation="fade"
+                    stagger={0}
+                    showGradients={false}
+                    displayScrollbar={false}
+                    frame={false}
+                    radius={0}
+                    gap={0}
+                    width="100%"
+                    maxHeight="none"
+                    className="rounded-none [&>div]:overflow-visible [&>div]:p-0"
+                  />
+
                 )}
               </div>
             </div>

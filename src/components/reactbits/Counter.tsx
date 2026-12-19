@@ -1,5 +1,12 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/Counter-TS-TW).
+// Local changes for AtomicMC:
+// - no motion blur (the SVG blur filter is off by default), no overshoot
+//   (`bounce` defaults to 0) and no `will-change`
+// - honours the in-app Reduce animations switch alongside
+//   `prefers-reduced-motion` (the number snaps to its value)
+
 import {
   useEffect,
   useId,
@@ -10,6 +17,7 @@ import {
   type CSSProperties,
   type ReactNode
 } from 'react';
+import { isReducedMotion } from '@/lib/motion';
 
 export interface CounterProps {
   value?: number;
@@ -91,7 +99,7 @@ const SIZER = 'invisible';
 const WINDOW =
   'pointer-events-none absolute top-[calc(var(--counter-fade,0em)*-1)] right-0 bottom-[calc(var(--counter-fade,0em)*-1)] left-0 overflow-hidden';
 const STRIP = 'absolute inset-0';
-const NUMERAL = 'absolute inset-0 flex items-center justify-center will-change-transform';
+const NUMERAL = 'absolute inset-0 flex items-center justify-center';
 const SYMBOL =
   'relative inline-flex justify-center mx-[calc(var(--counter-gap,0px)/2*var(--counter-shown,1))] opacity-[var(--counter-shown,1)] [clip-path:inset(-0.5em_0)]';
 const SYMBOL_TEXT = 'inline-block whitespace-pre';
@@ -114,7 +122,8 @@ const mod = (value: number, base: number) => ((value % base) + base) % base;
 const wrap = (offset: number) => mod(offset + 5, 10) - 5;
 
 const prefersReduced = () =>
-  typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+  typeof window !== 'undefined' &&
+  ((window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion());
 
 const stepBetween = (from: number, to: number, direction: string) => {
   const up = mod(to - from, 10);
@@ -213,9 +222,9 @@ function Counter({
   suffix,
   direction = 'auto',
   duration = 0.7,
-  bounce = 0.2,
+  bounce = 0,
   stagger = 0.04,
-  motionBlur = true,
+  motionBlur = false,
   intro = true,
   fade = 0.3,
   fontSize = 100,

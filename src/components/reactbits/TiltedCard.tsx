@@ -1,5 +1,15 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/TiltedCard-TS-TW).
+// Local changes for AtomicMC:
+// - flat token styling: no backdrop glare, edge gradients or blurred drop
+//   shadow, and the rim is a hairline border
+// - honours the in-app Reduce animations switch alongside
+//   `prefers-reduced-motion`
+// - pointer motion over an element marked `data-no-tilt` (the Play button on
+//   instance cards) settles the card back to flat so the control stays steady
+
+import { isReducedMotion } from '@/lib/motion';
 import {
   useEffect,
   useRef,
@@ -84,19 +94,6 @@ const FLIP_THRESHOLD = 6;
 const LAYER_TRANSFORM =
   'translate3d(calc(var(--tc-px, 0) * var(--tc-depth, 0) * 1px), calc(var(--tc-py, 0) * var(--tc-depth, 0) * 1px), 0)';
 
-const GLARE_STYLE: CSSProperties = {
-  background:
-    'radial-gradient(farthest-corner circle at var(--tc-gx, 50%) var(--tc-gy, 50%), rgba(var(--tc-glare-rgb, 255, 255, 255), calc(var(--tc-glare, 0) * 0.34)) 0%, rgba(var(--tc-glare-rgb, 255, 255, 255), calc(var(--tc-glare, 0) * 0.331)) 9%, rgba(var(--tc-glare-rgb, 255, 255, 255), calc(var(--tc-glare, 0) * 0.285)) 18%, rgba(var(--tc-glare-rgb, 255, 255, 255), calc(var(--tc-glare, 0) * 0.202)) 27%, rgba(var(--tc-glare-rgb, 255, 255, 255), calc(var(--tc-glare, 0) * 0.108)) 36%, rgba(var(--tc-glare-rgb, 255, 255, 255), calc(var(--tc-glare, 0) * 0.035)) 45%, rgba(var(--tc-glare-rgb, 255, 255, 255), calc(var(--tc-glare, 0) * 0.003)) 54%, rgba(var(--tc-glare-rgb, 255, 255, 255), 0) 60%)'
-};
-
-const EDGE_STYLE: CSSProperties = {
-  background:
-    'radial-gradient(farthest-side circle at var(--tc-gx, 50%) var(--tc-gy, 50%), rgba(var(--tc-glare-rgb, 255, 255, 255), calc(var(--tc-glare, 0) * 0.85)) 0%, rgba(var(--tc-glare-rgb, 255, 255, 255), calc(var(--tc-glare, 0) * 0.71)) 18%, rgba(var(--tc-glare-rgb, 255, 255, 255), calc(var(--tc-glare, 0) * 0.43)) 36%, rgba(var(--tc-glare-rgb, 255, 255, 255), calc(var(--tc-glare, 0) * 0.16)) 54%, rgba(var(--tc-glare-rgb, 255, 255, 255), calc(var(--tc-glare, 0) * 0.02)) 72%, rgba(var(--tc-glare-rgb, 255, 255, 255), 0) 85%)',
-  WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-  WebkitMaskComposite: 'xor',
-  mask: 'linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0)'
-};
-
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 const parseColor = (value: string): number[] | null => {
@@ -151,7 +148,7 @@ const TiltedCard = ({
   containerWidth = '100%',
   imageHeight = '300px',
   imageWidth = '300px',
-  scaleOnHover = 1.05,
+  scaleOnHover = 1,
   rotateAmplitude = 12,
   showTooltip = true,
   overlayContent = null,
@@ -165,9 +162,9 @@ const TiltedCard = ({
   radius = 15,
   perspective = 800,
   smoothness = 0.6,
-  glare = 0.5,
+  glare = 0,
   glareColor = '#ffffff',
-  shadow = 0.5,
+  shadow = 0,
   parallax = 1,
   axis = 'both',
   reverse = false,
@@ -182,7 +179,6 @@ const TiltedCard = ({
 }: TiltedCardProps) => {
   const figureRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const shadowRef = useRef<HTMLDivElement>(null);
   const captionRef = useRef<HTMLElement>(null);
   const wakeRef = useRef<(() => void) | null>(null);
   const flipRef = useRef<(() => boolean) | null>(null);
@@ -221,7 +217,8 @@ const TiltedCard = ({
     const body = bodyRef.current;
     if (!figure || !body) return;
 
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced =
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches || isReducedMotion();
     const coarse = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
     const state = {
       rx: 0,
@@ -340,17 +337,6 @@ const TiltedCard = ({
         (s.glare * Math.max(state.lift, energy) * (opacity < 1 ? smoother(opacity) : 1)).toFixed(3)
       );
 
-      const shade = shadowRef.current;
-      if (shade) {
-        const strength = s.shadow * (opacity < 1 ? smoother(opacity) : 1);
-        const offsetX = -Math.sin(radiansY) * 22;
-        const offsetY = 12 + 16 * state.lift + Math.sin(radiansX) * 18 - state.ty * 0.6;
-        const turn = Math.abs(Math.cos((state.flip * Math.PI) / 180));
-        const spread = scale * (0.86 + 0.04 * state.lift);
-        shade.style.transform = `translate3d(${offsetX.toFixed(2)}px, ${offsetY.toFixed(2)}px, 0) scale(${(spread * (0.2 + 0.8 * turn)).toFixed(4)}, ${spread.toFixed(4)})`;
-        shade.style.opacity = (strength * (0.6 + 0.4 * state.lift)).toFixed(3);
-      }
-
       const caption = captionRef.current;
       if (caption) {
         const show = s.tooltip && hovering ? 1 : 0;
@@ -394,8 +380,9 @@ const TiltedCard = ({
       pointer.last = now;
       pointer.x = spot.x;
       pointer.y = spot.y;
-      pointer.nx = clamp((spot.x - spot.width / 2) / (spot.width / 2), -1, 1);
-      pointer.ny = clamp((spot.y - spot.height / 2) / (spot.height / 2), -1, 1);
+      const held = event.target instanceof Element && event.target.closest('[data-no-tilt]');
+      pointer.nx = held ? 0 : clamp((spot.x - spot.width / 2) / (spot.width / 2), -1, 1);
+      pointer.ny = held ? 0 : clamp((spot.y - spot.height / 2) / (spot.height / 2), -1, 1);
     };
 
     const onEnter = (event: PointerEvent) => {
@@ -595,12 +582,6 @@ const TiltedCard = ({
       onKeyDown={onKeyDown}
     >
       <div
-        ref={shadowRef}
-        className="pointer-events-none absolute inset-0 m-auto max-h-full max-w-full bg-[var(--tc-shadow-color,rgba(0,0,0,0.55))] opacity-0 blur-[20px] will-change-[transform,opacity]"
-        aria-hidden="true"
-        style={{ width: toLength(imageWidth), height: toLength(imageHeight), borderRadius: corner }}
-      />
-      <div
         ref={bodyRef}
         className="relative max-h-full max-w-full [transform-style:preserve-3d]"
         style={
@@ -612,7 +593,7 @@ const TiltedCard = ({
           } as CSSProperties
         }
       >
-        <div className="tilted-card__face tilted-card__front absolute inset-0 isolate overflow-hidden rounded-[var(--tc-radius)] [backface-visibility:hidden] [-webkit-backface-visibility:hidden]">
+        <div className={`tilted-card__face tilted-card__front isolate overflow-hidden rounded-[var(--tc-radius)] [backface-visibility:hidden] [-webkit-backface-visibility:hidden] ${imageSrc ? 'absolute inset-0' : 'relative h-full w-full'}`}>
           {imageSrc && (
             <img
               className="pointer-events-none absolute block max-w-none object-cover"
@@ -633,17 +614,7 @@ const TiltedCard = ({
           )}
           {children}
           <span
-            className="pointer-events-none absolute inset-0 z-[5] mix-blend-screen"
-            style={GLARE_STYLE}
-            aria-hidden="true"
-          />
-          <span
-            className="tilted-card__rim pointer-events-none absolute inset-0 z-[6] rounded-[inherit] shadow-[inset_0_0_0_1px_var(--tc-rim-color,rgba(255,255,255,0.08)),inset_0_1px_0_var(--tc-rim-light,rgba(255,255,255,0.12))] group-focus-visible:shadow-[inset_0_0_0_2px_rgba(255,255,255,0.7),inset_0_0_0_3px_rgba(0,0,0,0.35)]"
-            aria-hidden="true"
-          />
-          <span
-            className="pointer-events-none absolute inset-0 z-[7] box-border rounded-[inherit] p-px"
-            style={EDGE_STYLE}
+            className="tilted-card__rim pointer-events-none absolute inset-0 z-[6] rounded-[inherit] border border-[color:var(--border)]"
             aria-hidden="true"
           />
         </div>
@@ -654,17 +625,7 @@ const TiltedCard = ({
           >
             {backContent}
             <span
-              className="pointer-events-none absolute inset-0 z-[5] mix-blend-screen"
-              style={GLARE_STYLE}
-              aria-hidden="true"
-            />
-            <span
-              className="tilted-card__rim pointer-events-none absolute inset-0 z-[6] rounded-[inherit] shadow-[inset_0_0_0_1px_var(--tc-rim-color,rgba(255,255,255,0.08)),inset_0_1px_0_var(--tc-rim-light,rgba(255,255,255,0.12))] group-focus-visible:shadow-[inset_0_0_0_2px_rgba(255,255,255,0.7),inset_0_0_0_3px_rgba(0,0,0,0.35)]"
-              aria-hidden="true"
-            />
-            <span
-              className="pointer-events-none absolute inset-0 z-[7] box-border rounded-[inherit] p-px"
-              style={EDGE_STYLE}
+              className="tilted-card__rim pointer-events-none absolute inset-0 z-[6] rounded-[inherit] border border-[color:var(--border)]"
               aria-hidden="true"
             />
           </div>
@@ -681,7 +642,7 @@ const TiltedCard = ({
       {showTooltip && captionText && (
         <figcaption
           ref={captionRef}
-          className="pointer-events-none absolute left-0 top-0 z-[3] ml-3.5 mt-4 whitespace-nowrap rounded-[7px] bg-white px-[9px] py-[5px] text-[12px] font-medium leading-4 text-[#18181b] opacity-0 shadow-[0_0_0_1px_rgba(24,24,27,0.08),0_8px_18px_-8px_rgba(0,0,0,0.45)] [transform-origin:0_0] will-change-[transform,opacity]"
+          className="pointer-events-none absolute left-0 top-0 z-[3] ml-3.5 mt-4 whitespace-nowrap rounded-md border border-border bg-foreground px-[9px] py-[5px] text-[12px] font-medium leading-4 text-background opacity-0 [transform-origin:0_0]"
         >
           {captionText}
         </figcaption>

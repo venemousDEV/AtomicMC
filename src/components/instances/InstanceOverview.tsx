@@ -1,7 +1,7 @@
 // Overview tab for one instance: the key facts about the instance, its game
 // folder, autosaving notes, quick actions and recently played worlds.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Copy,
   FileArchive,
@@ -18,8 +18,8 @@ import { ErrorState } from "@/components/ErrorState";
 import {
   formatLastPlayed,
   formatLoaderName,
-  formatPlayTime,
 } from "@/components/instances/instanceFormat";
+import Counter from "@/components/reactbits/Counter";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -59,7 +59,7 @@ function formatCreatedDate(timestamp: number): string {
 }
 
 /** One label/value row of the overview facts. */
-function InfoRow({ label, value }: { label: string; value: string }) {
+function InfoRow({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-4 border-t border-border py-3 first:border-t-0">
       <span className="shrink-0 text-secondary text-muted-foreground">{label}</span>
@@ -200,7 +200,37 @@ export function InstanceOverview({
         <InfoRow label="Last played" value={formatLastPlayed(instance.lastPlayed)} />
         <InfoRow
           label="Play time"
-          value={formatPlayTime(instance.playTime) || "Not played yet"}
+          value={
+            instance.playTime > 0 ? (
+              instance.playTime >= 3600 ? (
+                // React Bits Counter: hours played rolls up to the total.
+                <Counter
+                  value={instance.playTime / 3600}
+                  decimals={instance.playTime >= 36000 ? 0 : 1}
+                  duration={0.4}
+                  bounce={0}
+                  fontSize="inherit"
+                  fontWeight="inherit"
+                  textColor="inherit"
+                  intro={false}
+                  suffix=" hours played"
+                />
+              ) : (
+                <Counter
+                  value={Math.max(1, Math.floor(instance.playTime / 60))}
+                  duration={0.4}
+                  bounce={0}
+                  fontSize="inherit"
+                  fontWeight="inherit"
+                  textColor="inherit"
+                  intro={false}
+                  suffix=" minutes played"
+                />
+              )
+            ) : (
+              "Not played yet"
+            )
+          }
         />
         <InfoRow label="Created" value={formatCreatedDate(instance.created)} />
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-3">

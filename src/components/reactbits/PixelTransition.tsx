@@ -1,6 +1,17 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/PixelTransition-TS-TW).
+// Local changes for AtomicMC:
+// - root fills its container (`w-full`, 8px radius) so it can act as a view
+//   wipe; callers pass className/style for size and aspect ratio
+// - controlled use (`active` set) is decorative: no focus ring, keyboard
+//   handler or pointer state changes
+// - honours both `prefers-reduced-motion` and the in-app Reduce animations
+//   switch (instant swap via `isReducedMotion`)
+// - default pixel colours come from the caller; no shadows or blur
+
 import React, { useEffect, useRef } from 'react';
+import { isReducedMotion } from '@/lib/motion';
 
 export type PixelTransitionPattern = 'random' | 'dither' | 'ripple' | 'wipe';
 export type PixelTransitionAnimation = 'pop' | 'grow' | 'fade';
@@ -36,7 +47,7 @@ const PATTERNS: PixelTransitionPattern[] = ['random', 'dither', 'ripple', 'wipe'
 const ANIMATIONS: PixelTransitionAnimation[] = ['pop', 'grow', 'fade'];
 const SHAPES: PixelTransitionShape[] = ['square', 'rounded', 'circle'];
 const ROOT =
-  'relative isolate w-[300px] max-w-full overflow-hidden rounded-[16px] [-webkit-tap-highlight-color:transparent] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-current';
+  'relative isolate w-full max-w-full overflow-hidden rounded-lg [-webkit-tap-highlight-color:transparent]';
 const LAYER = 'absolute inset-0';
 const PIXELS = 'pointer-events-none absolute inset-0 z-[1] block h-full w-full';
 
@@ -113,7 +124,8 @@ function PixelTransition({
     probe.width = 1;
     probe.height = 1;
     const probeCtx = probe.getContext('2d', { willReadFrequently: true });
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const reduce =
+      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion();
     const state = {
       progress: 0,
       base: initialRef.current,
@@ -338,11 +350,11 @@ function PixelTransition({
 
   const hover = trigger !== 'click';
 
+  const controlled = active !== undefined;
   const request = (next: boolean, point: Point | null) => {
     const control = controlRef.current;
-    if (!control || (!next && once && control.goal() === 1)) return;
-    if (active === undefined) control.go(next, point);
-    else pointRef.current = point;
+    if (!control || controlled || (!next && once && control.goal() === 1)) return;
+    control.go(next, point);
     onActiveChange?.(next);
   };
 
@@ -370,7 +382,7 @@ function PixelTransition({
   };
 
   const onFocus = (event: React.FocusEvent<HTMLDivElement>) => {
-    if (!hover || event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    if (controlled || !hover || event.currentTarget.contains(event.relatedTarget as Node | null)) return;
     if (!(event.target as HTMLElement).matches(':focus-visible')) return;
     focusRef.current = true;
     request(true, null);
@@ -383,7 +395,7 @@ function PixelTransition({
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (hover || event.target !== event.currentTarget) return;
+    if (controlled || hover || event.target !== event.currentTarget) return;
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
     request(controlRef.current?.goal() !== 1, null);
@@ -397,8 +409,9 @@ function PixelTransition({
       ref={rootRef}
       className={`${ROOT}${className ? ` ${className}` : ''}`}
       style={padded ? style : ({ aspectRatio: ratio, ...style } as React.CSSProperties)}
-      tabIndex={0}
-      role={hover ? undefined : 'button'}
+      tabIndex={controlled ? undefined : 0}
+      aria-hidden={controlled ? true : undefined}
+      role={controlled || hover ? undefined : 'button'}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
       onPointerDown={onPointerDown}

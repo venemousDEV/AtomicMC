@@ -1,17 +1,37 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/SpecularButton-TS-TW).
+// Local changes for AtomicMC:
+// - primary-button sizing and radius, flat token fill: no drop shadow, no
+//   backdrop blur, no letter-spacing, no press scale; colours accept
+//   `var(--token)` values resolved before going to WebGL
+// - durations use the 150ms token; honours the in-app Reduce animations
+//   switch alongside `prefers-reduced-motion`
+// - the specular highlight sits on a canvas behind the label; when WebGL2 is
+//   unavailable the button keeps its flat token fill
+
 import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
+import { isReducedMotion } from '@/lib/motion';
 
 const SIZES: Record<SpecularButtonSize, string> = {
-  sm: 'px-5 py-2.5 text-[0.875rem]',
-  md: 'px-7 py-3.5 text-[1rem]',
-  lg: 'px-[38px] py-[18px] text-[1.125rem]'
+  sm: 'h-8 px-3 text-[0.8125rem]',
+  md: 'h-9 px-4 text-[0.875rem]',
+  lg: 'h-10 px-5 text-[0.875rem]'
 };
 
 const BUTTON =
-  'relative isolate m-0 inline-flex cursor-pointer items-center justify-center gap-[0.5em] border-0 [font-family:inherit] font-medium leading-none tracking-[0.01em] [color:var(--sb-text-color)] [border-radius:var(--sb-radius)] [background:color-mix(in_srgb,var(--sb-tint)_calc(var(--sb-tint-opacity)*100%),transparent)] shadow-[0_10px_24px_-14px_rgba(0,0,0,0.45)] [-webkit-backdrop-filter:blur(var(--sb-blur))] [backdrop-filter:blur(var(--sb-blur))] outline-none [-webkit-tap-highlight-color:transparent] transition-transform duration-250 ease-[cubic-bezier(0.2,0.8,0.2,1)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[3px] focus-visible:[outline-color:color-mix(in_srgb,var(--sb-text-color)_55%,transparent)] disabled:cursor-default disabled:opacity-50 disabled:active:scale-100';
+  'relative isolate m-0 inline-flex cursor-pointer items-center justify-center gap-[0.5em] border-0 [font-family:inherit] font-medium leading-none [color:var(--sb-text-color)] [border-radius:var(--sb-radius)] [background:color-mix(in_srgb,var(--sb-tint)_calc(var(--sb-tint-opacity)*100%),transparent)] outline-none [-webkit-tap-highlight-color:transparent] transition-colors duration-[var(--motion-150)] ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[color:var(--ring)] disabled:cursor-default disabled:opacity-50';
 
 const PAD = 24;
+
+/** Resolves `var(--token)` so the WebGL probe can read its RGB value. */
+const resolveCssColor = (value: string): string => {
+  const trimmed = value.trim();
+  const match = /^var\((--[^),]+)\)$/.exec(trimmed);
+  if (!match || typeof document === 'undefined') return trimmed;
+  const resolved = getComputedStyle(document.documentElement).getPropertyValue(match[1]).trim();
+  return resolved || trimmed;
+};
 const TAU = Math.PI * 2;
 
 export type SpecularButtonSize = 'sm' | 'md' | 'lg';
@@ -218,19 +238,19 @@ const link = (gl: WebGL2RenderingContext) => {
 const SpecularButton = ({
   children = 'Get Started',
   size = 'lg',
-  radius = 18,
-  tint = '#ffffff',
-  tintOpacity = 0.04,
+  radius = 8,
+  tint = 'var(--primary)',
+  tintOpacity = 1,
   blur = 0,
-  textColor = '#f5f5f5',
-  lineColor = '#ffffff',
-  baseColor = '#525252',
-  intensity = 1,
+  textColor = 'var(--primary-foreground)',
+  lineColor = 'var(--primary-foreground)',
+  baseColor = 'var(--primary)',
+  intensity = 0.8,
   idleIntensity = 0.35,
   shineSize = 10,
   shineFade = 34,
   thickness = 1.2,
-  glow = 1,
+  glow = 0.35,
   speed = 0.35,
   followMouse = true,
   proximity = 250,
@@ -289,7 +309,8 @@ const SpecularButton = ({
     gl.bindVertexArray(null);
 
     const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const reduce =
+      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion();
     const colors = new Map<string, number[]>();
     const view = { width: 1, height: 1, ratio: 1 };
     const pointer = { x: 0, y: 0, known: false };
@@ -305,7 +326,7 @@ const SpecularButton = ({
       if (probe) {
         probe.clearRect(0, 0, 1, 1);
         probe.fillStyle = '#000000';
-        probe.fillStyle = value;
+        probe.fillStyle = resolveCssColor(value);
         probe.fillRect(0, 0, 1, 1);
         const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
         rgb = [r / 255, g / 255, b / 255];

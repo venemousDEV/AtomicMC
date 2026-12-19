@@ -16,6 +16,7 @@ import { toast } from "sonner";
 
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
+import Counter from "@/components/reactbits/Counter";
 import PillNav from "@/components/reactbits/PillNav";
 import { Button } from "@/components/ui/button";
 import {
@@ -72,13 +73,6 @@ function PillTab({
   ...rest
 }: { className?: string; href?: string } & Record<string, unknown>) {
   return <button type="button" className={className} {...rest} />;
-}
-
-/** Short download counts: 251754158 → "251.8M". */
-function formatDownloads(count: number): string {
-  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
-  if (count >= 1_000) return `${(count / 1_000).toFixed(1)}k`;
-  return `${count}`;
 }
 
 /** Label for a loader filter value that may be "" or a loader name. */
@@ -685,7 +679,17 @@ export default function BrowseModsPage() {
 
                     <span className="browse-col-downloads flex items-center gap-1.5 text-secondary text-muted-foreground tabular-nums">
                       <Download className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
-                      {formatDownloads(hit.downloads)}
+                      {/* React Bits Counter: the download total rolls to its value. */}
+                      <Counter
+                        value={hit.downloads}
+                        format={{ notation: "compact", maximumFractionDigits: 1 }}
+                        duration={0.4}
+                        bounce={0}
+                        fontSize="inherit"
+                        fontWeight="inherit"
+                        textColor="inherit"
+                        intro={false}
+                      />
                     </span>
 
                     <div className="flex justify-end">

@@ -1,20 +1,36 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/PixelCard-TS-TW).
+// Local changes for AtomicMC:
+// - fills its parent (no fixed 300x400 box); the surface is the card token
+//   with a hairline border instead of gradients and drop shadows
+// - pixel colours accept CSS variables (resolved before drawing on canvas)
+// - pixels ease out (no overshoot), and the canvas stands still when both
+//   `prefers-reduced-motion` and the in-app Reduce animations switch are set
+
 import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type ReactNode } from 'react';
+import { isReducedMotion } from '@/lib/motion';
+
+/** Resolves `var(--token)` against the document so canvas can paint it. */
+const resolveCssColor = (color: string): string => {
+  const trimmed = color.trim();
+  const match = /^var\((--[^),]+)\)$/.exec(trimmed);
+  if (!match || typeof document === 'undefined') return trimmed;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(match[1]).trim();
+  return value || trimmed;
+};
 
 const CARD =
-  'group relative grid place-items-center w-[300px] h-[400px] overflow-hidden rounded-[var(--pixel-card-radius,24px)] isolate outline-none select-none [-webkit-tap-highlight-color:transparent] [&>:not(canvas):not([data-rim])]:relative [&>:not(canvas):not([data-rim])]:z-[1]';
+  'group relative isolate flex h-full w-full min-w-0 flex-col overflow-hidden rounded-[var(--pixel-card-radius,12px)] outline-none select-none [-webkit-tap-highlight-color:transparent]';
 
 const SURFACE: Record<Tone, string> = {
-  dark: 'bg-[linear-gradient(180deg,#17151c_0%,#0f0e13_100%)] shadow-[0_24px_48px_-24px_rgba(0,0,0,0.85),0_8px_18px_-10px_rgba(0,0,0,0.6)] focus-visible:shadow-[0_24px_48px_-24px_rgba(0,0,0,0.85),0_8px_18px_-10px_rgba(0,0,0,0.6),0_0_0_3px_rgba(127,127,140,0.45)]',
-  light:
-    'bg-[linear-gradient(180deg,#ffffff_0%,#f6f6f8_100%)] shadow-[0_24px_48px_-26px_rgba(24,24,27,0.32),0_8px_18px_-12px_rgba(24,24,27,0.18)] focus-visible:shadow-[0_24px_48px_-26px_rgba(24,24,27,0.32),0_8px_18px_-12px_rgba(24,24,27,0.18),0_0_0_3px_rgba(127,127,140,0.45)]'
+  dark: '[background-color:var(--card)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--ring)]',
+  light: '[background-color:var(--card)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--ring)]'
 };
 
 const RIM: Record<Tone, string> = {
-  dark: 'pointer-events-none absolute inset-0 z-[2] rounded-[inherit] transition-shadow duration-[260ms] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08),inset_0_1px_0_rgba(255,255,255,0.06)] group-data-[active]:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.16),inset_0_1px_0_rgba(255,255,255,0.06)]',
-  light:
-    'pointer-events-none absolute inset-0 z-[2] rounded-[inherit] transition-shadow duration-[260ms] shadow-[inset_0_0_0_1px_rgba(24,24,27,0.08),inset_0_1px_0_rgba(255,255,255,1)] group-data-[active]:shadow-[inset_0_0_0_1px_rgba(24,24,27,0.16),inset_0_1px_0_rgba(255,255,255,1)]'
+  dark: 'pointer-events-none absolute inset-0 z-[2] rounded-[inherit] border border-[color:var(--border)]',
+  light: 'pointer-events-none absolute inset-0 z-[2] rounded-[inherit] border border-[color:var(--border)]'
 };
 
 export interface PixelCardProps {
@@ -129,11 +145,7 @@ const smoothstep = (edge0: number, edge1: number, value: number) => {
   return t * t * (3 - 2 * t);
 };
 
-const easeOutBack = (t: number) => {
-  const c = 1.9;
-  const u = t - 1;
-  return 1 + (c + 1) * u * u * u + c * u * u;
-};
+const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
 
 const toList = (value: string | string[] | undefined): string[] =>
   (Array.isArray(value) ? value : String(value ?? '').split(',')).map(color => color.trim()).filter(Boolean);
@@ -178,7 +190,7 @@ export default function PixelCard({
   introDelay = 0,
   noFocus,
   theme = 'dark',
-  radius = 24,
+  radius = 12,
   className = '',
   style,
   children
@@ -191,7 +203,7 @@ export default function PixelCard({
 
   const tone: Tone = theme === 'light' ? 'light' : 'dark';
   const preset = VARIANTS[variant] || VARIANTS.default;
-  const palette = colors ? toList(colors) : preset.colors[tone];
+  const palette = (colors ? toList(colors) : preset.colors[tone]).map(resolveCssColor);
   const focusOff = noFocus ?? preset.noFocus;
 
   settingsRef.current = {
@@ -204,7 +216,7 @@ export default function PixelCard({
     revealDuration: Math.max(50, revealDuration),
     spotlight: clamp(spotlight, 0, 1),
     glow: clamp(glow, 0, 1),
-    glowColor: toRgb(glowColor || preset.glow[tone]),
+    glowColor: toRgb(resolveCssColor(glowColor || preset.glow[tone])),
     opacity: clamp(opacity, 0, 1),
     fade: clamp(fade, 0, 1),
     trigger: TRIGGERS.includes(trigger) ? trigger : 'hover',
@@ -219,7 +231,8 @@ export default function PixelCard({
     if (!container || !canvas) return undefined;
     const ctx = canvas.getContext('2d');
     if (!ctx) return undefined;
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const reduce =
+      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion();
 
     const state = {
       alive: true,
@@ -412,7 +425,7 @@ export default function PixelCard({
             size *= 0.62 + 0.38 * wave;
             alpha += 0.12 * wave + (state.jitter[i] > 0.92 ? 0.35 * Math.max(0, wave) : 0);
           }
-          size *= easeOutBack(presence);
+          size *= easeOutCubic(presence);
           const flash = presence < 1 && state.active ? Math.sin(presence * Math.PI) : 0;
           size *= 1 + flash * 0.9;
           alpha += flash * 0.6;

@@ -18,6 +18,7 @@ import {
 } from "@/components/instances/instanceTint";
 import { StatusBadge } from "@/components/StatusBadge";
 import ClickSpark from "@/components/reactbits/ClickSpark";
+import SpecularButton from "@/components/reactbits/SpecularButton";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -162,14 +163,25 @@ export function InstancePageHeader({
             easing="ease-out"
             disabled={busy}
           >
-            <Button type="button" size="lg" onClick={onPlay} disabled={busy}>
+            {/* React Bits SpecularButton: the page header's primary Play action. */}
+            <SpecularButton
+              size="lg"
+              radius={8}
+              onClick={onPlay}
+              disabled={busy}
+              tint="var(--primary)"
+              tintOpacity={1}
+              textColor="var(--primary-foreground)"
+              lineColor="var(--foreground)"
+              baseColor="var(--primary)"
+            >
               {busy ? (
                 <LoaderCircle className="animate-spin" strokeWidth={1.75} />
               ) : (
                 <Play strokeWidth={1.75} />
               )}
               Play
-            </Button>
+            </SpecularButton>
           </ClickSpark>
         )}
       </div>

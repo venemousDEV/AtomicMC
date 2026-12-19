@@ -20,6 +20,8 @@ import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { PageHeader } from "@/components/PageHeader";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ContinueHeroBanner } from "@/components/instances/ContinueHeroBanner";
+import Counter from "@/components/reactbits/Counter";
+import { PixelWipe } from "@/components/reactbits/PixelWipe";
 import { DeleteConfirmDialog } from "@/components/instances/DeleteConfirmDialog";
 import { DeleteGroupDialog } from "@/components/instances/DeleteGroupDialog";
 import { useInstallProgress } from "@/components/instances/InstallProgressProvider";
@@ -612,13 +614,6 @@ export default function InstancesPage() {
   let gridCardOffset = 0;
 
   const busy = loading || showLoading;
-  const countLabel =
-    query.trim() === ""
-      ? `${instances.length} ${instances.length === 1 ? "instance" : "instances"}`
-      : `${visibleInstances.length} of ${instances.length} ${
-          instances.length === 1 ? "instance" : "instances"
-        }`;
-
   return (
     <div className="flex min-h-full min-w-0 flex-col">
       <PageHeader
@@ -768,24 +763,29 @@ export default function InstancesPage() {
               </Tooltip>
             )}
 
-            <SegmentedControl
-              value={viewMode}
-              onValueChange={changeViewMode}
-              ariaLabel="Instance view"
-              iconOnly
-              options={[
-                {
-                  value: "grid",
-                  label: "Grid view",
-                  icon: <LayoutGrid className="size-4" strokeWidth={1.75} aria-hidden />,
-                },
-                {
-                  value: "list",
-                  label: "List view",
-                  icon: <List className="size-4" strokeWidth={1.75} aria-hidden />,
-                },
-              ]}
-            />
+            <span className="relative inline-flex rounded-lg">
+              <SegmentedControl
+                value={viewMode}
+                onValueChange={changeViewMode}
+                ariaLabel="Instance view"
+                iconOnly
+                options={[
+                  {
+                    value: "grid",
+                    label: "Grid view",
+                    icon: <LayoutGrid className="size-4" strokeWidth={1.75} aria-hidden />,
+                  },
+                  {
+                    value: "list",
+                    label: "List view",
+                    icon: <List className="size-4" strokeWidth={1.75} aria-hidden />,
+                  },
+                ]}
+              />
+              {/* React Bits PixelTransition (via PixelWipe): a pixel wall wipes
+                  over the toggle when the view mode changes. */}
+              <PixelWipe signal={viewMode} />
+            </span>
           </div>
 
           {visibleInstances.length === 0 ? (
@@ -892,7 +892,44 @@ export default function InstancesPage() {
               aria-live="polite"
               className="text-meta text-muted-foreground"
             >
-              {countLabel}
+              {/* React Bits Counter: the visible instance total rolls to its value. */}
+              {query.trim() === "" ? (
+                <>
+                  <Counter
+                    value={instances.length}
+                    duration={0.4}
+                    bounce={0}
+                    fontSize="inherit"
+                    fontWeight="inherit"
+                    textColor="inherit"
+                    intro={false}
+                  />{" "}
+                  {instances.length === 1 ? "instance" : "instances"}
+                </>
+              ) : (
+                <>
+                  <Counter
+                    value={visibleInstances.length}
+                    duration={0.4}
+                    bounce={0}
+                    fontSize="inherit"
+                    fontWeight="inherit"
+                    textColor="inherit"
+                    intro={false}
+                  />{" "}
+                  of{" "}
+                  <Counter
+                    value={instances.length}
+                    duration={0.4}
+                    bounce={0}
+                    fontSize="inherit"
+                    fontWeight="inherit"
+                    textColor="inherit"
+                    intro={false}
+                  />{" "}
+                  {instances.length === 1 ? "instance" : "instances"}
+                </>
+              )}
             </p>
             {runningCount > 0 && (
               <StatusBadge

@@ -1,5 +1,13 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/AnimatedList-TS-TW).
+// Local changes for AtomicMC:
+// - token surfaces and hairline borders (no blur, gradients or drop shadows)
+// - 150/200ms ease-out motion, no spring overshoot; honours the in-app Reduce
+//   animations switch alongside `prefers-reduced-motion`
+// - `selectable={false}` turns off hover selection and the ring so the list can
+//   wrap real interactive rows without stealing their clicks or focus
+
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react';
 import {
@@ -16,6 +24,7 @@ import {
   Table01Icon,
   Video01Icon
 } from '@hugeicons/core-free-icons';
+import { isReducedMotion } from '@/lib/motion';
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -50,6 +59,8 @@ interface AnimatedListProps {
   frame?: boolean;
   theme?: 'dark' | 'light';
   accentColor?: string;
+  /** When false, hovering or clicking never selects an item (no ring). */
+  selectable?: boolean;
   radius?: number;
   gap?: number;
   width?: number | string;
@@ -68,41 +79,41 @@ interface Engine {
 
 const THEMES: Record<'dark' | 'light', Record<string, string>> = {
   dark: {
-    '--al-frame': 'rgba(38, 35, 46, 0.66)',
-    '--al-frame-edge': 'rgba(255, 255, 255, 0.08)',
-    '--al-frame-highlight': 'rgba(255, 255, 255, 0.07)',
-    '--al-frame-shadow': '0 22px 44px -20px rgba(0, 0, 0, 0.8), 0 6px 16px -8px rgba(0, 0, 0, 0.5)',
-    '--al-tile': 'linear-gradient(180deg, #3a3644 0%, #27242f 100%)',
-    '--al-tile-edge': 'rgba(255, 255, 255, 0.07)',
-    '--al-tile-highlight': 'rgba(255, 255, 255, 0.12)',
-    '--al-tile-shadow': '0 4px 10px -4px rgba(0, 0, 0, 0.7)',
-    '--al-well': 'rgba(255, 255, 255, 0.08)',
-    '--al-ink': '#f4f4f5',
-    '--al-muted': 'rgba(244, 244, 245, 0.55)',
-    '--al-thumb': 'rgba(255, 255, 255, 0.16)',
-    '--al-ring': 'rgba(244, 244, 245, 0.3)',
-    '--al-ring-fill': 'rgba(244, 244, 245, 0.05)',
-    '--al-hover': 'brightness(1.12)',
-    '--al-press': 'brightness(0.85)',
-    '--al-active': 'brightness(1.16)'
+    '--al-frame': 'var(--card)',
+    '--al-frame-edge': 'var(--border)',
+    '--al-frame-highlight': 'transparent',
+    '--al-frame-shadow': 'none',
+    '--al-tile': 'var(--card)',
+    '--al-tile-edge': 'var(--border)',
+    '--al-tile-highlight': 'transparent',
+    '--al-tile-shadow': 'none',
+    '--al-well': 'var(--muted)',
+    '--al-ink': 'var(--foreground)',
+    '--al-muted': 'var(--muted-foreground)',
+    '--al-thumb': 'var(--border)',
+    '--al-ring': 'var(--border)',
+    '--al-ring-fill': 'transparent',
+    '--al-hover': 'none',
+    '--al-press': 'none',
+    '--al-active': 'none'
   },
   light: {
-    '--al-frame': 'rgba(240, 240, 243, 0.8)',
-    '--al-frame-edge': 'rgba(24, 24, 27, 0.07)',
-    '--al-frame-highlight': 'rgba(255, 255, 255, 0.95)',
-    '--al-frame-shadow': '0 22px 44px -22px rgba(24, 24, 27, 0.3), 0 6px 16px -10px rgba(24, 24, 27, 0.16)',
-    '--al-tile': 'linear-gradient(180deg, #ffffff 0%, #f6f6f8 100%)',
-    '--al-tile-edge': 'rgba(24, 24, 27, 0.08)',
-    '--al-tile-highlight': 'rgba(255, 255, 255, 1)',
-    '--al-tile-shadow': '0 4px 10px -5px rgba(24, 24, 27, 0.25)',
-    '--al-well': 'rgba(24, 24, 27, 0.05)',
-    '--al-ink': '#27272a',
-    '--al-muted': 'rgba(39, 39, 42, 0.55)',
-    '--al-thumb': 'rgba(24, 24, 27, 0.16)',
-    '--al-ring': 'rgba(24, 24, 27, 0.28)',
+    '--al-frame': 'var(--card)',
+    '--al-frame-edge': 'var(--border)',
+    '--al-frame-highlight': 'transparent',
+    '--al-frame-shadow': 'none',
+    '--al-tile': 'var(--card)',
+    '--al-tile-edge': 'var(--border)',
+    '--al-tile-highlight': 'transparent',
+    '--al-tile-shadow': 'none',
+    '--al-well': 'var(--muted)',
+    '--al-ink': 'var(--foreground)',
+    '--al-muted': 'var(--muted-foreground)',
+    '--al-thumb': 'var(--border)',
+    '--al-ring': 'var(--border)',
     '--al-ring-fill': 'transparent',
-    '--al-hover': 'brightness(0.97)',
-    '--al-press': 'brightness(0.92)',
+    '--al-hover': 'none',
+    '--al-press': 'none',
     '--al-active': 'none'
   }
 };
@@ -133,9 +144,6 @@ const HIDDEN: Record<Animation, Record<'above' | 'below', string>> = {
   fade: { above: 'translate3d(0, -4px, 0)', below: 'translate3d(0, 4px, 0)' }
 };
 
-const SPRING =
-  'linear(0, 0.0603, 0.2033, 0.3821, 0.5633, 0.7258, 0.8584, 0.9574, 1.0242, 1.0634, 1.0809, 1.0828, 1.0747, 1.0613, 1.046, 1.0313, 1.0186, 1.0085, 1.0012, 0.9965, 0.994, 0.9931, 0.9933, 0.9941, 0.9953, 0.9966, 0.9978, 0.9988, 1)';
-
 const smootherstep = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 
 const FADE_MASK = (() => {
@@ -151,25 +159,25 @@ const size = (value: number | string) => (typeof value === 'number' ? `${value}p
 
 const ROOT_CLASS =
   'relative box-border w-[min(100%,var(--al-width))] min-w-0 max-w-full rounded-[calc(var(--al-radius)+12px)] text-[color:var(--al-ink)] [-webkit-tap-highlight-color:transparent] has-[>[role=listbox]:focus-visible]:outline-2 has-[>[role=listbox]:focus-visible]:outline-offset-[3px] has-[>[role=listbox]:focus-visible]:outline-[color:var(--al-accent)]';
-const FRAMED_CLASS =
-  'p-[6px] [background:var(--al-frame)] [box-shadow:var(--al-frame-shadow)] backdrop-blur-[20px] backdrop-saturate-[1.6]';
+const FRAMED_CLASS = 'border border-border p-[6px] [background:var(--al-frame)]';
 const FRAME_RIM_CLASS =
-  'pointer-events-none absolute inset-0 z-[3] rounded-[inherit] [box-shadow:inset_0_0_0_1px_var(--al-frame-edge),inset_0_1px_0_var(--al-frame-highlight)]';
+  'pointer-events-none absolute inset-0 z-[3] rounded-[inherit] [box-shadow:none]';
 const VIEWPORT_CLASS =
   'relative box-border overflow-x-hidden overflow-y-auto overscroll-contain rounded-[calc(var(--al-radius)+6px)] p-[6px] outline-none [--al-fade-bottom:0px] [--al-fade-top:0px]';
 const SCROLLBAR_CLASS =
   '[scrollbar-width:thin] [scrollbar-color:var(--al-thumb)_transparent] [&::-webkit-scrollbar]:w-[6px] [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-[3px] [&::-webkit-scrollbar-thumb]:bg-[color:var(--al-thumb)]';
 const BARE_CLASS = '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
 const ITEM_CLASS =
-  'relative box-border flex min-w-0 cursor-pointer items-center gap-3 rounded-[var(--al-radius)] py-[10px] pr-[14px] pl-[10px] text-[color:var(--al-ink)] select-none [background:var(--al-tile)] [box-shadow:var(--al-tile-shadow)] [[data-animated]_&:not([data-state])]:opacity-0 hover:[filter:var(--al-hover)] active:[filter:var(--al-press)] data-[selected]:not-active:[filter:var(--al-active)]';
+  'relative box-border flex min-w-0 cursor-pointer items-center text-[color:var(--al-ink)] select-none [[data-animated]_&:not([data-state])]:opacity-0';
+const ITEM_INNER =
+  'flex min-w-0 flex-1 items-center gap-3 rounded-[var(--al-radius)] py-[10px] pr-[14px] pl-[10px] [background:var(--al-tile)] data-[selected]:[background:var(--muted)]';
 const LEAD_CLASS =
   'grid h-9 w-9 flex-none place-items-center overflow-hidden rounded-[max(8px,calc(var(--al-radius)-4px))] bg-[color:var(--al-well)] text-[color:var(--al-ink)]';
-const RIM_CLASS =
-  'pointer-events-none absolute inset-0 rounded-[inherit] [box-shadow:inset_0_0_0_1px_var(--al-tile-edge),inset_0_1px_0_var(--al-tile-highlight)]';
+const RIM_CLASS = 'pointer-events-none absolute inset-0 rounded-[inherit]';
 const INDICATOR_CLASS =
-  'pointer-events-none absolute top-0 right-0 left-0 z-[2] h-0 opacity-0 transition-opacity duration-200 ease-[ease]';
+  'pointer-events-none absolute top-0 right-0 left-0 z-[2] h-0 opacity-0 transition-opacity duration-200 ease-[var(--ease-out)]';
 const RING_CLASS =
-  'absolute inset-0 rounded-[var(--al-radius)] [background:var(--al-ring-fill)] [box-shadow:inset_0_0_0_1px_var(--al-ring)]';
+  'absolute inset-0 rounded-[var(--al-radius)] border border-border [background:var(--al-ring-fill)]';
 
 const AnimatedList = ({
   items = DEFAULT_ITEMS,
@@ -188,6 +196,7 @@ const AnimatedList = ({
   frame = true,
   theme = 'dark',
   accentColor,
+  selectable = true,
   radius = 14,
   gap = 8,
   width = 420,
@@ -222,6 +231,8 @@ const AnimatedList = ({
   };
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const selectableRef = useRef(selectable);
+  selectableRef.current = selectable;
 
   useIsomorphicLayoutEffect(() => {
     const root = rootRef.current;
@@ -231,11 +242,10 @@ const AnimatedList = ({
     const ring = ringRef.current;
     if (!root || !viewport || !track || !indicator || !ring) return;
 
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const springEase = CSS.supports?.('transition-timing-function', 'linear(0, 1)')
-      ? SPRING
-      : 'cubic-bezier(0.34, 1.4, 0.64, 1)';
-    const transition = `transform 620ms ${springEase}, opacity 300ms cubic-bezier(0.22, 1, 0.36, 1), filter 200ms ease`;
+    const reduced =
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches || isReducedMotion();
+    const transition =
+      'transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms cubic-bezier(0.22, 1, 0.36, 1)';
     const motion = { y: 0, h: 0, vy: 0, vh: 0, ty: 0, th: 0, ready: false };
     const fades = { top: '', bottom: '' };
     let boxes: (number[] | null)[] = [];
@@ -278,7 +288,7 @@ const AnimatedList = ({
       const dt = Math.min(0.05, (now - last) / 1000 || 0);
       last = now;
       const omega = 30;
-      const zeta = 0.78;
+      const zeta = 1;
       const steps = Math.max(1, Math.ceil(dt / (1 / 240)));
       const h = dt / steps;
       for (let i = 0; i < steps; i++) {
@@ -432,7 +442,7 @@ const AnimatedList = ({
 
     const onKey = (event: KeyboardEvent) => {
       const s = settingsRef.current;
-      if (!s.enableArrowNavigation || event.defaultPrevented) return;
+      if (!selectableRef.current || !s.enableArrowNavigation || event.defaultPrevented) return;
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       const active = document.activeElement;
       const focused = active === viewport;
@@ -531,10 +541,11 @@ const AnimatedList = ({
   }, [showGradients, fadeSize, maxHeight, gap]);
 
   const hover = (index: number) => {
-    if (!navigatingRef.current) setSelected(index);
+    if (selectable && !navigatingRef.current) setSelected(index);
   };
 
   const choose = (item: AnimatedListItem, index: number) => {
+    if (!selectable) return;
     setSelected(index);
     onItemSelect?.(item, index);
   };
@@ -561,9 +572,11 @@ const AnimatedList = ({
       <div
         ref={viewportRef}
         className={`${VIEWPORT_CLASS} ${displayScrollbar ? SCROLLBAR_CLASS : BARE_CLASS}`}
-        role="listbox"
-        tabIndex={0}
-        aria-activedescendant={selected >= 0 && selected < items.length ? `${baseId}-${selected}` : undefined}
+        role={selectable ? 'listbox' : undefined}
+        tabIndex={selectable ? 0 : -1}
+        aria-activedescendant={
+          selectable && selected >= 0 && selected < items.length ? `${baseId}-${selected}` : undefined
+        }
         style={{
           maxHeight: size(maxHeight),
           maskImage: showGradients ? FADE_MASK : undefined,
@@ -582,17 +595,17 @@ const AnimatedList = ({
                 }}
                 id={`${baseId}-${index}`}
                 className={`${ITEM_CLASS} ${itemClassName}`.trim()}
-                role="option"
-                aria-selected={isSelected}
+                role={selectable ? 'option' : undefined}
+                aria-selected={selectable ? isSelected : undefined}
                 data-index={index}
                 data-selected={isSelected ? '' : undefined}
-                onPointerEnter={selectOnHover ? () => hover(index) : undefined}
+                onPointerEnter={selectable && selectOnHover ? () => hover(index) : undefined}
                 onClick={() => choose(item, index)}
               >
                 {renderItem ? (
                   renderItem(item, index, isSelected)
                 ) : (
-                  <>
+                  <span className={ITEM_INNER} data-selected={isSelected ? '' : undefined}>
                     {(entry.image || entry.icon) && (
                       <span className={LEAD_CLASS}>
                         {entry.image ? (
@@ -608,7 +621,7 @@ const AnimatedList = ({
                       </span>
                     )}
                     <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-                      <span className="overflow-hidden text-[14.5px] leading-[1.3] font-semibold tracking-[-0.01em] text-ellipsis whitespace-nowrap">
+                      <span className="overflow-hidden text-[14.5px] leading-[1.3] font-semibold text-ellipsis whitespace-nowrap">
                         {entry.title}
                       </span>
                       {entry.description && (
@@ -622,7 +635,7 @@ const AnimatedList = ({
                         {entry.meta}
                       </span>
                     )}
-                  </>
+                  </span>
                 )}
                 <span className={RIM_CLASS} aria-hidden="true" />
               </div>

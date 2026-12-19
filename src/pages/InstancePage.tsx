@@ -12,6 +12,7 @@ import { CrashDoctorPanel } from "@/components/instances/CrashDoctorPanel";
 import { GameLogPanel } from "@/components/instances/GameLogPanel";
 import { InstanceOverview } from "@/components/instances/InstanceOverview";
 import { InstancePageHeader } from "@/components/instances/InstancePageHeader";
+import { PixelWipe } from "@/components/reactbits/PixelWipe";
 import { InstanceSettingsPanel } from "@/components/instances/InstanceSettingsPanel";
 import {
   InstanceTabNav,
@@ -402,7 +403,7 @@ export default function InstancePage() {
           counts={counts}
         />
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <section
             key={activeTab}
             className={cn(
@@ -490,6 +491,9 @@ export default function InstancePage() {
               />
             )}
           </section>
+          {/* React Bits PixelTransition (via PixelWipe): a pixel wall wipes
+              over the section when the rail selection changes. */}
+          <PixelWipe signal={activeTab} />
         </div>
       </div>
     </div>
