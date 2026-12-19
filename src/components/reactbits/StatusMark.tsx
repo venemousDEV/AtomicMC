@@ -1,7 +1,14 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/StatusMark-TS-TW).
+// Local changes for AtomicMC:
+// - token defaults for the done and failed colours; no letter spacing
+// - honours the in-app Reduce animations switch alongside
+//   `prefers-reduced-motion`
+
 import React, { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { animate, useMotionValue, useReducedMotion } from 'motion/react';
+import { isReducedMotion } from '@/lib/motion';
 
 export type StatusMarkStatus = 'pending' | 'running' | 'done' | 'failed' | 'cancelled';
 
@@ -48,8 +55,8 @@ const StatusMark: React.FC<StatusMarkProps> = ({
   progress,
   label,
   color = 'currentColor',
-  doneColor = '#22c55e',
-  errorColor = '#ef4444',
+  doneColor = 'var(--primary)',
+  errorColor = 'var(--danger)',
   size = 20,
   strokeWidth = 2,
   dashes = 8,
@@ -63,7 +70,7 @@ const StatusMark: React.FC<StatusMarkProps> = ({
   className = '',
   style
 }) => {
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotion() || isReducedMotion();
   const r = 10 - strokeWidth / 2;
   const C = 2 * Math.PI * r;
   const P = C / Math.max(1, dashes);
@@ -197,7 +204,7 @@ const StatusMark: React.FC<StatusMarkProps> = ({
       </svg>
       {hasLabel ? <span className="sr-only">{spoken}: </span> : null}
       {hasLabel ? (
-        <span className="relative font-medium leading-[1.25] tracking-[-0.012em] opacity-75 [color:var(--sm-color)] [font-size:var(--sm-font)] [transition:opacity_200ms_ease] group-data-[status=running]:opacity-100 group-data-[status=done]:opacity-70 group-data-[status=failed]:opacity-100 group-data-[status=cancelled]:opacity-[0.55]">
+        <span className="relative font-medium leading-[1.25] opacity-75 [color:var(--sm-color)] [font-size:var(--sm-font)] [transition:opacity_200ms_ease] group-data-[status=running]:opacity-100 group-data-[status=done]:opacity-70 group-data-[status=failed]:opacity-100 group-data-[status=cancelled]:opacity-[0.55]">
           {label}
           <span
             className="pointer-events-none absolute inset-x-0 top-1/2 origin-left [transform:scaleX(0)] bg-current [translate:0_-50%] [height:max(1px,calc(var(--sm-font)/14))] [transition:transform_160ms_cubic-bezier(0.23,1,0.32,1)] group-data-[status=done]:group-data-[strike]:[transform:scaleX(1)] group-data-[status=done]:group-data-[strike]:[transition:transform_280ms_cubic-bezier(0.23,1,0.32,1)_var(--sm-strike-delay)] motion-reduce:[transform:scaleX(1)]! motion-reduce:opacity-0 motion-reduce:[transition:opacity_200ms_ease] motion-reduce:group-data-[status=done]:group-data-[strike]:opacity-100 motion-reduce:group-data-[status=done]:group-data-[strike]:[transition:opacity_200ms_ease]"

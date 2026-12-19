@@ -67,5 +67,16 @@ SwipeToast, Masonry, Carousel, ElasticSlider, ProfileCard) and `three` +
 | `ElasticSlider.tsx` | https://reactbits.dev/r/ElasticSlider-TS-TW | None (gallery demo only). | Dev gallery alternate for WakeSlider; not used in the launcher UI. |
 | `DotGrid.tsx` | https://reactbits.dev/r/DotGrid-TS-TW | None (gallery demo only). | Dev gallery alternate for PixelSnow; not used in the launcher UI. |
 
+### Phase 4 — Mods, downloads and notifications
+
+| File | Source | Local changes | Used by |
+| --- | --- | --- | --- |
+| `StatusMark.tsx` | https://reactbits.dev/r/StatusMark-TS-TW | Token defaults for the done and failed colours (`--primary`, `--danger`); no letter spacing; honours the in-app Reduce animations switch alongside `prefers-reduced-motion`. | The action column of the Add content search results (`BrowseModsPage.tsx`): a ring fills while the mod downloads (progress comes from the `mods` install events) and the row settles to a check mark with "Installed". |
+| `CodeSlots.tsx` | https://reactbits.dev/r/CodeSlots-TS-TW | Token defaults for slot, ink, digit and status colours; hairline token border on the group and flat slots (no inset shadows); `bounce` defaults to 0; 150ms colour transition; honours the in-app Reduce animations switch. | The optional six-digit two-factor code field in the "Add Ely.by account" panel (`AddAuthlibAccountSlideOver.tsx`). |
+| `DecryptedText.tsx` | https://reactbits.dev/r/DecryptedText-TS-TW | 200ms settle transitions; honours the in-app Reduce animations switch alongside `prefers-reduced-motion` (the text appears at once). | The "Checking for updates…" status on the About page and the "Searching Modrinth…" status line under the Add content results. |
+| `FuseButton.tsx` | https://reactbits.dev/r/FuseButton-TS-TW | Token defaults and hairline border; no drop shadow, glow, blur, letter spacing or press scale (crossfades are opacity only); new `autoArm` prop starts the fuse on mount, turning the control into a countdown Undo button for a toast. | Inside Undo toasts in the toast host. Removing mods on the Mods tab parks the files by disabling them and shows "Removed …"; pressing Undo re-enables them, and when the fuse ends (or the toast is dismissed) the deletion commits. |
+| `SwipeToast.tsx` | https://reactbits.dev/r/SwipeToast-TS-TW | Token defaults for surface, ink and fuse; hairline border with no drop shadow, solid token fuse bar (no gradient), letter spacing or press scale; 200ms slide and no settle bounce; honours the in-app Reduce animations switch; new `children` slot renders a custom action control. | `src/components/ui/toaster.tsx` (below). |
+| `toaster.tsx` (`src/components/ui/`) | Built on the vendored `SwipeToast.tsx` and `FuseButton.tsx` | Not an upstream component: replaces the Sonner toaster with a bottom-centre stack of inline SwipeToasts. Keeps the `toast.success/error/info/warning` API plus `description`, `id` and `action`, and adds an `undo` option that renders the countdown FuseButton and commits the pending change if the toast is swiped away, dismissed or times out. `sonner` was removed. | Every toast in the launcher (`Toaster` in `App.tsx`). |
+
 Each file keeps the React Bits API where practical. Use them from
 `src/components/reactbits/` rather than copying them into other folders.

@@ -12,7 +12,7 @@ import {
   useBlocker,
   useNavigate,
 } from "react-router";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toaster";
 
 import { DeleteConfirmDialog } from "@/components/instances/DeleteConfirmDialog";
 import { InstanceGeneralSettings } from "@/components/instances/InstanceGeneralSettings";

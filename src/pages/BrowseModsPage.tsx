@@ -4,20 +4,21 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Check,
   ChevronRight,
   Download,
   ListFilter,
-  LoaderCircle,
   X,
 } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toaster";
+import type { UnlistenFn } from "@tauri-apps/api/event";
 
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import Counter from "@/components/reactbits/Counter";
+import DecryptedText from "@/components/reactbits/DecryptedText";
 import PillNav from "@/components/reactbits/PillNav";
+import StatusMark from "@/components/reactbits/StatusMark";
 import { Button } from "@/components/ui/button";
 import {
   DataTableFrame,
@@ -36,6 +37,7 @@ import {
 } from "@/components/ui/select";
 import { VirtualList } from "@/components/ui/virtual-list";
 import { useDelayedLoading } from "@/hooks/useDelayedLoading";
+import { onInstallProgress, stageFraction } from "@/lib/install";
 import { getInstance, type Instance } from "@/lib/instances";
 import { LOADERS, loaderLabel, type Loader } from "@/lib/loaders";
 import {
@@ -187,8 +189,10 @@ export default function BrowseModsPage() {
   const [totalHits, setTotalHits] = useState(0);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-  /** The project currently being installed (spinner on its button). */
+  /** The project currently being installed (progress on its row button). */
   const [installing, setInstalling] = useState<string | null>(null);
+  /** Latest fraction (0..1) of the running one-click install, from its events. */
+  const [installProgress, setInstallProgress] = useState<number | null>(null);
   /** Names already in the instance; matched to search result titles. */
   const [installedNames, setInstalledNames] = useState<Set<string>>(new Set());
   /** Project ids installed during this visit, so the row flips to Installed. */
@@ -285,6 +289,31 @@ export default function BrowseModsPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [instance, query, projectType, loader, category, searchNonce, runSearch]);
+
+  // While a one-click install runs, follow its "mods" progress events so the
+  // row's StatusMark ring fills as files arrive.
+  useEffect(() => {
+    setInstallProgress(null);
+    if (installing === null) return;
+    let disposed = false;
+    let unlisten: UnlistenFn | undefined;
+    void onInstallProgress((progress) => {
+      if (!disposed && progress.stage === "mods") {
+        setInstallProgress(stageFraction(progress));
+      }
+    })
+      .then((stop) => {
+        if (disposed) stop();
+        else unlisten = stop;
+      })
+      .catch(() => {
+        // Progress is only decoration; the install still finishes without it.
+      });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [installing]);
 
   // Stagger the rows that appear on the first successful search only.
   useEffect(() => {
@@ -694,12 +723,17 @@ export default function BrowseModsPage() {
 
                     <div className="flex justify-end">
                       {isInstalled ? (
-                        <span
-                          aria-label={`${hit.title} is already installed`}
-                          className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-muted px-3 text-secondary text-muted-foreground"
-                        >
-                          <Check className="size-4 text-primary" strokeWidth={2} aria-hidden />
-                          Installed
+                        <span className="inline-flex h-10 items-center rounded-md border border-border bg-muted px-3 text-secondary">
+                          {/* React Bits StatusMark: the settled install state. */}
+                          <StatusMark
+                            status="done"
+                            strike={false}
+                            size={16}
+                            fontSize={13}
+                            color="var(--muted-foreground)"
+                            doneColor="var(--primary)"
+                            label="Installed"
+                          />
                         </span>
                       ) : (
                         <Button
@@ -713,15 +747,24 @@ export default function BrowseModsPage() {
                           }
                         >
                           {isInstalling ? (
-                            <LoaderCircle
-                              className="animate-spin"
-                              strokeWidth={1.75}
-                              aria-hidden
-                            />
+                            <>
+                              {/* React Bits StatusMark: fills as the mod files arrive. */}
+                              <StatusMark
+                                status="running"
+                                progress={installProgress ?? undefined}
+                                strike={false}
+                                size={16}
+                                color="currentColor"
+                                doneColor="currentColor"
+                              />
+                              Installing…
+                            </>
                           ) : (
-                            <Download strokeWidth={1.75} aria-hidden />
+                            <>
+                              <Download strokeWidth={1.75} aria-hidden />
+                              Install
+                            </>
                           )}
-                          {isInstalling ? "Installing…" : "Install"}
                         </Button>
                       )}
                     </div>
@@ -739,7 +782,19 @@ export default function BrowseModsPage() {
         aria-live="polite"
         className="shrink-0 text-meta text-muted-foreground"
       >
-        {footerText}
+        {searching ? (
+          /* React Bits DecryptedText: the search-in-progress status. */
+          <DecryptedText
+            text="Searching Modrinth…"
+            animateOn="view"
+            effect="scramble"
+            speed={40}
+            maxIterations={8}
+            characters="ABCDEFGHJKLMNPQRSTUVWXYZ0123456789"
+          />
+        ) : (
+          footerText
+        )}
       </p>
     </div>
   );

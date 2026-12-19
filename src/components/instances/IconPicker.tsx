@@ -11,7 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toaster";
 import { cn } from "cn";
 
 import { SlideOver } from "@/components/SlideOver";

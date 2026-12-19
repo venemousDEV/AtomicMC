@@ -20,7 +20,7 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toaster";
 
 import { ErrorState } from "@/components/ErrorState";
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";

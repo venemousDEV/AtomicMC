@@ -592,20 +592,7 @@ html.vt-running .page-enter {
   }
 }
 
-/* --- Toasts --------------------------------------------------------------- */
-
-.toaster [data-sonner-toast] {
-  transition-property: opacity, transform;
-  transition-duration: var(--motion-200);
-  transition-timing-function: var(--ease-out);
-}
-
-.toaster [data-sonner-toast][data-removed="true"]:not([data-swiped="true"]) {
-  opacity: 0;
-  transition-property: opacity;
-  transition-duration: var(--motion-150);
-  transition-timing-function: var(--ease-in);
-}
+/* Toast enter/exit motion lives in the React Bits SwipeToast component. */
 
 /* --- App shell ------------------------------------------------------------ */
 

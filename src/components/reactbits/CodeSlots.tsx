@@ -1,5 +1,12 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/CodeSlots-TS-TW).
+// Local changes for AtomicMC:
+// - token defaults for the slot, ink, digit and status colours; hairline
+//   token border on the group instead of an inset shadow
+// - `bounce` defaults to 0 (no overshoot); honours the in-app Reduce
+//   animations switch alongside `prefers-reduced-motion`
+
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   animate,
@@ -11,6 +18,7 @@ import {
   type MotionStyle,
   type MotionValue
 } from 'motion/react';
+import { isReducedMotion } from '@/lib/motion';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Tick02Icon } from '@hugeicons/core-free-icons';
 
@@ -89,15 +97,15 @@ const CodeSlots: React.FC<CodeSlotsProps> = ({
   caret = true,
   disabled = false,
   autoFocus = false,
-  accentColor = '#76dcb4',
-  inkColor = '#f5f5f5',
-  slotColor = '#171719',
-  digitColor = '#fafafa',
-  dangerColor = '#ff8585',
+  accentColor = 'var(--primary)',
+  inkColor = 'var(--foreground)',
+  slotColor = 'var(--card)',
+  digitColor = 'var(--foreground)',
+  dangerColor = 'var(--danger)',
   slotSize = 44,
   gap = 5,
   radius = 12,
-  bounce = 0.2,
+  bounce = 0,
   settle = 0.3,
   rise = 8,
   cascade = 20,
@@ -105,7 +113,7 @@ const CodeSlots: React.FC<CodeSlotsProps> = ({
   className = ''
 }) => {
   const uid = useId();
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotion() || isReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const [slots, setSlots] = useState(() => toSlots(value ?? defaultValue, length));
@@ -356,11 +364,11 @@ const CodeSlots: React.FC<CodeSlotsProps> = ({
       checkMv,
       goal,
       success
-        ? { type: 'spring', duration: 0.36, bounce: live.current.bounce, delay: 0.22 }
+        ? { type: 'spring', duration: 0.3, bounce: live.current.bounce, delay: 0.2 }
         : { duration: 0.12, ease: EASE_OUT }
     );
     const merge = animate(openMv, goal, {
-      duration: success ? 0.34 : 0.22,
+      duration: success ? 0.3 : 0.2,
       ease: success ? [0.4, 0, 0.2, 1] : EASE_OUT,
       delay: success ? 0 : 0.04,
       onComplete: () => setVeiled(success)
@@ -382,7 +390,7 @@ const CodeSlots: React.FC<CodeSlotsProps> = ({
     const { reduce, cascade, settle } = live.current;
     const hold = reduce ? 300 : 180;
     if (!reduce) {
-      animate(shake, [0, -4, 3, -2, 1, 0], { duration: 0.28, ease: 'easeInOut' });
+      animate(shake, [0, -4, 3, -2, 1, 0], { duration: 0.3, ease: 'easeInOut' });
       filled.forEach((i, k) => drive(i, 0, hold + k * cascade));
     }
     jumpActive(0);
@@ -413,7 +421,7 @@ const CodeSlots: React.FC<CodeSlotsProps> = ({
 
   return (
     <motion.div
-      className={`relative inline-block max-w-[calc(100%-24px)] box-border p-[5px] rounded-[calc(var(--cs-radius)+5px)] [background:color-mix(in_srgb,var(--cs-slot)_94%,var(--cs-ink)_6%)] shadow-[inset_0_0_0_1px_light-dark(rgb(0_0_0/6%),transparent),0_3px_8px_rgb(0_0_0/6%)] data-[focused]:[outline:1px_solid_color-mix(in_srgb,var(--cs-ink)_18%,transparent)] data-[focused]:outline-offset-1 data-[disabled]:opacity-50 data-[disabled]:cursor-not-allowed ${className}`}
+      className={`relative inline-block max-w-[calc(100%-24px)] box-border p-[5px] rounded-[calc(var(--cs-radius)+5px)] [background:color-mix(in_srgb,var(--cs-slot)_94%,var(--cs-ink)_6%)] border border-border data-[focused]:[outline:1px_solid_color-mix(in_srgb,var(--cs-ink)_18%,transparent)] data-[focused]:outline-offset-1 data-[disabled]:opacity-50 data-[disabled]:cursor-not-allowed ${className}`}
       data-focused={editing ? '' : undefined}
       data-disabled={disabled ? '' : undefined}
       style={
@@ -513,7 +521,7 @@ function Slot({ mv, merge, delay, char, active, rise, sink }: SlotProps) {
   const ink = useTransform(() => clamp01(mv.get()) * (1 - clamp01(drop.get() / SINK_FADE)));
   return (
     <span
-      className="relative h-[var(--cs-height)] min-w-0 flex-1 overflow-hidden rounded-[var(--cs-radius)] select-none shadow-[inset_0_0_0_1px_light-dark(rgb(0_0_0/7%),transparent)] bg-[var(--cs-slot)] [color:var(--cs-digit)] [transition:background-color_140ms_ease,color_100ms_ease] motion-reduce:transition-none data-[filled]:[background-color:color-mix(in_srgb,var(--cs-ink)_1%,var(--cs-slot))] data-[active]:[background-color:color-mix(in_srgb,var(--cs-ink)_11%,var(--cs-slot))] group-data-[status=error]/row:[background-color:color-mix(in_srgb,var(--cs-danger)_12%,var(--cs-slot))] group-data-[status=error]/row:[color:var(--cs-danger)]"
+      className="relative h-[var(--cs-height)] min-w-0 flex-1 overflow-hidden rounded-[var(--cs-radius)] select-none bg-[var(--cs-slot)] [color:var(--cs-digit)] [transition:background-color_var(--motion-150)_var(--ease-out),color_100ms_ease] motion-reduce:transition-none data-[filled]:[background-color:color-mix(in_srgb,var(--cs-ink)_1%,var(--cs-slot))] data-[active]:[background-color:color-mix(in_srgb,var(--cs-ink)_11%,var(--cs-slot))] group-data-[status=error]/row:[background-color:color-mix(in_srgb,var(--cs-danger)_12%,var(--cs-slot))] group-data-[status=error]/row:[color:var(--cs-danger)]"
       data-active={active ? '' : undefined}
       data-filled={char && !active ? '' : undefined}
       aria-hidden="true"

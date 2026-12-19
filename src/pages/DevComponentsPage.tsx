@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from "react"
 import { Info, LoaderCircle, Play, Plus, Trash2, X } from "lucide-react"
-import { toast } from "sonner"
+import { toast } from "@/components/ui/toaster";
 
 import { EmptyState } from "@/components/EmptyState"
 import { ErrorState } from "@/components/ErrorState"

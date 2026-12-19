@@ -13,9 +13,10 @@ import {
   LoaderCircle,
   LogIn,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toaster";
 import { cn } from "cn";
 
+import CodeSlots from "@/components/reactbits/CodeSlots";
 import { SlideOver } from "@/components/SlideOver";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -195,18 +196,34 @@ export function AddAuthlibAccountSlideOver({
           </div>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="authlib-two-factor">
+        {/* React Bits CodeSlots: the optional six-digit two-factor code. */}
+        <div
+          role="group"
+          aria-labelledby="authlib-two-factor-label"
+          aria-describedby="authlib-two-factor-help"
+          className="flex flex-col gap-1.5"
+        >
+          <span
+            id="authlib-two-factor-label"
+            className="flex items-center gap-2 text-body font-medium text-foreground select-none"
+          >
             {t("accounts.authlib.twoFactor")}
-          </Label>
-          <Input
-            id="authlib-two-factor"
+          </span>
+          <CodeSlots
             value={twoFactor}
-            onChange={(event) => setTwoFactor(event.target.value)}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={16}
-            aria-describedby="authlib-two-factor-help"
+            onChange={setTwoFactor}
+            length={6}
+            slotSize={42}
+            gap={6}
+            radius={8}
+            bounce={0}
+            accentColor="var(--primary)"
+            inkColor="var(--foreground)"
+            slotColor="var(--card)"
+            digitColor="var(--foreground)"
+            dangerColor="var(--danger)"
+            ariaLabel={t("accounts.authlib.twoFactor")}
+            className="self-start"
           />
           <p
             id="authlib-two-factor-help"

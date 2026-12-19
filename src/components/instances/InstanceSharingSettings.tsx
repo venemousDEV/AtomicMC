@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LoaderCircle, Plus } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toaster";
 
 import { ErrorState } from "@/components/ErrorState";
 import { NewSharingGroupDialog } from "@/components/instances/NewSharingGroupDialog";

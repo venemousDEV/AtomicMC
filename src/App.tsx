@@ -10,7 +10,7 @@ import {
   useParams,
 } from "react-router";
 
-import { Toaster } from "@/components/ui/sonner";
+import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { WarmTooltipGroup } from "@/components/reactbits/WarmTooltip";
 import { I18nProvider } from "@/i18n";

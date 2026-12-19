@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { LoaderCircle, Plus, Shirt } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toaster";
 
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";

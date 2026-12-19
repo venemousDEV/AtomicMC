@@ -6,7 +6,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { CircleAlert, Info, LoaderCircle, Plus } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toaster";
 import { cn } from "cn";
 
 import { SlideOver } from "@/components/SlideOver";

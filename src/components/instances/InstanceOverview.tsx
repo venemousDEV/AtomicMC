@@ -12,7 +12,7 @@ import {
   Share2,
 } from "lucide-react";
 import { Link } from "react-router";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toaster";
 
 import { ErrorState } from "@/components/ErrorState";
 import {

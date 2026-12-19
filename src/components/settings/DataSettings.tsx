@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { FolderOpen, RotateCw } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toaster";
 
 import { SettingsRow } from "@/components/instances/SettingsRow";
 import { Button } from "@/components/ui/button";

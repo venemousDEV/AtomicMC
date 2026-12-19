@@ -1,5 +1,11 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/DecryptedText-TS-TW).
+// Local changes for AtomicMC:
+// - settle transitions use the 200ms token
+// - honours the in-app Reduce animations switch alongside
+//   `prefers-reduced-motion` (the text appears at once)
+
 import {
   useEffect,
   useLayoutEffect,
@@ -11,11 +17,12 @@ import {
 } from 'react';
 import { motion } from 'motion/react';
 import type { HTMLMotionProps } from 'motion/react';
+import { isReducedMotion } from '@/lib/motion';
 
 const FADE_FLOOR = 0.16;
 const FADE_PEAK = 0.62;
 const FADE_LEAD = 6;
-const SETTLE = 'color 0.7s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1)';
+const SETTLE = 'color 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1)';
 
 interface DecryptedTextProps extends HTMLMotionProps<'span'> {
   text: string;
@@ -81,7 +88,8 @@ const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffec
 const isSpace = (char: string) => /\s/.test(char);
 
 const prefersReducedMotion = () =>
-  typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+  typeof window !== 'undefined' &&
+  ((window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion());
 
 const glyphWidths = new Map<string, Map<string, number>>();
 let measureContext: CanvasRenderingContext2D | null = null;
@@ -577,7 +585,7 @@ export default function DecryptedText({
 
   const cellStyle = (index: number, revealed: boolean): CSSProperties => {
     const style: CSSProperties = {};
-    if (settles) style.transition = revealed ? SETTLE : `color 0.12s linear, opacity ${step}ms linear`;
+    if (settles) style.transition = revealed ? SETTLE : `color 100ms linear, opacity ${step}ms linear`;
     if (tinted && !revealed) {
       const amount = Math.round((frame.tint[index] ?? 1) * 100);
       style.color = amount >= 100 ? scrambleColor : `color-mix(in srgb, ${scrambleColor} ${amount}%, currentColor)`;

@@ -12,7 +12,7 @@ import {
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { FileArchive, LoaderCircle } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toaster";
 
 import { ErrorState } from "@/components/ErrorState";
 import { Button } from "@/components/ui/button";

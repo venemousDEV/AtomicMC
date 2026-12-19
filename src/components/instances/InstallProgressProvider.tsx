@@ -13,7 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toaster";
 
 import {
   cancelInstall,

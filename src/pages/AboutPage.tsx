@@ -12,11 +12,12 @@ import {
   RotateCw,
   Sparkles,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toaster";
 
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { UpdateDialog, type UpdateDialogPhase } from "@/components/about/UpdateDialog";
+import DecryptedText from "@/components/reactbits/DecryptedText";
 import LatticeLoader from "@/components/reactbits/LatticeLoader";
 import { AppLogoMark } from "@/components/shell/AppLogo";
 import { Button } from "@/components/ui/button";
@@ -192,16 +193,28 @@ export default function AboutPage() {
     }
     if (checkState === "checking") {
       return (
-        <LatticeLoader
-          status="working"
-          grid={3}
-          cellSize={4}
-          gap={2}
-          label="Checking for updates…"
-          doneLabel="You are up to date"
-          errorLabel="Couldn't check for updates"
-          announce={false}
-        />
+        <>
+          <LatticeLoader
+            status="working"
+            grid={3}
+            cellSize={4}
+            gap={2}
+            label=""
+            doneLabel=""
+            errorLabel=""
+            announce={false}
+          />
+          {/* React Bits DecryptedText: the checking message decrypts into place. */}
+          <DecryptedText
+            text="Checking for updates…"
+            animateOn="view"
+            effect="scramble"
+            speed={40}
+            maxIterations={8}
+            sequential
+            characters="ABCDEFGHJKLMNPQRSTUVWXYZ0123456789"
+          />
+        </>
       );
     }
     if (checkState === "upToDate") {

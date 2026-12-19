@@ -1,7 +1,17 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/SwipeToast-TS-TW).
+// Local changes for AtomicMC:
+// - token defaults for surface, ink and fuse; hairline border with no drop
+//   shadow, gradient fuse bar, letter spacing or press scale
+// - 200ms slide and no settle bounce; honours the in-app Reduce animations
+//   switch alongside `prefers-reduced-motion`
+// - optional `children` slot renders a custom action control (the toast host
+//   puts a countdown FuseButton there for Undo toasts)
+
 import React, { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
+import { isReducedMotion } from '@/lib/motion';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel01Icon } from '@hugeicons/core-free-icons';
 
@@ -15,6 +25,8 @@ export interface SwipeToastProps {
   icon?: ReactNode;
   actionLabel?: ReactNode;
   onAction?: () => void;
+  /** Custom action control shown in place of the built-in action button. */
+  children?: ReactNode;
   open?: boolean;
   onClose?: (reason: SwipeToastCloseReason) => void;
   background?: string;
@@ -74,15 +86,16 @@ const SwipeToast: React.FC<SwipeToastProps> = ({
   icon,
   actionLabel = '',
   onAction,
+  children,
   open = true,
   onClose,
-  background = '#1c1c1e',
-  color = '#fafafa',
-  fuseColor = '#f5a524',
+  background = 'var(--foreground)',
+  color = 'var(--background)',
+  fuseColor = 'var(--primary)',
   width = 356,
   radius = 12,
-  slideMs = 400,
-  settleBounce = 0.2,
+  slideMs = 200,
+  settleBounce = 0,
   swipeDistance = 40,
   duration = 4000,
   fuse = 'bottom',
@@ -92,7 +105,7 @@ const SwipeToast: React.FC<SwipeToastProps> = ({
   dismissible = true,
   className = ''
 }) => {
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotion() || isReducedMotion();
   const [phase, setPhase] = useState<SwipeToastPhase>('open');
   const [instant, setInstant] = useState(false);
   const [mounted, setMounted] = useState(HAS_STARTING_STYLE);
@@ -260,7 +273,7 @@ const SwipeToast: React.FC<SwipeToastProps> = ({
         0,
         reduce
           ? { duration: 0.2, ease: EASE_OUT }
-          : { type: 'spring', duration: 0.5, bounce: settleBounce, velocity: v * 1000 }
+          : { type: 'spring', duration: 0.3, bounce: settleBounce, velocity: v * 1000 }
       );
     }
     const queued = pendingClose.current;
@@ -294,7 +307,7 @@ const SwipeToast: React.FC<SwipeToastProps> = ({
         <div className="opacity-100 group-data-[inline=true]:mt-[var(--st-gap)] [transform:translateY(0)] [transition:transform_var(--st-slide)_cubic-bezier(0.23,1,0.32,1),opacity_calc(var(--st-slide)*0.6)_ease] starting:opacity-0 starting:[transform:translateY(100%)] group-data-[mounted=false]:opacity-0 group-data-[mounted=false]:[transform:translateY(100%)] group-data-[phase=closing]:opacity-0 group-data-[phase=closing]:[transform:translateY(100%)] group-data-[phase=closing]:[transition:transform_calc(var(--st-slide)*0.7)_cubic-bezier(0.23,1,0.32,1),opacity_calc(var(--st-slide)*0.5)_ease] group-data-[phase=gone]:invisible group-data-[phase=gone]:opacity-0 group-data-[phase=gone]:[transform:translateY(100%)] group-data-[instant]:[transition-duration:0s] motion-reduce:[transform:none]! motion-reduce:[transition:opacity_200ms_ease]">
           <motion.div
             ref={cardRef}
-            className="relative flex cursor-grab touch-none items-center gap-2.5 overflow-hidden p-3 outline-none select-none focus-visible:[outline:1px_solid_color-mix(in_srgb,var(--st-ink)_40%,transparent)] focus-visible:[outline-offset:3px] shadow-[inset_0_0_0_1px_light-dark(color-mix(in_srgb,var(--st-ink)_8%,transparent),transparent),inset_0_1px_0_light-dark(rgb(255_255_255/5%),transparent),0_1px_2px_rgb(0_0_0/8%),0_6px_16px_-6px_rgb(0_0_0/16%)] [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] [background:var(--st-bg)] [border-radius:var(--st-radius)] data-[swiping]:cursor-grabbing group-data-[dismissible=false]:cursor-default group-data-[dismissible=false]:touch-auto"
+            className="relative flex cursor-grab touch-none items-center gap-2.5 overflow-hidden p-3 outline-none select-none focus-visible:[outline:1px_solid_color-mix(in_srgb,var(--st-ink)_40%,transparent)] focus-visible:[outline-offset:3px] border border-border [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] [background:var(--st-bg)] [border-radius:var(--st-radius)] data-[swiping]:cursor-grabbing group-data-[dismissible=false]:cursor-default group-data-[dismissible=false]:touch-auto"
             role="status"
             aria-live="polite"
             aria-atomic="true"
@@ -344,17 +357,18 @@ const SwipeToast: React.FC<SwipeToastProps> = ({
               </span>
             ) : null}
             <span className="flex min-w-0 flex-auto flex-col gap-px [overflow-wrap:anywhere]">
-              <span className="leading-normal font-semibold tracking-[-0.012em]">{title}</span>
+              <span className="leading-normal font-semibold">{title}</span>
               {description ? (
                 <span className="leading-[1.4] font-normal [color:color-mix(in_srgb,var(--st-ink)_66%,transparent)]">
                   {description}
                 </span>
               ) : null}
             </span>
-            {actionLabel ? (
+            {children ? <span className="flex-none">{children}</span> : null}
+            {!children && actionLabel ? (
               <button
                 type="button"
-                className="h-[30px] flex-none cursor-pointer touch-manipulation rounded-lg border-0 px-3 focus-visible:[outline:1px_solid_color-mix(in_srgb,var(--st-ink)_40%,transparent)] focus-visible:[outline-offset:3px] text-xs font-medium outline-none [-webkit-tap-highlight-color:transparent] [background:var(--st-ink)] [color:var(--st-bg)] [font-family:inherit] [transition:transform_160ms_cubic-bezier(0.23,1,0.32,1),opacity_160ms_ease] active:[transform:scale(0.94)] motion-reduce:active:[transform:none] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-[0.88]"
+                className="h-[30px] flex-none cursor-pointer touch-manipulation rounded-lg border-0 px-3 focus-visible:[outline:1px_solid_color-mix(in_srgb,var(--st-ink)_40%,transparent)] focus-visible:[outline-offset:3px] text-xs font-medium outline-none [-webkit-tap-highlight-color:transparent] [background:var(--st-ink)] [color:var(--st-bg)] [font-family:inherit] [transition:opacity_var(--motion-150)_var(--ease-out)] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-[0.88]"
                 onClick={() => {
                   latest.current.onAction?.();
                   close('action');
@@ -366,7 +380,7 @@ const SwipeToast: React.FC<SwipeToastProps> = ({
             {closeButton ? (
               <button
                 type="button"
-                className="relative grid size-[30px] focus-visible:[outline:1px_solid_color-mix(in_srgb,var(--st-ink)_40%,transparent)] focus-visible:[outline-offset:3px] flex-none cursor-pointer touch-manipulation place-items-center rounded-lg border-0 bg-transparent text-inherit outline-none [-webkit-tap-highlight-color:transparent] [font-family:inherit] [transition:transform_160ms_cubic-bezier(0.23,1,0.32,1),background-color_160ms_ease] before:absolute before:-inset-1 before:content-[''] active:[transform:scale(0.94)] motion-reduce:active:[transform:none] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--st-ink)_10%,transparent)]"
+                className="relative grid size-[30px] focus-visible:[outline:1px_solid_color-mix(in_srgb,var(--st-ink)_40%,transparent)] focus-visible:[outline-offset:3px] flex-none cursor-pointer touch-manipulation place-items-center rounded-lg border-0 bg-transparent text-inherit outline-none [-webkit-tap-highlight-color:transparent] [font-family:inherit] [transition:background-color_var(--motion-150)_var(--ease-out)] before:absolute before:-inset-1 before:content-[''] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--st-ink)_10%,transparent)]"
                 aria-label="Close"
                 onClick={() => close('close')}
               >
@@ -375,7 +389,7 @@ const SwipeToast: React.FC<SwipeToastProps> = ({
             ) : null}
             <i
               ref={fuseRef}
-              className="pointer-events-none absolute right-0 bottom-0 left-0 h-0.5 origin-left [background:linear-gradient(90deg,transparent_0%,color-mix(in_srgb,var(--st-fuse)_18%,transparent)_9%,color-mix(in_srgb,var(--st-fuse)_50%,transparent)_18%,color-mix(in_srgb,var(--st-fuse)_84%,transparent)_28%,var(--st-fuse)_38%,var(--st-fuse)_62%,color-mix(in_srgb,var(--st-fuse)_84%,transparent)_72%,color-mix(in_srgb,var(--st-fuse)_50%,transparent)_82%,color-mix(in_srgb,var(--st-fuse)_18%,transparent)_91%,transparent_100%)] group-data-[fuse=top]:top-0 group-data-[fuse=top]:bottom-auto group-data-[fuse=none]:opacity-0"
+              className="pointer-events-none absolute right-0 bottom-0 left-0 h-0.5 origin-left [background:var(--st-fuse)] group-data-[fuse=top]:top-0 group-data-[fuse=top]:bottom-auto group-data-[fuse=none]:opacity-0"
               aria-hidden="true"
             />
           </motion.div>

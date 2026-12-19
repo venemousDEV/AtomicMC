@@ -5,7 +5,7 @@
 
 import { useState } from "react";
 import { LoaderCircle, TriangleAlert } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toaster";
 
 import {
   AlertDialog,

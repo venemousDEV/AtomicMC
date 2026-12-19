@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 import { LoaderCircle } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toaster";
 
 import HoldButton from "@/components/reactbits/HoldButton";
 import {

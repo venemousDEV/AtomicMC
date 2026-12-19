@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toaster";
 import { cn } from "cn";
 
 import { EmptyState } from "@/components/EmptyState";
@@ -66,6 +66,15 @@ import {
 } from "@/lib/mods";
 
 type ModFilter = "all" | "enabled" | "disabled";
+
+/** A mod file parked as disabled while its Undo toast is counting down. */
+interface ParkedMod {
+  mod: InstalledMod;
+  /** The file's current name on disk once parked (disabled files end in .disabled). */
+  diskName: string;
+  /** Whether the file was enabled before parking, so Undo can re-enable it. */
+  wasEnabled: boolean;
+}
 
 /** Stable identity for a mod across enable/disable filename changes. */
 function modKey(mod: InstalledMod): string {
@@ -280,24 +289,55 @@ export function ModsPanel({ instance, onCountChange }: ModsPanelProps) {
     await refresh();
   }
 
-  /** Deletes the files in the remove confirmation, then fades the rows out. */
+  /** Re-enables the files parked by a removal when Undo is pressed. */
+  async function undoParked(parked: ParkedMod[]) {
+    for (const entry of parked) {
+      if (!entry.wasEnabled) continue;
+      try {
+        await setModEnabled(instance.id, entry.mod.kind, entry.diskName, true);
+      } catch {
+        // Leave the file parked; the refresh below shows its real state.
+      }
+    }
+    await refresh();
+  }
+
+  /** Deletes the parked files once the Undo window has ended. */
+  async function commitParked(parked: ParkedMod[]) {
+    for (const entry of parked) {
+      try {
+        await removeMod(instance.id, entry.mod.kind, entry.diskName);
+      } catch {
+        // Already gone or locked; the refresh below reconciles the list.
+      }
+    }
+    await refresh();
+  }
+
+  /** Parks the files in the remove confirmation as disabled, drops their rows
+   *  from the list, and shows an Undo toast whose fuse commits the deletion. */
   async function handleRemove() {
     const targets = removeTargets;
     if (targets === null || targets.length === 0) return;
     setRemoving(true);
-    const succeeded: InstalledMod[] = [];
+    const parked: ParkedMod[] = [];
     const failed: InstalledMod[] = [];
     for (const mod of targets) {
       try {
-        await removeMod(instance.id, mod.kind, mod.filename);
-        succeeded.push(mod);
+        if (mod.enabled) {
+          // Disabling is a rename, so the file survives until Undo expires.
+          await setModEnabled(instance.id, mod.kind, mod.filename, false);
+          parked.push({ mod, diskName: `${mod.filename}.disabled`, wasEnabled: true });
+        } else {
+          parked.push({ mod, diskName: mod.filename, wasEnabled: false });
+        }
       } catch {
         failed.push(mod);
       }
     }
 
-    if (succeeded.length > 0) {
-      const keys = new Set(succeeded.map(modKey));
+    if (parked.length > 0) {
+      const keys = new Set(parked.map((entry) => modKey(entry.mod)));
       if (failed.length === 0) setRemoveTargets(null);
       setSelected((current) => {
         const next = new Set(current);
@@ -305,9 +345,18 @@ export function ModsPanel({ instance, onCountChange }: ModsPanelProps) {
         return next;
       });
       setRemovingKeys((current) => new Set([...current, ...keys]));
-      // Let the leave transition finish before the refreshed list drops them.
+      // Let the leave transition finish before the rows drop out of the list.
       await wait(150);
-      await refresh();
+      if (mods !== null) {
+        onCountChangeRef.current?.(
+          mods.filter((mod) => !keys.has(modKey(mod))).length,
+        );
+      }
+      setMods((current) =>
+        current === null
+          ? current
+          : current.filter((mod) => !keys.has(modKey(mod))),
+      );
       setRemovingKeys((current) => {
         const next = new Set(current);
         for (const key of keys) next.delete(key);
@@ -316,17 +365,24 @@ export function ModsPanel({ instance, onCountChange }: ModsPanelProps) {
     }
 
     setRemoving(false);
-    if (failed.length === 0) {
-      if (succeeded.length > 0) {
-        toast.success(
-          succeeded.length === 1
-            ? `Removed “${succeeded[0].name}”`
-            : `Removed ${succeeded.length} mods`,
-        );
-      }
-      return;
+
+    if (parked.length > 0) {
+      toast.success(
+        parked.length === 1
+          ? `Removed “${parked[0].mod.name}”`
+          : `Removed ${parked.length} mods`,
+        {
+          // React Bits FuseButton in the toast counts down the undo window.
+          undo: {
+            window: 6000,
+            onUndo: () => void undoParked(parked),
+            onCommit: () => void commitParked(parked),
+          },
+        },
+      );
     }
 
+    if (failed.length === 0) return;
     toast.error(
       failed.length === 1
         ? `Could not remove ${failed[0].name}`
@@ -334,7 +390,7 @@ export function ModsPanel({ instance, onCountChange }: ModsPanelProps) {
       { description: failed.map((mod) => mod.name).join(", ") },
     );
     // Keep the dialog open for the files that are still there.
-    setRemoveTargets(succeeded.length === 0 ? targets : failed);
+    setRemoveTargets(parked.length === 0 ? targets : failed);
   }
 
   let footerText = "Loading mods";

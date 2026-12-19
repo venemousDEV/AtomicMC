@@ -1,5 +1,12 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/FuseButton-TS-TW).
+// Local changes for AtomicMC:
+// - token defaults and hairline border; no drop shadow, glow, blur, letter
+//   spacing or press scale; crossfades are opacity only
+// - new `autoArm` starts the fuse on mount so the control can act as a
+//   countdown Undo button inside a toast (the first click undoes)
+
 import React, { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Archive02Icon, Tick02Icon, Undo02Icon } from '@hugeicons/core-free-icons';
@@ -27,6 +34,8 @@ export interface FuseButtonProps {
   commitOn?: FuseCommitOn;
   pauseOnHover?: boolean;
   settle?: FuseSettle;
+  /** Starts already armed (fuse running) so the first click undoes. */
+  autoArm?: boolean;
   disabled?: boolean;
   onCommit?: (reason: FuseCommitOn) => void;
   onUndo?: () => void;
@@ -58,11 +67,11 @@ const FuseButton: React.FC<FuseButtonProps> = ({
   undoLabel = 'Undo',
   doneLabel = 'Archived',
   icon,
-  color = '#f5f5f5',
-  background = '#202022',
-  fuseColor = '#f5f5f5',
+  color = 'var(--foreground)',
+  background = 'var(--card)',
+  fuseColor = 'var(--primary)',
   size = 'md',
-  radius = 13,
+  radius = 8,
   undoWindow = 4000,
   fuse = 'timer',
   fuseThickness = 1.5,
@@ -70,6 +79,7 @@ const FuseButton: React.FC<FuseButtonProps> = ({
   commitOn = 'press',
   pauseOnHover = true,
   settle = 'reset',
+  autoArm = false,
   disabled = false,
   onCommit,
   onUndo,
@@ -78,7 +88,7 @@ const FuseButton: React.FC<FuseButtonProps> = ({
   className = '',
   type = 'button'
 }) => {
-  const [phase, setPhase] = useState<FusePhase>('idle');
+  const [phase, setPhase] = useState<FusePhase>(autoArm ? 'armed' : 'idle');
   const [instant, setInstant] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
   const idleRef = useRef<HTMLButtonElement>(null);
@@ -158,6 +168,15 @@ const FuseButton: React.FC<FuseButtonProps> = ({
   };
 
   useEffect(() => {
+    if (!autoArm) return;
+    windowRef.current = undoWindow;
+    setSeconds(Math.ceil(undoWindow / 1000));
+    pause.current.canHoverPause = false;
+    light();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     if (phase !== 'armed' || fuse !== 'timer') return;
     const interval = window.setInterval(() => {
       const elapsed = Number(anim.current?.currentTime ?? 0);
@@ -166,10 +185,14 @@ const FuseButton: React.FC<FuseButtonProps> = ({
     return () => window.clearInterval(interval);
   }, [phase, fuse]);
 
+  const firstPhase = useRef(true);
   useEffect(() => {
     const inside = rootRef.current?.contains(document.activeElement);
-    if (phase === 'armed') undoRef.current?.focus({ preventScroll: true });
-    else if (inside) (phase === 'idle' ? idleRef.current : rootRef.current)?.focus({ preventScroll: true });
+    if (phase === 'armed') {
+      if (!(firstPhase.current && autoArm)) undoRef.current?.focus({ preventScroll: true });
+    } else if (inside) (phase === 'idle' ? idleRef.current : rootRef.current)?.focus({ preventScroll: true });
+    firstPhase.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
   useEffect(() => {
@@ -231,7 +254,7 @@ const FuseButton: React.FC<FuseButtonProps> = ({
   const line = (
     <i
       ref={lineRef}
-      className="pointer-events-none absolute inset-x-0 bottom-0 h-[var(--fb-fuse-h)] origin-left [background:var(--fb-fuse)] [box-shadow:0_0_6px_color-mix(in_srgb,var(--fb-fuse)_55%,transparent)] group-data-[fuse=top]:top-0 group-data-[fuse=top]:bottom-auto forced-colors:[background:Highlight]"
+      className="pointer-events-none absolute inset-x-0 bottom-0 h-[var(--fb-fuse-h)] origin-left [background:var(--fb-fuse)] group-data-[fuse=top]:top-0 group-data-[fuse=top]:bottom-auto forced-colors:[background:Highlight]"
       aria-hidden="true"
     />
   );
@@ -240,7 +263,7 @@ const FuseButton: React.FC<FuseButtonProps> = ({
     <span
       ref={rootRef}
       tabIndex={-1}
-      className={`group relative inline-grid h-[var(--fb-h)] grid-cols-[minmax(0,1fr)] isolate touch-manipulation select-none overflow-hidden rounded-[var(--fb-radius)] font-medium leading-none tracking-[-0.015em] [box-shadow:inset_0_1px_0_light-dark(#ffffff17,transparent),inset_0_0_0_1px_light-dark(color-mix(in_srgb,var(--fb-ink)_7%,transparent),transparent),0_2px_3px_#0000000a] outline-none [font-family:inherit] [font-size:var(--fb-fs)] [background:var(--fb-bg)] [color:var(--fb-ink)] [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent] [transition:transform_160ms_var(--fb-ease-out)] data-[pressed]:[transform:scale(var(--fb-press))] motion-reduce:data-[pressed]:[transform:none] has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-solid has-[:focus-visible]:outline-offset-[3px] has-[:focus-visible]:[outline-color:color-mix(in_srgb,var(--fb-ink)_42%,transparent)] data-[phase=idle]:has-[.fb-idle:disabled]:opacity-[0.55] contrast-more:[box-shadow:inset_0_0_0_1px_color-mix(in_srgb,var(--fb-ink)_40%,transparent)] ${className}`}
+      className={`group relative inline-grid h-[var(--fb-h)] grid-cols-[minmax(0,1fr)] isolate touch-manipulation select-none overflow-hidden rounded-[var(--fb-radius)] font-medium leading-none border border-border outline-none [font-family:inherit] [font-size:var(--fb-fs)] [background:var(--fb-bg)] [color:var(--fb-ink)] [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent] has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-solid has-[:focus-visible]:outline-offset-[3px] has-[:focus-visible]:[outline-color:color-mix(in_srgb,var(--fb-ink)_42%,transparent)] data-[phase=idle]:has-[.fb-idle:disabled]:opacity-[0.55] ${className}`}
       data-phase={phase}
       data-fuse={fuse}
       data-instant={instant ? '' : undefined}
@@ -257,7 +280,6 @@ const FuseButton: React.FC<FuseButtonProps> = ({
           '--fb-fs': `${preset.font}px`,
           '--fb-icon': `${preset.icon}px`,
           '--fb-px': `${preset.px}px`,
-          '--fb-press': 0.97,
           '--fb-ease-out': 'cubic-bezier(0.23, 1, 0.32, 1)'
         } as CSSProperties
       }
@@ -271,7 +293,7 @@ const FuseButton: React.FC<FuseButtonProps> = ({
       <button
         ref={idleRef}
         type={type}
-        className="fb-idle relative [grid-area:1/1] inline-flex h-full w-full min-w-0 items-center justify-center gap-2 m-0 border-0 bg-transparent px-[var(--fb-px)] whitespace-nowrap cursor-pointer invisible opacity-0 [filter:blur(2px)] [color:inherit] [font:inherit] [letter-spacing:inherit] [transition:opacity_var(--fb-fade)_ease,filter_var(--fb-fade)_ease,visibility_0s_linear_var(--fb-fade),background-color_160ms_ease] motion-reduce:[filter:none] motion-reduce:[transition:opacity_var(--fb-fade)_ease,visibility_0s_linear_var(--fb-fade)] group-data-[instant]:[transition-duration:0s] group-data-[phase=idle]:visible group-data-[phase=idle]:opacity-100 group-data-[phase=idle]:[filter:blur(0)] group-data-[phase=idle]:[transition-delay:0s] disabled:cursor-default focus-visible:outline-none [@media(hover:hover)_and_(pointer:fine)]:enabled:hover:[background:color-mix(in_srgb,var(--fb-ink)_7%,transparent)]"
+        className="fb-idle relative [grid-area:1/1] inline-flex h-full w-full min-w-0 items-center justify-center gap-2 m-0 border-0 bg-transparent px-[var(--fb-px)] whitespace-nowrap cursor-pointer invisible opacity-0 [color:inherit] [font:inherit] [letter-spacing:inherit] [transition:opacity_var(--fb-fade)_ease,visibility_0s_linear_var(--fb-fade),background-color_var(--motion-150)_ease] motion-reduce:[transition:opacity_var(--fb-fade)_ease,visibility_0s_linear_var(--fb-fade)] group-data-[instant]:[transition-duration:0s] group-data-[phase=idle]:visible group-data-[phase=idle]:opacity-100 group-data-[phase=idle]:[transition-delay:0s] disabled:cursor-default focus-visible:outline-none [@media(hover:hover)_and_(pointer:fine)]:enabled:hover:[background:color-mix(in_srgb,var(--fb-ink)_7%,transparent)]"
         disabled={disabled}
         inert={phase !== 'idle'}
         onClick={arm}
@@ -287,7 +309,7 @@ const FuseButton: React.FC<FuseButtonProps> = ({
       <button
         ref={undoRef}
         type="button"
-        className="relative [grid-area:1/1] inline-flex h-full w-full min-w-0 items-center justify-center gap-2 m-0 border-0 bg-transparent px-[var(--fb-px)] whitespace-nowrap cursor-pointer invisible opacity-0 [filter:blur(2px)] [color:inherit] [font:inherit] [letter-spacing:inherit] [transition:opacity_var(--fb-fade)_ease,filter_var(--fb-fade)_ease,visibility_0s_linear_var(--fb-fade),background-color_160ms_ease] motion-reduce:[filter:none] motion-reduce:[transition:opacity_var(--fb-fade)_ease,visibility_0s_linear_var(--fb-fade)] group-data-[instant]:[transition-duration:0s] group-data-[phase=armed]:visible group-data-[phase=armed]:opacity-100 group-data-[phase=armed]:[filter:blur(0)] group-data-[phase=armed]:[transition-delay:0s] focus-visible:outline-none [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--fb-ink)_7%,transparent)]"
+        className="relative [grid-area:1/1] inline-flex h-full w-full min-w-0 items-center justify-center gap-2 m-0 border-0 bg-transparent px-[var(--fb-px)] whitespace-nowrap cursor-pointer invisible opacity-0 [color:inherit] [font:inherit] [letter-spacing:inherit] [transition:opacity_var(--fb-fade)_ease,visibility_0s_linear_var(--fb-fade),background-color_var(--motion-150)_ease] motion-reduce:[transition:opacity_var(--fb-fade)_ease,visibility_0s_linear_var(--fb-fade)] group-data-[instant]:[transition-duration:0s] group-data-[phase=armed]:visible group-data-[phase=armed]:opacity-100 group-data-[phase=armed]:[transition-delay:0s] focus-visible:outline-none [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--fb-ink)_7%,transparent)]"
         aria-describedby={statusId}
         aria-keyshortcuts="Escape"
         inert={phase !== 'armed'}
@@ -318,14 +340,14 @@ const FuseButton: React.FC<FuseButtonProps> = ({
             </svg>
             <span
               key={seconds}
-              className="motion-safe:[transition:opacity_140ms_ease,translate_180ms_cubic-bezier(0.23,1,0.32,1)] motion-safe:starting:opacity-0 motion-safe:starting:translate-y-0.5"
+              className="motion-safe:[transition:opacity_150ms_ease] motion-safe:starting:opacity-0"
             >
               {seconds}
             </span>
           </span>
         ) : (
           <span
-            className="inline-flex h-[var(--fb-icon)] w-[var(--fb-icon)] [&>svg]:h-full [&>svg]:w-full [transform:rotate(-70deg)] [transition:transform_var(--fb-fade)_var(--fb-ease-out)] group-data-[phase=armed]:[transform:rotate(0deg)] motion-reduce:transition-none motion-reduce:[transform:none]"
+            className="inline-flex h-[var(--fb-icon)] w-[var(--fb-icon)] [&>svg]:h-full [&>svg]:w-full"
             aria-hidden="true"
           >
             <HugeiconsIcon icon={Undo02Icon} size={preset.icon} strokeWidth={2} />
@@ -335,7 +357,7 @@ const FuseButton: React.FC<FuseButtonProps> = ({
         {fuse === 'top' || fuse === 'bottom' ? line : null}
       </button>
       <span
-        className="relative [grid-area:1/1] inline-flex h-full w-full min-w-0 items-center justify-center gap-2 m-0 border-0 bg-transparent px-[var(--fb-px)] whitespace-nowrap cursor-pointer invisible opacity-0 [filter:blur(2px)] [color:inherit] [font:inherit] [letter-spacing:inherit] [transition:opacity_var(--fb-fade)_ease,filter_var(--fb-fade)_ease,visibility_0s_linear_var(--fb-fade),background-color_160ms_ease] motion-reduce:[filter:none] motion-reduce:[transition:opacity_var(--fb-fade)_ease,visibility_0s_linear_var(--fb-fade)] group-data-[instant]:[transition-duration:0s] group-data-[phase=settled]:visible group-data-[phase=settled]:opacity-100 group-data-[phase=settled]:[filter:blur(0)] group-data-[phase=settled]:[transition-delay:0s] cursor-default"
+        className="relative [grid-area:1/1] inline-flex h-full w-full min-w-0 items-center justify-center gap-2 m-0 border-0 bg-transparent px-[var(--fb-px)] whitespace-nowrap cursor-pointer invisible opacity-0 [color:inherit] [font:inherit] [letter-spacing:inherit] [transition:opacity_var(--fb-fade)_ease,visibility_0s_linear_var(--fb-fade),background-color_var(--motion-150)_ease] motion-reduce:[transition:opacity_var(--fb-fade)_ease,visibility_0s_linear_var(--fb-fade)] group-data-[instant]:[transition-duration:0s] group-data-[phase=settled]:visible group-data-[phase=settled]:opacity-100 group-data-[phase=settled]:[transition-delay:0s] cursor-default"
         inert={phase !== 'settled'}
       >
         <span
@@ -348,7 +370,7 @@ const FuseButton: React.FC<FuseButtonProps> = ({
       </span>
       {fuse === 'outline' ? (
         <svg
-          className="pointer-events-none absolute inset-0 h-full w-full overflow-visible opacity-0 [filter:drop-shadow(0_0_3px_color-mix(in_srgb,var(--fb-fuse)_60%,transparent))] [transition:opacity_var(--fb-fade)_ease] group-data-[phase=armed]:opacity-100 group-data-[instant]:[transition-duration:0s]"
+          className="pointer-events-none absolute inset-0 h-full w-full overflow-visible opacity-0 [transition:opacity_var(--fb-fade)_ease] group-data-[phase=armed]:opacity-100 group-data-[instant]:[transition-duration:0s]"
           aria-hidden="true"
         >
           <rect

@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { useNavigate } from "react-router";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toaster";
 
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
