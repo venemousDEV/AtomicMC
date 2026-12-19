@@ -1,5 +1,12 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/ScrubField-TS-TW).
+// Local changes for AtomicMC:
+// - token defaults for accent and chip; no drop shadow, letter spacing or
+//   press scale; colours accept `var(--token)` values
+// - honours the in-app Reduce animations switch alongside
+//   `prefers-reduced-motion`
+
 import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   animate,
@@ -11,6 +18,7 @@ import {
   useTransform,
   type MotionStyle
 } from 'motion/react';
+import { isReducedMotion } from '@/lib/motion';
 
 export type ScrubFieldSize = 'sm' | 'md' | 'lg';
 
@@ -66,7 +74,14 @@ const decimalsOf = (n: number) => {
   const i = s.indexOf('.');
   return i < 0 ? 0 : s.length - i - 1;
 };
-const onColor = (hex: string) => {
+const resolveColor = (color: string) => {
+  const trimmed = color.trim();
+  const match = /^var\((--[^),]+)\)$/.exec(trimmed);
+  if (!match || typeof document === 'undefined') return trimmed;
+  return getComputedStyle(document.documentElement).getPropertyValue(match[1]).trim() || trimmed;
+};
+const onColor = (value: string) => {
+  const hex = resolveColor(value);
   const raw = hex.replace('#', '');
   const full = raw.length === 3 ? [...raw].map(ch => ch + ch).join('') : raw.slice(0, 6);
   const n = parseInt(full, 16);
@@ -92,15 +107,15 @@ const ScrubField: React.FC<ScrubFieldProps> = ({
   showDelta = true,
   showDirty = false,
   showFill = true,
-  accent = '#f5f5f5',
-  chipColor = '#27272a',
+  accent = 'var(--primary)',
+  chipColor = 'var(--card)',
   disabled = false,
   onChange,
   onCommit,
   className = ''
 }) => {
   const id = useId();
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotion() || isReducedMotion();
   const controlled = valueProp !== undefined;
   const [value, setValue] = useState<number>(controlled ? (valueProp as number) : defaultValue);
   const [dragging, setDragging] = useState(false);
@@ -324,7 +339,7 @@ const ScrubField: React.FC<ScrubFieldProps> = ({
   return (
     <motion.div
       ref={chipRef}
-      className={`group relative inline-flex h-[var(--sf-h)] w-[var(--sf-w)] items-center gap-1 rounded-[var(--sf-r)] box-border pl-[5px] pr-3 [color:var(--sf-accent)] leading-none select-none isolate [font-family:inherit] [font-size:var(--sf-fs)] [background:var(--sf-chip)] shadow-[inset_0_0_0_1px_light-dark(color-mix(in_srgb,var(--sf-accent)_7%,transparent),transparent),0_2px_6px_rgb(0_0_0/6%)] data-[typing=true]:[outline:1px_solid_color-mix(in_srgb,var(--sf-accent)_45%,transparent)] data-[typing=true]:outline-offset-2 cursor-ew-resize touch-pan-y data-[typing=true]:cursor-text data-[disabled=true]:cursor-default [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] [transition:background-color_200ms_ease,box-shadow_200ms_ease] data-[dirty=true]:[box-shadow:0_0_0_1px_color-mix(in_srgb,var(--sf-accent)_55%,transparent)] data-[dirty=true]:[transition-duration:0ms] data-[typing=true]:[background:color-mix(in_srgb,currentColor_7%,var(--sf-chip))] data-[disabled=true]:opacity-50 ${className}`}
+      className={`group relative inline-flex h-[var(--sf-h)] w-[var(--sf-w)] items-center gap-1 rounded-[var(--sf-r)] box-border pl-[5px] pr-3 [color:var(--sf-accent)] leading-none select-none isolate [font-family:inherit] [font-size:var(--sf-fs)] [background:var(--sf-chip)] border border-border data-[typing=true]:[outline:1px_solid_color-mix(in_srgb,var(--sf-accent)_45%,transparent)] data-[typing=true]:outline-offset-2 cursor-ew-resize touch-pan-y data-[typing=true]:cursor-text data-[disabled=true]:cursor-default [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] [transition:background-color_var(--motion-150)_var(--ease-out),border-color_var(--motion-150)_var(--ease-out)] data-[dirty=true]:[border-color:var(--sf-accent)] data-[dirty=true]:[transition-duration:0ms] data-[typing=true]:[background:color-mix(in_srgb,currentColor_7%,var(--sf-chip))] data-[disabled=true]:opacity-50 ${className}`}
       data-dirty={dirty ? 'true' : 'false'}
       data-dragging={dragging ? 'true' : 'false'}
       data-typing={draft !== null ? 'true' : 'false'}
@@ -362,7 +377,7 @@ const ScrubField: React.FC<ScrubFieldProps> = ({
       ) : null}
       <label
         htmlFor={id}
-        className="inline-flex h-full cursor-[inherit] items-center whitespace-nowrap rounded-[calc(var(--sf-r)-2px)] gap-[7px] px-1.5 font-medium [color:color-mix(in_srgb,currentColor_73%,transparent)] [transition:color_120ms_ease,transform_160ms_var(--sf-ease-out)] [@media(hover:hover)_and_(pointer:fine)]:group-data-[disabled=false]:group-hover:[color:color-mix(in_srgb,currentColor_85%,transparent)] group-data-[disabled=false]:group-data-[typing=false]:group-active:[transform:scale(0.96)] group-data-[disabled=false]:group-data-[typing=false]:group-active:[color:currentColor] group-data-[dragging=true]:[transform:scale(0.96)] group-data-[dragging=true]:[color:currentColor] motion-reduce:[transition:color_120ms_ease] motion-reduce:group-data-[dragging=true]:[transform:none] motion-reduce:group-data-[disabled=false]:group-data-[typing=false]:group-active:[transform:none]"
+        className="inline-flex h-full cursor-[inherit] items-center whitespace-nowrap rounded-[calc(var(--sf-r)-2px)] gap-[7px] px-1.5 font-medium [color:color-mix(in_srgb,currentColor_73%,transparent)] [transition:color_var(--motion-150)_var(--ease-out)] [@media(hover:hover)_and_(pointer:fine)]:group-data-[disabled=false]:group-hover:[color:color-mix(in_srgb,currentColor_85%,transparent)] group-data-[disabled=false]:group-data-[typing=false]:group-active:[color:currentColor] group-data-[dragging=true]:[color:currentColor]"
         onClick={e => {
           if (movedRef.current) e.preventDefault();
         }}
@@ -406,7 +421,7 @@ const ScrubField: React.FC<ScrubFieldProps> = ({
       {showDelta ? (
         <span
           ref={ghostRef}
-          className="pointer-events-none absolute -top-1.5 left-0 origin-bottom whitespace-nowrap rounded-full px-2 py-1 shadow-[0_2px_6px_rgb(0_0_0/10%)] text-[11px] leading-[1.4] font-semibold tabular-nums opacity-0 [color:var(--sf-ghost-ink)] [translate:0_-100%] [scale:0.95] [background:var(--sf-accent)] [transition:opacity_125ms_var(--sf-ease-out),scale_125ms_var(--sf-ease-out)] group-data-[dragging=true]:opacity-100 group-data-[dragging=true]:[scale:1] motion-reduce:[scale:1] motion-reduce:[transition:opacity_200ms_ease]"
+          className="pointer-events-none absolute -top-1.5 left-0 origin-bottom whitespace-nowrap rounded-full px-2 py-1 border border-border text-[11px] leading-[1.4] font-semibold tabular-nums opacity-0 [color:var(--sf-ghost-ink)] [translate:0_-100%] [scale:0.95] [background:var(--sf-accent)] [transition:opacity_var(--motion-150)_var(--ease-out)] group-data-[dragging=true]:opacity-100 motion-reduce:[transition:none]"
           aria-hidden="true"
         />
       ) : null}

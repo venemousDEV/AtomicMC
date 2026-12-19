@@ -53,5 +53,19 @@ SwipeToast, Masonry, Carousel, ElasticSlider, ProfileCard) and `three` +
 | `SpecularButton.tsx` | https://reactbits.dev/r/SpecularButton-TS-TW | Primary-button sizing and 8px radius; flat token fill with no drop shadow, backdrop blur, letter spacing or press scale; colours accept `var(--token)` values resolved before WebGL probes; 150ms colour transition; honours the in-app Reduce animations switch; falls back to a flat token button when WebGL2 is unavailable. | The Play buttons in the Continue-playing strip and the instance page header (still wrapped in ClickSpark). |
 | `StarBorder.tsx` | https://reactbits.dev/r/StarBorder-TS-TW | None (gallery demo only). | Dev gallery demo; not used in the launcher UI. |
 
+### Phase 3 — Setup and new instance
+
+| File | Source | Local changes | Used by |
+| --- | --- | --- | --- |
+| `Stepper.tsx` | https://reactbits.dev/r/Stepper-TS-TW | Flat token frame, tile and track surfaces with hairline borders (no glass blur, gradients or drop shadows); primary step colour from `--primary`; no spring overshoot or press scale; transitions use the 150/200ms tokens; honours the in-app Reduce animations switch; panes fill the available height so step footers stay at the bottom. | The first-run setup flow (`FirstRunSetup.tsx`): the bars header replaces the old five-segment progress strip and the steps fade between panes. |
+| `JellyRadio.tsx` | https://reactbits.dev/r/JellyRadio-TS-TW | Token defaults for chip, active fill and ink; no chip drop shadow, letter spacing or press scale; `jelly` and `bounce` default to 0 (no overshoot); honours the in-app Reduce animations switch. | The Color direction choices on the Look step of first-run setup (`SetupLookStep.tsx`); the Light/Dark/System theme picker stays a `SegmentedControl`. |
+| `WakeSlider.tsx` | https://reactbits.dev/r/WakeSlider-TS-TW | Token defaults for fill and track; no inset shadow, letter spacing or gradient bars (crest colour off unless passed); honours the in-app Reduce animations switch. | The Java memory slider on the Java and memory step of first-run setup (`SetupJavaStep.tsx`). |
+| `ScrubField.tsx` | https://reactbits.dev/r/ScrubField-TS-TW | Token defaults for accent and chip; no drop shadow, letter spacing or press scale; colours accept `var(--token)` values; honours the in-app Reduce animations switch. | The memory MB value beside the WakeSlider on the Java and memory step (`SetupJavaStep.tsx`). |
+| `RubberSegment.tsx` | https://reactbits.dev/r/RubberSegment-TS-TW | Token defaults for track, thumb and ink; no inset shadow, letter spacing or press scale; no momentum overshoot; honours the in-app Reduce animations switch. | The From scratch / Import source switch at the top of the New instance page (`NewInstanceSourceList.tsx`). |
+| `LogoLoop.tsx` | https://reactbits.dev/r/LogoLoop-TS-TW | No letter spacing, `will-change` or native title tooltips on logo images; fade-out mask is off in usage (`fadeOut={false}`); honours the in-app Reduce animations switch (the loop holds still). | The supported mod loader names on the Welcome step (`SetupWelcomeStep.tsx`). |
+| `PixelSnow.tsx` | https://reactbits.dev/r/PixelSnow-TS-TW | `color` accepts `var(--token)` values resolved before going to WebGL; honours the in-app Reduce animations switch alongside `prefers-reduced-motion`; a `paused` prop holds the simulation still without restarting it. | The Welcome step backdrop only (`SetupWelcomeStep.tsx`); paused when Reduce animations is on. |
+| `ElasticSlider.tsx` | https://reactbits.dev/r/ElasticSlider-TS-TW | None (gallery demo only). | Dev gallery alternate for WakeSlider; not used in the launcher UI. |
+| `DotGrid.tsx` | https://reactbits.dev/r/DotGrid-TS-TW | None (gallery demo only). | Dev gallery alternate for PixelSnow; not used in the launcher UI. |
+
 Each file keeps the React Bits API where practical. Use them from
 `src/components/reactbits/` rather than copying them into other folders.

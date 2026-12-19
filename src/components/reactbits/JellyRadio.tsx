@@ -1,5 +1,12 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/JellyRadio-TS-TW).
+// Local changes for AtomicMC:
+// - token defaults for chip, active fill and ink; no chip drop shadow,
+//   letter spacing or press scale
+// - no bounce or jelly overshoot by default; honours the in-app Reduce
+//   animations switch alongside `prefers-reduced-motion`
+
 import React, {
   forwardRef,
   useEffect,
@@ -18,6 +25,7 @@ import {
   type HTMLMotionProps,
   type MotionValue
 } from 'motion/react';
+import { isReducedMotion } from '@/lib/motion';
 
 export type JellyRadioItem = string | { value: string; label: ReactNode; icon?: ReactNode; disabled?: boolean };
 
@@ -91,18 +99,18 @@ const JellyRadio: React.FC<JellyRadioProps> = ({
   value,
   defaultValue,
   onChange,
-  chipColor = '#1c1c1e',
-  activeColor = '#f5f5f5',
-  textColor = '#f5f5f5',
-  activeTextColor = '#18181b',
+  chipColor = 'var(--card)',
+  activeColor = 'var(--primary)',
+  textColor = 'var(--muted-foreground)',
+  activeTextColor = 'var(--primary-foreground)',
   size = 'md',
   gap = 8,
   radius = 18,
   swell = 0.2,
   barge = 6,
   shrink = 0.05,
-  jelly = 1,
-  bounce = 0.25,
+  jelly = 0,
+  bounce = 0,
   stagger = 22,
   stiffness = 580,
   disabled = false,
@@ -117,7 +125,7 @@ const JellyRadio: React.FC<JellyRadioProps> = ({
     list.findIndex(it => it.value === current)
   );
   const tabStop = list[at]?.disabled ? list.findIndex(it => !it.disabled) : at;
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotion() || isReducedMotion();
   const groupRef = useRef<HTMLDivElement>(null);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const widths = useRef<number[]>([]);
@@ -273,7 +281,7 @@ const JellyRadio: React.FC<JellyRadioProps> = ({
           onClick={e => commit(i, e.detail === 0)}
           onKeyDown={e => onKeyDown(e, i)}
         >
-          <span className="relative inline-flex items-center justify-center gap-[0.4em] overflow-hidden rounded-[var(--jr-radius)] bg-[var(--jr-chip)] leading-none font-medium whitespace-nowrap [color:var(--jr-text)] [height:var(--jr-h)] [padding:0_min(var(--jr-px),max(5px,6vw_-_14px))] tracking-[-0.015em] [box-shadow:inset_0_1px_0_light-dark(rgb(255_255_255_/_5%),transparent),_inset_0_0_0_1px_light-dark(color-mix(in_srgb,_currentColor_8%,_transparent),transparent),_0_2px_3px_-1px_rgb(0_0_0_/_8%)] group-focus-visible/chip:[outline:1.5px_solid_color-mix(in_srgb,var(--jr-text)_50%,transparent)] group-focus-visible/chip:outline-offset-[3px] [font-size:var(--jr-font)] [transition:transform_160ms_cubic-bezier(0.23,1,0.32,1),background-color_200ms_ease,color_200ms_ease] group-active/chip:scale-[0.97] motion-reduce:group-active/chip:scale-100 group-data-[on=true]/chip:bg-[var(--jr-active)] group-data-[on=true]/chip:[color:var(--jr-active-text)] before:pointer-events-none before:absolute before:inset-0 before:bg-[var(--jr-text)] before:opacity-0 before:[transition:opacity_160ms_ease] before:content-[''] [@media(hover:hover)_and_(pointer:fine)]:group-hover/chip:group-enabled/chip:group-data-[on=false]/chip:before:opacity-[0.07]">
+          <span className="relative inline-flex items-center justify-center gap-[0.4em] overflow-hidden rounded-[var(--jr-radius)] bg-[var(--jr-chip)] leading-none font-medium whitespace-nowrap [color:var(--jr-text)] [height:var(--jr-h)] [padding:0_min(var(--jr-px),max(5px,6vw_-_14px))] group-focus-visible/chip:[outline:1.5px_solid_color-mix(in_srgb,var(--jr-text)_50%,transparent)] group-focus-visible/chip:outline-offset-[3px] [font-size:var(--jr-font)] [transition:background-color_var(--motion-150)_var(--ease-out),color_var(--motion-150)_var(--ease-out)] group-data-[on=true]/chip:bg-[var(--jr-active)] group-data-[on=true]/chip:[color:var(--jr-active-text)] before:pointer-events-none before:absolute before:inset-0 before:bg-[var(--jr-text)] before:opacity-0 before:[transition:opacity_160ms_ease] before:content-[''] [@media(hover:hover)_and_(pointer:fine)]:group-hover/chip:group-enabled/chip:group-data-[on=false]/chip:before:opacity-[0.07]">
             {it.icon ? <span className="inline-flex">{it.icon}</span> : null}
             <span className="jelly-radio__label">{it.label}</span>
           </span>

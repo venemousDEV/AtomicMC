@@ -1,7 +1,15 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/RubberSegment-TS-TW).
+// Local changes for AtomicMC:
+// - token defaults for track, thumb and ink; no inset shadow, letter spacing
+//   or press scale
+// - no momentum overshoot; honours the in-app Reduce animations switch
+//   alongside `prefers-reduced-motion`
+
 import React, { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { animate, motion, useMotionValue, useReducedMotion, useTransform, type MotionValue } from 'motion/react';
+import { isReducedMotion } from '@/lib/motion';
 
 export type RubberSegmentSize = 'sm' | 'md' | 'lg';
 export type RubberSegmentItem = string | { value: string; label: ReactNode; icon?: ReactNode };
@@ -43,8 +51,8 @@ type Drag = {
 };
 
 const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
-const SPRING_UI = { type: 'spring' as const, duration: 0.3, bounce: 0 };
-const SPRING_MOMENTUM = { type: 'spring' as const, duration: 0.4, bounce: 0.2 };
+const SPRING_UI = { type: 'spring' as const, duration: 0.2, bounce: 0 };
+const SPRING_MOMENTUM = { type: 'spring' as const, duration: 0.3, bounce: 0 };
 const SPRING_RELAX = { type: 'spring' as const, duration: 0.16, bounce: 0 };
 const DILATE = 0.19;
 const HANDOFF = 0.105;
@@ -85,10 +93,10 @@ const RubberSegment: React.FC<RubberSegmentProps> = ({
   value,
   defaultValue,
   onChange,
-  trackColor = '#1c1c1e',
-  thumbColor = '#fafafa',
-  textColor = '#fafafa',
-  activeTextColor = '#18181b',
+  trackColor = 'var(--muted)',
+  thumbColor = 'var(--card)',
+  textColor = 'var(--muted-foreground)',
+  activeTextColor = 'var(--foreground)',
   size = 'md',
   radius = 13,
   inset = 4,
@@ -109,7 +117,7 @@ const RubberSegment: React.FC<RubberSegmentProps> = ({
     0,
     list.findIndex(item => item.value === current)
   );
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotion() || isReducedMotion();
 
   const trackRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -353,7 +361,7 @@ const RubberSegment: React.FC<RubberSegmentProps> = ({
       aria-disabled={disabled || undefined}
       data-equal={equalSlots ? '' : undefined}
       data-draggable={draggable && !disabled ? '' : undefined}
-      className={`group relative inline-grid grid-flow-col auto-cols-auto align-middle select-none touch-pan-y [font-family:inherit] [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] p-[var(--rs-inset)] rounded-[var(--rs-radius)] [background:var(--rs-track)] [box-shadow:inset_0_1px_2px_rgb(0_0_0_/_6%),_inset_0_0_0_1px_light-dark(color-mix(in_srgb,_var(--rs-ink)_7%,_transparent),transparent)] data-[equal]:auto-cols-[minmax(0,1fr)] data-[held]:cursor-grabbing aria-disabled:pointer-events-none aria-disabled:opacity-50 ${className}`}
+      className={`group relative inline-grid grid-flow-col auto-cols-auto align-middle select-none touch-pan-y [font-family:inherit] [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] p-[var(--rs-inset)] rounded-[var(--rs-radius)] [background:var(--rs-track)] data-[equal]:auto-cols-[minmax(0,1fr)] data-[held]:cursor-grabbing aria-disabled:pointer-events-none aria-disabled:opacity-50 ${className}`}
       style={
         {
           '--rs-track': trackColor,
@@ -386,7 +394,7 @@ const RubberSegment: React.FC<RubberSegmentProps> = ({
           aria-checked={i === index}
           tabIndex={i === index ? 0 : -1}
           disabled={disabled}
-          className="inline-flex h-[calc(var(--rs-h)-var(--rs-inset)*2)] min-w-[var(--rs-min)] items-center justify-center gap-1.5 m-0 border-0 bg-transparent px-[min(var(--rs-pad),max(6px,5vw_-_7px))] tracking-[-0.015em] py-0 rounded-[var(--rs-thumb-radius)] [font-family:inherit] text-[length:var(--rs-font)] font-medium leading-none whitespace-nowrap outline-none [transition:opacity_160ms_ease,transform_160ms_var(--rs-ease-out)] motion-reduce:[transition:opacity_160ms_ease] cursor-pointer [color:var(--rs-ink)] opacity-70 aria-checked:cursor-default group-data-[draggable]:aria-checked:cursor-grab group-data-[held]:cursor-grabbing data-[pressed]:[transform:scale(0.96)] focus-visible:[outline:1.5px_solid_color-mix(in_srgb,var(--rs-thumb)_50%,transparent)] focus-visible:outline-offset-[5px] [@media(hover:hover)_and_(pointer:fine)]:[&[aria-checked=false]:hover]:opacity-90"
+          className="inline-flex h-[calc(var(--rs-h)-var(--rs-inset)*2)] min-w-[var(--rs-min)] items-center justify-center gap-1.5 m-0 border-0 bg-transparent px-[min(var(--rs-pad),max(6px,5vw_-_7px))] py-0 rounded-[var(--rs-thumb-radius)] [font-family:inherit] text-[length:var(--rs-font)] font-medium leading-none whitespace-nowrap outline-none [transition:opacity_var(--motion-150)_var(--ease-out),background-color_var(--motion-150)_var(--ease-out)] motion-reduce:[transition:opacity_160ms_ease] cursor-pointer [color:var(--rs-ink)] opacity-70 aria-checked:cursor-default group-data-[draggable]:aria-checked:cursor-grab group-data-[held]:cursor-grabbing focus-visible:[outline:1.5px_solid_color-mix(in_srgb,var(--rs-thumb)_50%,transparent)] focus-visible:outline-offset-[5px] [@media(hover:hover)_and_(pointer:fine)]:[&[aria-checked=false]:hover]:opacity-90"
           onPointerDown={e => handlePointerDown(e, i)}
           onKeyDown={handleKeyDown}
           onClick={e => {
@@ -407,7 +415,7 @@ const RubberSegment: React.FC<RubberSegmentProps> = ({
         {list.map(item => (
           <span
             key={item.value}
-            className="inline-flex h-[calc(var(--rs-h)-var(--rs-inset)*2)] min-w-[var(--rs-min)] items-center justify-center gap-1.5 m-0 border-0 bg-transparent px-[min(var(--rs-pad),max(6px,5vw_-_7px))] tracking-[-0.015em] py-0 rounded-[var(--rs-thumb-radius)] [font-family:inherit] text-[length:var(--rs-font)] font-medium leading-none whitespace-nowrap outline-none [transition:opacity_160ms_ease,transform_160ms_var(--rs-ease-out)] motion-reduce:[transition:opacity_160ms_ease] cursor-default [color:inherit]"
+            className="inline-flex h-[calc(var(--rs-h)-var(--rs-inset)*2)] min-w-[var(--rs-min)] items-center justify-center gap-1.5 m-0 border-0 bg-transparent px-[min(var(--rs-pad),max(6px,5vw_-_7px))] py-0 rounded-[var(--rs-thumb-radius)] [font-family:inherit] text-[length:var(--rs-font)] font-medium leading-none whitespace-nowrap outline-none [transition:opacity_160ms_ease,transform_160ms_var(--rs-ease-out)] motion-reduce:[transition:opacity_160ms_ease] cursor-default [color:inherit]"
           >
             {item.icon}
             {item.label}

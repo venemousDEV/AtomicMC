@@ -1,5 +1,14 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/Stepper-TS-TW).
+// Local changes for AtomicMC:
+// - flat token surfaces and hairline borders (no glass blur, gradients or drop
+//   shadows); primary step colour comes from `--primary`
+// - no spring overshoot and no press scale; transitions use 150/200ms
+// - honours the in-app Reduce animations switch alongside
+//   `prefers-reduced-motion`
+// - step pane fills the available height so step footers stay at the bottom
+
 import {
   Children,
   isValidElement,
@@ -15,6 +24,7 @@ import {
 } from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { ArrowLeft01Icon, ArrowRight01Icon, Tick02Icon } from '@hugeicons/core-free-icons';
+import { isReducedMotion } from '@/lib/motion';
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -72,53 +82,52 @@ interface View {
 
 const THEMES: Record<string, Record<string, string>> = {
   dark: {
-    '--stepper-frame': 'rgba(38, 35, 46, 0.66)',
-    '--stepper-frame-edge': 'rgba(255, 255, 255, 0.08)',
-    '--stepper-frame-highlight': 'rgba(255, 255, 255, 0.07)',
-    '--stepper-frame-shadow': '0 22px 44px -20px rgba(0, 0, 0, 0.8), 0 6px 16px -8px rgba(0, 0, 0, 0.5)',
-    '--stepper-tile': 'linear-gradient(180deg, #3a3644 0%, #27242f 100%)',
-    '--stepper-tile-edge': 'rgba(255, 255, 255, 0.07)',
-    '--stepper-tile-highlight': 'rgba(255, 255, 255, 0.12)',
-    '--stepper-tile-shadow': '0 4px 10px -4px rgba(0, 0, 0, 0.7)',
-    '--stepper-well': 'rgba(255, 255, 255, 0.07)',
-    '--stepper-track': 'rgba(255, 255, 255, 0.1)',
-    '--stepper-ink': '#f4f4f5',
-    '--stepper-muted': 'rgba(244, 244, 245, 0.55)',
-    '--stepper-faint': 'rgba(255, 255, 255, 0.22)',
-    '--stepper-ring': 'rgba(244, 244, 245, 0.3)',
-    '--stepper-solid': '#f4f4f5',
-    '--stepper-solid-ink': '#18181b',
-    '--stepper-hover': 'brightness(1.12)',
-    '--stepper-hover-fill': 'rgba(255, 255, 255, 0.04)',
-    '--stepper-solid-hover': 'brightness(0.9)',
-    '--stepper-press': 'brightness(0.85)'
+    '--stepper-frame': 'var(--card)',
+    '--stepper-frame-edge': 'var(--border)',
+    '--stepper-frame-highlight': 'transparent',
+    '--stepper-frame-shadow': 'none',
+    '--stepper-tile': 'var(--card)',
+    '--stepper-tile-edge': 'var(--border)',
+    '--stepper-tile-highlight': 'transparent',
+    '--stepper-tile-shadow': 'none',
+    '--stepper-well': 'var(--muted)',
+    '--stepper-track': 'var(--muted)',
+    '--stepper-ink': 'var(--foreground)',
+    '--stepper-muted': 'var(--muted-foreground)',
+    '--stepper-faint': 'var(--border)',
+    '--stepper-ring': 'var(--ring)',
+    '--stepper-solid': 'var(--primary)',
+    '--stepper-solid-ink': 'var(--primary-foreground)',
+    '--stepper-hover': 'none',
+    '--stepper-hover-fill': 'transparent',
+    '--stepper-solid-hover': 'none',
+    '--stepper-press': 'none'
   },
   light: {
-    '--stepper-frame': 'rgba(240, 240, 243, 0.8)',
-    '--stepper-frame-edge': 'rgba(24, 24, 27, 0.07)',
-    '--stepper-frame-highlight': 'rgba(255, 255, 255, 0.95)',
-    '--stepper-frame-shadow': '0 22px 44px -22px rgba(24, 24, 27, 0.3), 0 6px 16px -10px rgba(24, 24, 27, 0.16)',
-    '--stepper-tile': 'linear-gradient(180deg, #ffffff 0%, #f6f6f8 100%)',
-    '--stepper-tile-edge': 'rgba(24, 24, 27, 0.08)',
-    '--stepper-tile-highlight': 'rgba(255, 255, 255, 1)',
-    '--stepper-tile-shadow': '0 4px 10px -5px rgba(24, 24, 27, 0.25)',
-    '--stepper-well': 'rgba(24, 24, 27, 0.05)',
-    '--stepper-track': 'rgba(24, 24, 27, 0.08)',
-    '--stepper-ink': '#27272a',
-    '--stepper-muted': 'rgba(39, 39, 42, 0.55)',
-    '--stepper-faint': 'rgba(24, 24, 27, 0.16)',
-    '--stepper-ring': 'rgba(24, 24, 27, 0.28)',
-    '--stepper-solid': '#27272a',
-    '--stepper-solid-ink': '#ffffff',
-    '--stepper-hover': 'brightness(0.97)',
-    '--stepper-hover-fill': 'rgba(24, 24, 27, 0.035)',
-    '--stepper-solid-hover': 'brightness(1.3)',
-    '--stepper-press': 'brightness(0.92)'
+    '--stepper-frame': 'var(--card)',
+    '--stepper-frame-edge': 'var(--border)',
+    '--stepper-frame-highlight': 'transparent',
+    '--stepper-frame-shadow': 'none',
+    '--stepper-tile': 'var(--card)',
+    '--stepper-tile-edge': 'var(--border)',
+    '--stepper-tile-highlight': 'transparent',
+    '--stepper-tile-shadow': 'none',
+    '--stepper-well': 'var(--muted)',
+    '--stepper-track': 'var(--muted)',
+    '--stepper-ink': 'var(--foreground)',
+    '--stepper-muted': 'var(--muted-foreground)',
+    '--stepper-faint': 'var(--border)',
+    '--stepper-ring': 'var(--ring)',
+    '--stepper-solid': 'var(--primary)',
+    '--stepper-solid-ink': 'var(--primary-foreground)',
+    '--stepper-hover': 'none',
+    '--stepper-hover-fill': 'transparent',
+    '--stepper-solid-hover': 'none',
+    '--stepper-press': 'none'
   }
 };
 
-const SPRING =
-  'linear(0, 0.0603, 0.2033, 0.3821, 0.5633, 0.7258, 0.8584, 0.9574, 1.0242, 1.0634, 1.0809, 1.0828, 1.0747, 1.0613, 1.046, 1.0313, 1.0186, 1.0085, 1.0012, 0.9965, 0.994, 0.9931, 0.9933, 0.9941, 0.9953, 0.9966, 0.9978, 0.9988, 1)';
+const SPRING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const SETTLE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -148,39 +157,38 @@ const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visi
 const ROOT_CLASS =
   'relative box-border flex w-[min(100%,var(--stepper-width))] max-w-full min-w-0 rounded-[var(--stepper-radius)] text-[color:var(--stepper-ink)] [-webkit-tap-highlight-color:transparent] [--stepper-tile-radius:max(4px,calc(var(--stepper-well-radius)-4px))] [--stepper-well-radius:max(6px,calc(var(--stepper-radius)-8px))]';
 const FRAMED_CLASS =
-  '[--stepper-bleed:20px] [--stepper-inset:12px] [--stepper-pad:8px] p-[var(--stepper-pad)] [background:var(--stepper-frame)] [box-shadow:var(--stepper-frame-shadow)] backdrop-blur-[20px] backdrop-saturate-[1.6]';
+  '[--stepper-bleed:20px] [--stepper-inset:12px] [--stepper-pad:8px] border border-border p-[var(--stepper-pad)] [background:var(--stepper-frame)]';
 const BARE_CLASS = '[--stepper-bleed:8px] [--stepper-inset:0px] [--stepper-pad:0px]';
-const RIM_CLASS =
-  'pointer-events-none absolute inset-0 z-[2] rounded-[inherit] [box-shadow:inset_0_0_0_1px_var(--stepper-frame-edge),inset_0_1px_0_var(--stepper-frame-highlight)]';
+const RIM_CLASS = 'pointer-events-none absolute inset-0 z-[2] rounded-[inherit]';
 const TRACK_CLASS = 'relative flex gap-1 rounded-[var(--stepper-well-radius)] p-1 [background:var(--stepper-well)]';
 const GLIDER_CLASS =
-  'pointer-events-none absolute top-0 left-0 rounded-[var(--stepper-tile-radius)] opacity-0 [background:var(--stepper-tile)] [box-shadow:inset_0_0_0_1px_var(--stepper-tile-edge),inset_0_1px_0_var(--stepper-tile-highlight),var(--stepper-tile-shadow)]';
-const SEGMENT_CLASS = `relative box-border flex min-w-0 cursor-pointer rounded-[var(--stepper-tile-radius)] border-none bg-transparent font-[inherit] ${MUTED} [transition:background-color_0.2s_ease] disabled:cursor-default [@media(hover:hover)]:[&:not(:disabled):hover]:[background:var(--stepper-hover-fill)] ${FOCUS}`;
+  'pointer-events-none absolute top-0 left-0 rounded-[var(--stepper-tile-radius)] opacity-0 [background:var(--stepper-tile)] ';
+const SEGMENT_CLASS = `relative box-border flex min-w-0 cursor-pointer rounded-[var(--stepper-tile-radius)] border-none bg-transparent font-[inherit] ${MUTED} [transition:background-color_var(--motion-150)_var(--ease-out)] disabled:cursor-default [@media(hover:hover)]:[&:not(:disabled):hover]:[background:var(--stepper-hover-fill)] ${FOCUS}`;
 const SEGMENT_ROW = 'h-10 flex-[1_1_auto] items-center justify-center gap-2 px-2.5';
 const SEGMENT_RAIL = 'h-auto flex-none items-start justify-start gap-2.5 p-2.5';
-const BADGE_CLASS = `grid h-[22px] w-[22px] flex-none place-items-center rounded-full text-[11.5px] leading-none font-semibold tabular-nums ${MUTED} [box-shadow:inset_0_0_0_1px_var(--stepper-faint)] [transition:background-color_0.15s_ease,box-shadow_0.15s_ease,color_0.15s_ease] data-[status=active]:text-[color:var(--stepper-ink)] data-[status=active]:[box-shadow:inset_0_0_0_1.5px_var(--stepper-ink)] data-[status=complete]:text-[color:var(--stepper-solid-ink)] data-[status=complete]:[background:var(--stepper-solid)] data-[status=complete]:[box-shadow:none]`;
+const BADGE_CLASS = `grid h-[22px] w-[22px] flex-none place-items-center rounded-full text-[11.5px] leading-none font-semibold tabular-nums ${MUTED} [border:1px_solid_var(--stepper-faint)] [transition:background-color_var(--motion-150)_var(--ease-out),border-color_var(--motion-150)_var(--ease-out),color_var(--motion-150)_var(--ease-out)] data-[status=active]:text-[color:var(--stepper-ink)] data-[status=active]:[border-color:var(--stepper-ink)] data-[status=complete]:text-[color:var(--stepper-solid-ink)] data-[status=complete]:[background:var(--stepper-solid)] data-[status=complete]:[border-color:transparent]`;
 const TITLE_CLASS =
   'overflow-hidden text-[13px] leading-[1.2] font-semibold text-ellipsis whitespace-nowrap transition-colors duration-200';
 const DESCRIPTION_CLASS = `overflow-hidden text-[12px] leading-[1.35] text-ellipsis whitespace-nowrap ${MUTED}`;
 const DOT_CLASS = `group/dot grid h-[22px] w-[22px] cursor-pointer place-items-center rounded-full border-none bg-transparent p-0 disabled:cursor-default ${FOCUS}`;
 const DOT_MARK_CLASS =
-  'h-2 w-2 rounded-full [background:var(--stepper-faint)] [transition:background-color_0.25s_ease,transform_0.45s_var(--stepper-spring)] data-[status=active]:[background:var(--stepper-solid)] data-[status=active]:[transform:scale(1.3)] data-[status=complete]:[background:var(--stepper-muted)] motion-reduce:[transition-duration:0.01ms] [@media(hover:hover)]:group-[:not(:disabled):hover]/dot:[transform:scale(1.3)]';
+  'h-2 w-2 rounded-full [background:var(--stepper-faint)] [transition:background-color_var(--motion-150)_var(--ease-out),transform_var(--motion-200)_var(--ease-out)] data-[status=active]:[background:var(--stepper-solid)] data-[status=active]:[transform:scale(1.3)] data-[status=complete]:[background:var(--stepper-muted)] motion-reduce:[transition-duration:0.01ms] [@media(hover:hover)]:group-[:not(:disabled):hover]/dot:[transform:scale(1.3)]';
 const BAR_CLASS = `group/bar flex h-[18px] flex-1 cursor-pointer items-center border-none bg-transparent p-0 disabled:cursor-default ${FOCUS}`;
 const BAR_TRACK_CLASS =
   'relative h-1 w-full overflow-hidden rounded-[4px] [background:var(--stepper-track)] [@media(hover:hover)]:group-[:not(:disabled):hover]/bar:[background:var(--stepper-faint)]';
 const BAR_FILL_CLASS =
-  'absolute inset-0 origin-left [background:var(--stepper-solid)] [transform:scaleX(0)] [transition:transform_560ms_var(--stepper-spring)] data-[filled]:[transform:none] motion-reduce:[transition-duration:0.01ms]';
-const VIEWPORT_CLASS = 'relative -my-1.5 mx-[calc(var(--stepper-bleed)*-1)] overflow-hidden';
-const PANE_CLASS = 'box-border px-[var(--stepper-bleed)] py-1.5 outline-none';
+  'absolute inset-0 origin-left [background:var(--stepper-solid)] [transform:scaleX(0)] [transition:transform_var(--motion-200)_var(--ease-out)] data-[filled]:[transform:none] motion-reduce:[transition-duration:0.01ms]';
+const VIEWPORT_CLASS = 'relative -my-1.5 mx-[calc(var(--stepper-bleed)*-1)] flex min-h-0 flex-1 flex-col overflow-hidden';
+const PANE_CLASS = 'box-border flex flex-1 flex-col px-[var(--stepper-bleed)] py-1.5 outline-none';
 const LEAVING_CLASS = 'pointer-events-none absolute top-0 right-0 left-0';
 const FOOTER_WRAP_CLASS =
-  'group/footer grid grid-rows-[1fr] [transition:grid-template-rows_480ms_var(--stepper-spring),opacity_0.2s_ease] data-[hidden]:pointer-events-none data-[hidden]:grid-rows-[0fr] data-[hidden]:opacity-0 motion-reduce:[transition-duration:0.01ms]';
+  'group/footer grid grid-rows-[1fr] [transition:grid-template-rows_var(--motion-200)_var(--ease-out),opacity_var(--motion-150)_var(--ease-out)] data-[hidden]:pointer-events-none data-[hidden]:grid-rows-[0fr] data-[hidden]:opacity-0 motion-reduce:[transition-duration:0.01ms]';
 const FOOTER_CLIP_CLASS = 'min-h-0 group-data-[hidden]/footer:overflow-hidden';
 const FOOTER_CLASS = 'flex items-center justify-between gap-3 pt-5';
-const BUTTON_CLASS = `inline-flex h-[38px] flex-none cursor-pointer items-center gap-1.5 rounded-[max(8px,calc(var(--stepper-radius)*0.5))] border-none px-3.5 font-[inherit] text-[13.5px] leading-none font-semibold [transition:filter_0.2s_ease,transform_0.2s_ease,opacity_0.2s_ease] disabled:cursor-not-allowed disabled:opacity-40 active:enabled:[filter:var(--stepper-press)] active:enabled:[transform:scale(0.96)] active:enabled:duration-0 ${FOCUS}`;
-const BACK_CLASS = `pl-2.5 ${INK} [background:var(--stepper-tile)] [box-shadow:inset_0_0_0_1px_var(--stepper-tile-edge),inset_0_1px_0_var(--stepper-tile-highlight),var(--stepper-tile-shadow)] hover:enabled:[filter:var(--stepper-hover)] data-[hidden]:invisible data-[hidden]:opacity-0 data-[hidden]:[transition:opacity_0.2s_ease,visibility_0s_0.2s]`;
+const BUTTON_CLASS = `inline-flex h-[38px] flex-none cursor-pointer items-center gap-1.5 rounded-[max(8px,calc(var(--stepper-radius)*0.5))] border-none px-3.5 font-[inherit] text-[13.5px] leading-none font-semibold [transition:background-color_var(--motion-150)_var(--ease-out),border-color_var(--motion-150)_var(--ease-out),opacity_var(--motion-150)_var(--ease-out)] disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`;
+const BACK_CLASS = `border border-border pl-2.5 ${INK} [background:var(--stepper-tile)] hover:enabled:[background:var(--muted)] data-[hidden]:invisible data-[hidden]:opacity-0 data-[hidden]:[transition:opacity_var(--motion-150)_var(--ease-out),visibility_0s_0.15s]`;
 const NEXT_CLASS =
-  'ml-auto pr-[11px] text-[color:var(--stepper-solid-ink)] [background:var(--stepper-solid)] [box-shadow:0_4px_12px_-6px_rgba(0,0,0,0.5)] hover:enabled:[filter:var(--stepper-solid-hover)]';
+  'ml-auto pr-[11px] text-[color:var(--stepper-solid-ink)] [background:var(--stepper-solid)] hover:enabled:[background:color-mix(in_srgb,var(--stepper-solid)_88%,var(--foreground))]';
 
 function Check() {
   const ref = useRef<HTMLSpanElement>(null);
@@ -188,7 +196,7 @@ function Check() {
   useIsomorphicLayoutEffect(() => {
     const path = ref.current?.querySelector('path');
     if (!path || typeof path.animate !== 'function') return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || isReducedMotion()) return;
     path.style.strokeDasharray = '24';
     path.animate([{ strokeDashoffset: 24 }, { strokeDashoffset: 0 }], {
       duration: 360,
@@ -204,7 +212,7 @@ function Check() {
 }
 
 export function Step({ children }: StepProps) {
-  return <div className="min-w-0">{children}</div>;
+  return <div className="flex min-w-0 flex-1 flex-col">{children}</div>;
 }
 
 export default function Stepper({
@@ -334,7 +342,8 @@ export default function Stepper({
     const pane = paneRef.current;
     const leaving = leavingRef.current;
     const id = view.id;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced =
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches || isReducedMotion();
     const mode = transition === 'none' ? 'none' : reduced ? 'fade' : transition;
     const finish = () => setView(state => (state.id === id ? { ...state, previous: null } : state));
     if (leaving && pane && leaving.contains(document.activeElement)) pane.focus({ preventScroll: true });
@@ -348,7 +357,7 @@ export default function Stepper({
     const spring = ease();
     if (Math.abs(from - to) > 0.5) {
       viewport.animate([{ height: `${from}px` }, { height: `${to}px` }], {
-        duration: reduced ? 200 : 560,
+        duration: 200,
         easing: reduced ? SETTLE : spring
       });
     }
@@ -357,18 +366,18 @@ export default function Stepper({
     if (pane) {
       if (shift) {
         pane.animate([{ transform: `translate${axis}(${view.direction * shift}px)` }, { transform: 'none' }], {
-          duration: 560,
+          duration: 200,
           easing: spring
         });
       }
       pane.animate([{ opacity: 0 }, { opacity: 0, offset: 0.25 }, { opacity: 1 }], {
-        duration: 420,
+        duration: 200,
         easing: 'ease-out'
       });
     }
     if (leaving) {
       leaving.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: 140,
+        duration: 100,
         easing: 'cubic-bezier(0.2, 0, 0.4, 1)',
         fill: 'forwards'
       });
@@ -389,14 +398,17 @@ export default function Stepper({
       if (!segment) return;
       const spring = ease();
       glider.style.transition = animate
-        ? `transform 560ms ${spring}, width 560ms ${spring}, height 560ms ${spring}, opacity 200ms ease`
+        ? `transform 200ms ${spring}, width 200ms ${spring}, height 200ms ${spring}, opacity 150ms ease`
         : 'opacity 200ms ease';
       glider.style.transform = `translate3d(${segment.offsetLeft}px, ${segment.offsetTop}px, 0)`;
       glider.style.width = `${segment.offsetWidth}px`;
       glider.style.height = `${segment.offsetHeight}px`;
       glider.style.opacity = completed ? '0' : '1';
     };
-    place(placedRef.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    place(
+      placedRef.current &&
+        !(window.matchMedia('(prefers-reduced-motion: reduce)').matches || isReducedMotion())
+    );
     placedRef.current = true;
     const observer = new ResizeObserver(() => place(false));
     observer.observe(track);
@@ -565,7 +577,7 @@ export default function Stepper({
         {header()}
       </div>
       <div
-        className={`flex min-w-0 flex-col ${rail ? 'flex-1 pt-[var(--stepper-inset)] pr-[var(--stepper-inset)] pb-[var(--stepper-inset)] pl-5' : 'px-[var(--stepper-inset)] pt-5 pb-[var(--stepper-inset)]'}`}
+        className={`flex min-h-0 min-w-0 flex-1 flex-col ${rail ? 'flex-1 pt-[var(--stepper-inset)] pr-[var(--stepper-inset)] pb-[var(--stepper-inset)] pl-5' : 'px-[var(--stepper-inset)] pt-5 pb-[var(--stepper-inset)]'}`}
       >
         <div ref={viewportRef} className={`${VIEWPORT_CLASS} ${contentClassName}`.trim()} aria-live="polite">
           {view.previous !== null && (

@@ -15,8 +15,8 @@ import { ErrorState } from "@/components/ErrorState";
 import { SetupNav } from "@/components/setup/SetupNav";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import ScrubField from "@/components/reactbits/ScrubField";
+import WakeSlider from "@/components/reactbits/WakeSlider";
 import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import { getConfig, saveConfig, type LauncherConfig } from "@/lib/config";
 import { listJava, type JavaRuntime } from "@/lib/java";
@@ -45,7 +45,6 @@ export function SetupJavaStep({ onBack, onNext }: SetupJavaStepProps) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const memoryRef = useRef<HTMLInputElement>(null);
   const started = useRef(false);
 
   const showJavaSkeleton = useDelayedLoading(javaLoading && runtimes === null);
@@ -88,6 +87,14 @@ export function SetupJavaStep({ onBack, onNext }: SetupJavaStepProps) {
   }, []);
 
   const memoryValue = Number(memoryText);
+  const memorySafe = Number.isFinite(memoryValue) ? memoryValue : 4096;
+
+  /** Updates the memory default from the slider or the scrub field. */
+  function changeMemory(next: number) {
+    setMemoryText(String(next));
+    setMemoryTouched(true);
+    setSaveError(null);
+  }
   const memoryValid =
     memoryText.trim() !== "" &&
     Number.isInteger(memoryValue) &&
@@ -101,10 +108,7 @@ export function SetupJavaStep({ onBack, onNext }: SetupJavaStepProps) {
     if (saving) return;
     setMemoryTouched(true);
     setSaveError(null);
-    if (!memoryValid) {
-      memoryRef.current?.focus();
-      return;
-    }
+    if (!memoryValid) return;
     if (config === null) return;
 
     setSaving(true);
@@ -235,7 +239,9 @@ export function SetupJavaStep({ onBack, onNext }: SetupJavaStepProps) {
 
       {/* Default game memory, loaded from the launcher config. */}
       <div className="flex flex-col gap-2">
-        <Label htmlFor="setup-memory">Memory for the game (MB)</Label>
+        <span className="text-body font-medium text-foreground">
+          Memory for the game (MB)
+        </span>
         {configError !== null ? (
           <ErrorState
             message="Couldn't load the memory defaults. Try again in a moment."
@@ -262,30 +268,37 @@ export function SetupJavaStep({ onBack, onNext }: SetupJavaStepProps) {
           )
         ) : (
           <>
-            <Input
-              ref={memoryRef}
-              id="setup-memory"
-              type="number"
-              inputMode="numeric"
-              min={MEMORY_MIN_MB}
-              max={MEMORY_MAX_MB}
-              step={256}
-              value={memoryText}
-              onChange={(event) => {
-                setMemoryText(event.target.value);
-                setMemoryTouched(true);
-                setSaveError(null);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  void handleContinue();
-                }
-              }}
-              className="max-w-52"
-              aria-invalid={memoryError}
-              aria-describedby="setup-memory-help"
-            />
+            {/* React Bits WakeSlider + ScrubField: the memory slider and its MB value. */}
+            <div className="flex max-w-md flex-col gap-3">
+              <WakeSlider
+                value={memorySafe}
+                min={MEMORY_MIN_MB}
+                max={MEMORY_MAX_MB}
+                step={256}
+                bars={26}
+                height={44}
+                restHeight={10}
+                fillColor="var(--primary)"
+                trackColor="var(--muted)"
+                showValue
+                formatValue={(value) => `${(value / 1024).toFixed(1)} GB`}
+                onChange={changeMemory}
+                ariaLabel="Memory for the game"
+              />
+              <ScrubField
+                label="Memory"
+                suffix="MB"
+                value={memorySafe}
+                min={MEMORY_MIN_MB}
+                max={MEMORY_MAX_MB}
+                step={256}
+                size="lg"
+                accent="var(--primary)"
+                chipColor="var(--muted)"
+                onChange={changeMemory}
+                onCommit={changeMemory}
+              />
+            </div>
             <p
               id="setup-memory-help"
               role={memoryError ? "alert" : undefined}

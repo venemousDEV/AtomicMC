@@ -1,7 +1,15 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/WakeSlider-TS-TW).
+// Local changes for AtomicMC:
+// - token defaults for fill and track; no inset shadow, letter spacing or
+//   gradient bars
+// - honours the in-app Reduce animations switch alongside
+//   `prefers-reduced-motion`
+
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { frame, useMotionValue, useMotionValueEvent, useReducedMotion, useSpring, useVelocity } from 'motion/react';
+import { isReducedMotion } from '@/lib/motion';
 
 const SETTLE = 9.23;
 const FULL_SPEED = 320;
@@ -56,8 +64,8 @@ const WakeSlider: React.FC<WakeSliderProps> = ({
   height = 56,
   restHeight = 12,
   gap = 4,
-  fillColor = '#f5f5f5',
-  trackColor = '#27272a',
+  fillColor = 'var(--primary)',
+  trackColor = 'var(--muted)',
   crestColor = '',
   sensitivity = 1,
   reach = 6,
@@ -73,7 +81,7 @@ const WakeSlider: React.FC<WakeSliderProps> = ({
   const [inner, setInner] = useState(defaultValue);
   const value = clamp(valueProp ?? inner, min, max);
   const pct = toPct(value, min, max);
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotion() || isReducedMotion();
   const format = formatValue ?? String;
   const rest = clamp(restHeight, 1, height);
 
@@ -202,7 +210,7 @@ const WakeSlider: React.FC<WakeSliderProps> = ({
         ref={el => {
           barEls.current[i] = el;
         }}
-        className="relative h-[var(--ws-rest)] min-w-0 flex-1 rounded-full bg-[var(--ws-track)] shadow-[inset_0_0_0_1px_light-dark(rgb(128_128_128/12%),transparent)] [transition:background-color_120ms_ease] data-[on=true]:bg-[var(--ws-fill)] group-data-[instant=true]:[transition-duration:0ms] motion-reduce:h-[var(--ws-rest)]! motion-reduce:transition-none"
+        className="relative h-[var(--ws-rest)] min-w-0 flex-1 rounded-full bg-[var(--ws-track)] [transition:background-color_var(--motion-150)_var(--ease-out)] data-[on=true]:bg-[var(--ws-fill)] group-data-[instant=true]:[transition-duration:0ms] motion-reduce:h-[var(--ws-rest)]! motion-reduce:transition-none"
       >
         {crestColor ? (
           <span
@@ -259,7 +267,7 @@ const WakeSlider: React.FC<WakeSliderProps> = ({
       </div>
       {showValue ? (
         <span
-          className="min-w-[3ch] text-right text-[13px] tabular-nums font-[550] tracking-[-0.025em] [color:var(--ws-fill)] opacity-[0.86]"
+          className="min-w-[3ch] text-right text-[13px] tabular-nums font-[550] [color:var(--ws-fill)] opacity-[0.86]"
           aria-hidden="true"
         >
           {format(value)}

@@ -1,6 +1,13 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/LogoLoop-TS-TW).
+// Local changes for AtomicMC:
+// - no letter spacing, `will-change` or native title tooltips on logo images
+// - honours the in-app Reduce animations switch alongside
+//   `prefers-reduced-motion` (the loop holds still)
+
 import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { isReducedMotion } from '@/lib/motion';
 
 export type LogoItem =
   | {
@@ -297,7 +304,7 @@ const createEngine = (
     active: null,
     raf: 0,
     last: 0,
-    reduced: !!query?.matches,
+    reduced: !!query?.matches || isReducedMotion(),
     destroyed: false
   };
 
@@ -976,7 +983,7 @@ const createEngine = (
   };
 
   const onMotion = () => {
-    st.reduced = !!query?.matches;
+    st.reduced = !!query?.matches || isReducedMotion();
     wake();
   };
 
@@ -1191,7 +1198,7 @@ export const LogoLoop = memo<LogoLoopProps>(
       const labelClass =
         labels === 'below'
           ? 'whitespace-nowrap text-[length:max(11px,calc(var(--logoloop-logoHeight)*0.26))] font-medium leading-[1.2] opacity-[0.72]'
-          : 'whitespace-nowrap text-[length:max(12px,calc(var(--logoloop-logoHeight)*0.5))] font-semibold leading-[1.2] tracking-[-0.01em]';
+          : 'whitespace-nowrap text-[length:max(12px,calc(var(--logoloop-logoHeight)*0.5))] font-semibold leading-[1.2]';
       const tipClass = cx(
         'pointer-events-none absolute whitespace-nowrap text-[length:max(11px,calc(var(--logoloop-logoHeight)*0.26))] font-medium leading-[1.2] opacity-0 transition-[opacity,translate] duration-[250ms] ease-[ease] motion-reduce:transition-none group-hover/item:opacity-80 group-focus-within/item:opacity-80 group-data-[active]/item:opacity-80',
         vertical
@@ -1231,7 +1238,6 @@ export const LogoLoop = memo<LogoLoopProps>(
                   width={item.width}
                   height={item.height}
                   alt={item.alt ?? ''}
-                  title={item.title}
                   loading="lazy"
                   decoding="async"
                   draggable={false}
@@ -1327,7 +1333,7 @@ export const LogoLoop = memo<LogoLoopProps>(
       >
         <div
           className={cx(
-            'relative z-0 flex select-none will-change-transform [-webkit-user-select:none]',
+            'relative z-0 flex select-none [-webkit-user-select:none]',
             vertical ? 'h-max w-full flex-col' : 'w-max'
           )}
           ref={trackRef}

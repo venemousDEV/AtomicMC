@@ -1,6 +1,13 @@
 ﻿'use client';
 
+// Vendored from React Bits (https://reactbits.dev/r/PixelSnow-TS-TW).
+// Local changes for AtomicMC:
+// - `color` accepts `var(--token)` values (resolved before going to WebGL)
+// - honours the in-app Reduce animations switch alongside
+//   `prefers-reduced-motion`; callers can also pass `paused` to hold it still
+
 import { useEffect, useRef, type HTMLAttributes } from 'react';
+import { isReducedMotion } from '@/lib/motion';
 
 export type PixelSnowVariant = 'snowflake' | 'square' | 'round';
 
@@ -503,7 +510,8 @@ export default function PixelSnow({
     const up = [createTarget(gl.LINEAR), createTarget(gl.LINEAR)];
 
     const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const reduce =
+      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion();
     const colorCache = new Map<string, number[]>();
     const toRgb = (value: string): number[] => {
       const cached = colorCache.get(value);
@@ -512,7 +520,10 @@ export default function PixelSnow({
       if (probe) {
         probe.clearRect(0, 0, 1, 1);
         probe.fillStyle = '#ffffff';
-        probe.fillStyle = value;
+        const token = /^var\((--[^),]+)\)$/.exec(value.trim());
+        probe.fillStyle = token
+          ? getComputedStyle(document.documentElement).getPropertyValue(token[1]).trim() || value
+          : value;
         probe.fillRect(0, 0, 1, 1);
         const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
         rgb = [r / 255, g / 255, b / 255];

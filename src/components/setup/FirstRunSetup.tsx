@@ -1,6 +1,9 @@
 // First-run setup: a full-window five-step flow (Welcome, Look, Player name,
 // Java and memory, Done) shown before the main app on the first launch. It is
 // skippable from Welcome and never shown again once finished or skipped.
+//
+// React Bits Stepper hosts the steps: its bars header replaces the old
+// five-segment progress strip and moves between panes with a short fade.
 
 import { useEffect, useRef, useState } from "react";
 
@@ -8,13 +11,13 @@ import { SetupDoneStep } from "@/components/setup/SetupDoneStep";
 import { SetupJavaStep } from "@/components/setup/SetupJavaStep";
 import { SetupLookStep } from "@/components/setup/SetupLookStep";
 import { SetupNameStep } from "@/components/setup/SetupNameStep";
-import { SetupProgress } from "@/components/setup/SetupProgress";
 import { SetupWelcomeStep } from "@/components/setup/SetupWelcomeStep";
 import {
   markSetupComplete,
   type SetupDestination,
 } from "@/components/setup/setupState";
 import { TitleBar } from "@/components/shell/TitleBar";
+import Stepper, { Step } from "@/components/reactbits/Stepper";
 
 /** Number of steps in the setup flow. */
 const TOTAL_STEPS = 5;
@@ -27,8 +30,7 @@ interface FirstRunSetupProps {
 /** The full-window first-run setup flow. */
 export function FirstRunSetup({ onFinish }: FirstRunSetupProps) {
   const [step, setStep] = useState(0);
-  const [direction, setDirection] = useState<"forward" | "back">("forward");
-  const stepRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   // Remember completion as soon as the final step is reached so closing the app
   // there does not show setup again.
@@ -38,21 +40,19 @@ export function FirstRunSetup({ onFinish }: FirstRunSetupProps) {
 
   // Move keyboard focus to the new step heading after each change.
   useEffect(() => {
-    const heading = stepRef.current?.querySelector<HTMLElement>(
+    const heading = containerRef.current?.querySelector<HTMLElement>(
       "[data-setup-heading]",
     );
     heading?.focus();
   }, [step]);
 
-  /** Moves to the next step with a forward enter animation. */
+  /** Moves to the next step. */
   function goNext() {
-    setDirection("forward");
     setStep((current) => Math.min(current + 1, TOTAL_STEPS - 1));
   }
 
-  /** Moves to the previous step with a reverse enter animation. */
+  /** Moves to the previous step. */
   function goBack() {
-    setDirection("back");
     setStep((current) => Math.max(current - 1, 0));
   }
 
@@ -67,26 +67,39 @@ export function FirstRunSetup({ onFinish }: FirstRunSetupProps) {
       <TitleBar />
 
       <main className="setup-shell">
-        <div className="setup-container">
-          <SetupProgress step={step} total={TOTAL_STEPS} />
-
-          <div
-            key={step}
-            ref={stepRef}
-            data-direction={direction}
-            className="setup-step-enter"
+        <div ref={containerRef} className="setup-container">
+          {/* React Bits Stepper: bars header, fade between steps. */}
+          <Stepper
+            step={step + 1}
+            indicator="bars"
+            transition="fade"
+            linear
+            disableStepIndicators
+            showFooter={false}
+            frame={false}
+            radius={0}
+            width="100%"
+            className="flex-1"
           >
-            {step === 0 && <SetupWelcomeStep onStart={goNext} onSkip={skip} />}
-            {step === 1 && <SetupLookStep onBack={goBack} onNext={goNext} />}
-            {step === 2 && <SetupNameStep onBack={goBack} onNext={goNext} />}
-            {step === 3 && <SetupJavaStep onBack={goBack} onNext={goNext} />}
-            {step === 4 && (
+            <Step title="Welcome">
+              <SetupWelcomeStep onStart={goNext} onSkip={skip} />
+            </Step>
+            <Step title="Look">
+              <SetupLookStep onBack={goBack} onNext={goNext} />
+            </Step>
+            <Step title="Player name">
+              <SetupNameStep onBack={goBack} onNext={goNext} />
+            </Step>
+            <Step title="Java and memory">
+              <SetupJavaStep onBack={goBack} onNext={goNext} />
+            </Step>
+            <Step title="Done">
               <SetupDoneStep
                 onCreate={() => onFinish("create")}
                 onImport={() => onFinish("import")}
               />
-            )}
-          </div>
+            </Step>
+          </Stepper>
         </div>
       </main>
     </div>

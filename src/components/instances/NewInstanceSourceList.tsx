@@ -1,7 +1,7 @@
 // Source switch for the new-instance page: start from scratch or import an
 // existing pack/archive. Only sources supported by the backend are offered.
 
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import RubberSegment from "@/components/reactbits/RubberSegment";
 
 /** A source that can create an instance. */
 export type NewInstanceSource = "scratch" | "import";
@@ -22,13 +22,16 @@ export function NewInstanceSourceList({
   disabled = false,
 }: NewInstanceSourceListProps) {
   return (
-    <SegmentedControl<NewInstanceSource>
+    /* React Bits RubberSegment: the scratch/import source switch. */
+    <RubberSegment
       value={source}
-      onValueChange={onSourceChange}
-      ariaLabel="Instance source"
+      onChange={(value) => onSourceChange(value as NewInstanceSource)}
+      aria-label="Instance source"
       disabled={disabled}
+      size="md"
+      radius={10}
       className="self-start"
-      options={[
+      items={[
         { value: "scratch", label: "From scratch" },
         { value: "import", label: "Import" },
       ]}

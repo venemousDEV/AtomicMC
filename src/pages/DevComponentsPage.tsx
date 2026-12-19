@@ -60,6 +60,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import BorderGlow from "@/components/reactbits/BorderGlow"
+import DotGrid from "@/components/reactbits/DotGrid"
+import ElasticSlider from "@/components/reactbits/ElasticSlider"
 import GlareHover from "@/components/reactbits/GlareHover"
 import GooeyNav from "@/components/reactbits/GooeyNav"
 import StarBorder from "@/components/reactbits/StarBorder"
@@ -560,6 +562,41 @@ export default function DevComponentsPage() {
           >
             StarBorder action
           </StarBorder>
+        </div>
+      </SettingsSection>
+
+      <SettingsSection
+        title="React Bits · ElasticSlider and DotGrid"
+        description="Gallery-only alternates. Setup uses WakeSlider and its Java step uses ScrubField."
+      >
+        <div className="flex flex-wrap items-start gap-6">
+          <ElasticSlider
+            defaultValue={40}
+            startingValue={0}
+            maxValue={100}
+            stepSize={5}
+            isStepped
+            ariaLabel="ElasticSlider demo"
+            trackColor="var(--muted)"
+            rangeColor="var(--primary)"
+            iconColor="var(--foreground)"
+            contentColor="var(--muted-foreground)"
+            fillContentColor="var(--primary-foreground)"
+            thumbColor="var(--card)"
+            className="w-60"
+          />
+          <div className="relative h-56 w-full max-w-md overflow-hidden rounded-lg border border-border bg-card">
+            <DotGrid
+              dotSize={3}
+              gap={22}
+              baseColor="#52525b"
+              activeColor="#a78bfa"
+              proximity={120}
+              glow={0.4}
+              fade={0.25}
+              className="h-full w-full"
+            />
+          </div>
         </div>
       </SettingsSection>
 

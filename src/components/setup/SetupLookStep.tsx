@@ -3,10 +3,8 @@
 // whole app updates behind the step while the user picks.
 
 import { useEffect, useState } from "react";
-import { Check } from "lucide-react";
-import { cn } from "cn";
-
 import { SetupNav } from "@/components/setup/SetupNav";
+import JellyRadio from "@/components/reactbits/JellyRadio";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useI18n } from "@/i18n";
 import {
@@ -85,51 +83,39 @@ export function SetupLookStep({ onBack, onNext }: SetupLookStepProps) {
       </div>
 
       <div className="flex flex-col gap-2">
-        <span id="setup-color-label" className="text-body font-medium text-foreground">
+        <span className="text-body font-medium text-foreground">
           Color
         </span>
-        <div
-          role="group"
-          aria-labelledby="setup-color-label"
-          className="grid grid-cols-1 gap-2 sm:grid-cols-3"
-        >
-          {DIRECTIONS.map(({ value, label }) => {
-            const selected = direction === value;
-            return (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => changeDirection(value)}
-                className={cn(
-                  "flex flex-col gap-2 rounded-lg border p-3 text-left transition-state active:duration-100",
-                  selected
-                    ? "border-primary bg-muted"
-                    : "border-border bg-card hover:border-input",
-                )}
-              >
-                {/* The swatch carries `.dark` locally, so its two squares show
-                    the real dark background and accent tokens of this direction. */}
-                <span className="dark flex gap-1" data-direction={value} aria-hidden>
-                  <span className="size-6 rounded-md border border-border bg-background" />
-                  <span className="size-6 rounded-md bg-primary" />
+        {/* React Bits JellyRadio: the color direction choices, with swatches. */}
+        <JellyRadio
+          ariaLabel="Color direction"
+          value={direction}
+          onChange={(value) => changeDirection(value as ColorDirection)}
+          size="lg"
+          radius={8}
+          gap={8}
+          bounce={0}
+          jelly={0}
+          swell={0}
+          barge={0}
+          shrink={0}
+          items={DIRECTIONS.map(({ value, label }) => ({
+            value,
+            label: (
+              <span className="inline-flex items-center gap-2">
+                <span
+                  className="dark flex gap-0.5"
+                  data-direction={value}
+                  aria-hidden
+                >
+                  <span className="size-4 rounded-sm border border-border bg-background" />
+                  <span className="size-4 rounded-sm bg-primary" />
                 </span>
-                <span className="flex items-center justify-between gap-2">
-                  <span className="text-body font-medium text-foreground">
-                    {label}
-                  </span>
-                  {selected && (
-                    <Check
-                      className="size-4 shrink-0 text-primary"
-                      strokeWidth={1.75}
-                      aria-hidden
-                    />
-                  )}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                {label}
+              </span>
+            ),
+          }))}
+        />
       </div>
 
       <SetupNav onBack={onBack} onNext={onNext} />
