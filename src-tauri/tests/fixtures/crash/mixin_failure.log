@@ -1,0 +1,4 @@
+[12:34:56] [main/INFO]: Loading 42 mods
+[12:34:57] [main/ERROR]: Mixin apply for mod examplemod failed examplemod.mixins.json:ExampleMixin from mod examplemod
+	at org.spongepowered.asm.mixin.transformer.MixinApplicatorStandard.apply(MixinApplicatorStandard.java:123)
+Caused by: java.lang.NoSuchMethodError: 'void net.minecraft.class_123.method_456()'

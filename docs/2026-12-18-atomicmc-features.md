@@ -338,7 +338,7 @@ pub fn diagnose(input: &DiagnoseInput) -> Vec<Finding>
 
 Rules are data: each entry in `rules.json` has `id`, `severity`, `pattern` (a `regex` pattern), `title`, `explanation` (plain English, no blame, says what to do) and an optional `fix` template. Findings come back errors first, then in rule order, with `evidence` set to the first matching line (trimmed to 200 characters).
 
-- [ ] **Step 1: Write the failing tests** (one fixture log per rule; fixtures are short realistic excerpts):
+- [x] **Step 1: Write the failing tests** (one fixture log per rule; fixtures are short realistic excerpts):
   - `out_of_memory_suggests_doubling_memory_capped_at_16384_in_steps_of_512` (4096 becomes 8192; 12000 becomes 16384; 5000 becomes 10000 rounded to 10240)
   - `wrong_java_reads_the_class_file_version` (class file version 65 gives Java 21, 61 gives 17, 52 gives 8: version minus 44)
   - `missing_fabric_api_suggests_installing_fabric_api`
@@ -347,10 +347,10 @@ Rules are data: each entry in `rules.json` has `id`, `severity`, `pattern` (a `r
   - `clean_log_gives_no_findings`
   - `crash_report_text_is_searched_too`
   - `five_megabyte_log_with_one_match_returns_that_one_finding`
-- [ ] **Step 2: Run and confirm failure.**
-- [ ] **Step 3: Implement `diagnose` and write `rules.json` with these five rules:** out of memory (`java.lang.OutOfMemoryError`); wrong Java (`UnsupportedClassVersionError`, or the phrase "compiled by a more recent version of the Java Runtime" with `class file version (\d+)`); missing Fabric API (a line mentioning `fabric-api` or `fabric api` together with `missing` or `requires`); Mixin failure (`Mixin apply for mod (\S+) failed`); graphics driver (`GLFW error 65542`, `driver does not appear to support OpenGL`, or `Pixel format not accelerated`).
-- [ ] **Step 4: Note for the owner.** The Fabric API and Mixin wording was written from memory. Replace those two fixtures with excerpts of a real crash log the first time you get one, and tighten the patterns to match.
-- [ ] **Step 5: `cargo test crash_doctor` passes. Commit** `A4: crash doctor engine`.
+- [x] **Step 2: Run and confirm failure.**
+- [x] **Step 3: Implement `diagnose` and write `rules.json` with these five rules:** out of memory (`java.lang.OutOfMemoryError`); wrong Java (`UnsupportedClassVersionError`, or the phrase "compiled by a more recent version of the Java Runtime" with `class file version (\d+)`); missing Fabric API (a line mentioning `fabric-api` or `fabric api` together with `missing` or `requires`); Mixin failure (`Mixin apply for mod (\S+) failed`); graphics driver (`GLFW error 65542`, `driver does not appear to support OpenGL`, or `Pixel format not accelerated`).
+- [x] **Step 4: Note for the owner.** The Fabric API and Mixin wording was written from memory. Replace those two fixtures with excerpts of a real crash log the first time you get one, and tighten the patterns to match.
+- [x] **Step 5: `cargo test crash_doctor` passes. Commit** `A4: crash doctor engine`.
 
 ### Task A5: Crash Doctor wiring and panel
 

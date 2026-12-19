@@ -6,6 +6,7 @@ pub mod auth;
 pub mod cache;
 mod commands;
 pub mod config;
+pub mod crash_doctor;
 pub mod download;
 pub mod error;
 mod extras;

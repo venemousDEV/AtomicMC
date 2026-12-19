@@ -1,0 +1,5 @@
+[12:34:56] [main/INFO]: Starting Minecraft 1.21.4
+[12:34:57] [Render thread/INFO]: Backend library: LWJGL version 3.3.3
+[12:35:10] [Server thread/ERROR]: java.lang.OutOfMemoryError: Java heap space
+	at java.base/java.util.Arrays.copyOf(Arrays.java:3537)
+	at java.base/java.io.ByteArrayOutputStream.grow(ByteArrayOutputStream.java:126)

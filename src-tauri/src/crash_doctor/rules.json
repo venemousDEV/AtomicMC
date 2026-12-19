@@ -1,0 +1,41 @@
+[
+  {
+    "id": "out_of_memory",
+    "severity": "error",
+    "pattern": "java\\.lang\\.OutOfMemoryError",
+    "title": "The game ran out of memory",
+    "explanation": "Minecraft did not have enough memory to keep running. Raise the maximum memory for this instance, then try again.",
+    "fix": { "kind": "raiseMemory" }
+  },
+  {
+    "id": "wrong_java",
+    "severity": "error",
+    "pattern": "(?i)UnsupportedClassVersionError|compiled by a more recent version of the Java Runtime",
+    "title": "The game needs a newer Java version",
+    "explanation": "Minecraft was started with a Java runtime that is too old for this version. Choose a newer Java runtime in the instance's Java settings, then try again.",
+    "fix": { "kind": "useJava" }
+  },
+  {
+    "id": "missing_fabric_api",
+    "severity": "error",
+    "pattern": "(?i)fabric[- ]api.*(?:missing|requires)|(?:missing|requires).*fabric[- ]api",
+    "title": "Fabric API is missing",
+    "explanation": "A mod requires Fabric API, which is not installed in this instance. Install Fabric API for this Minecraft version, then try again.",
+    "fix": { "kind": "installMod", "project": "fabric-api" }
+  },
+  {
+    "id": "mixin_failure",
+    "severity": "error",
+    "pattern": "Mixin apply for mod (\\S+) failed",
+    "title": "A mod failed to load",
+    "explanation": "A mixin from an installed mod could not be applied when the game started. Disable or update the mod named in the error, then try again.",
+    "fix": { "kind": "disableMod" }
+  },
+  {
+    "id": "old_graphics_driver",
+    "severity": "error",
+    "pattern": "(?i)GLFW error 65542|driver does not appear to support OpenGL|Pixel format not accelerated",
+    "title": "The graphics driver is out of date",
+    "explanation": "The graphics driver does not support the OpenGL features Minecraft needs. Update the graphics driver from your graphics card maker's website, then try again."
+  }
+]

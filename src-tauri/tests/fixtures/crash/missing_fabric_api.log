@@ -1,0 +1,3 @@
+[12:34:56] [main/INFO]: Loading 42 mods
+[12:34:57] [main/ERROR]: Mod 'Some Mod' (somemod) requires fabric-api, which is missing
+[12:34:57] [main/ERROR]: Incompatible mods found!
