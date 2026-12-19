@@ -18,9 +18,8 @@ import {
   type MotionStyle,
   type MotionValue
 } from 'motion/react';
+import { Check } from 'lucide-react';
 import { isReducedMotion } from '@/lib/motion';
-import { HugeiconsIcon } from '@hugeicons/react';
-import { Tick02Icon } from '@hugeicons/core-free-icons';
 
 const STYLE = '@keyframes code-slots-blink{0%,42%,100%{opacity:1}56%,86%{opacity:0}}';
 
@@ -487,7 +486,7 @@ const CodeSlots: React.FC<CodeSlotsProps> = ({
           style={{ opacity: openMv }}
         >
           <motion.span className="grid place-items-center" style={{ transform: checkTransform, opacity: checkOpacity }}>
-            <HugeiconsIcon icon={Tick02Icon} size={Math.round(slotSize * 0.6)} strokeWidth={2.2} />
+            <Check size={Math.round(slotSize * 0.6)} strokeWidth={2.2} aria-hidden />
           </motion.span>
         </motion.span>
         <motion.span

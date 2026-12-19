@@ -4,9 +4,13 @@
 // Local changes for AtomicMC:
 // - flat token surfaces and hairline borders (no glass blur, gradients or drop
 //   shadows); primary step colour comes from `--primary`
-// - no spring overshoot and no press scale; transitions use 150/200ms
-// - honours the in-app Reduce animations switch alongside
-//   `prefers-reduced-motion`
+// - no spring overshoot and no press scale; transitions use 150/200/300ms
+//   ease-out and fill `backwards` only (no `forwards` holds)
+// - nothing animates height or width: the viewport swaps panes with opacity
+//   and a short transform, and the glider moves with a transform FLIP
+// - honours the OS preference and the in-app Reduce animations switch, and
+//   re-reads them whenever either changes while mounted
+// - Lucide icons (Check, ChevronLeft, ChevronRight) instead of Hugeicons
 // - step pane fills the available height so step footers stay at the bottom
 
 import {
@@ -22,9 +26,8 @@ import {
   type ReactElement,
   type ReactNode
 } from 'react';
-import { HugeiconsIcon } from '@hugeicons/react';
-import { ArrowLeft01Icon, ArrowRight01Icon, Tick02Icon } from '@hugeicons/core-free-icons';
-import { isReducedMotion } from '@/lib/motion';
+import { Check as CheckIcon, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useAppReducedMotion } from '@/hooks/useAppReducedMotion';
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -127,8 +130,7 @@ const THEMES: Record<string, Record<string, string>> = {
   }
 };
 
-const SPRING = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const SETTLE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const SETTLE = 'cubic-bezier(0.16, 1, 0.3, 1)';
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const size = (value: number | string) => (typeof value === 'number' ? `${value}px` : value);
@@ -146,11 +148,6 @@ const readableOn = (color: string) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? '#18181b' : '#ffffff';
 };
 
-const ease = () =>
-  typeof CSS !== 'undefined' && CSS.supports?.('transition-timing-function', 'linear(0, 1)')
-    ? SPRING
-    : 'cubic-bezier(0.34, 1.4, 0.64, 1)';
-
 const INK = 'text-[color:var(--stepper-ink)]';
 const MUTED = 'text-[color:var(--stepper-muted)]';
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--stepper-ink)]';
@@ -162,14 +159,14 @@ const BARE_CLASS = '[--stepper-bleed:8px] [--stepper-inset:0px] [--stepper-pad:0
 const RIM_CLASS = 'pointer-events-none absolute inset-0 z-[2] rounded-[inherit]';
 const TRACK_CLASS = 'relative flex gap-1 rounded-[var(--stepper-well-radius)] p-1 [background:var(--stepper-well)]';
 const GLIDER_CLASS =
-  'pointer-events-none absolute top-0 left-0 rounded-[var(--stepper-tile-radius)] opacity-0 [background:var(--stepper-tile)] ';
+  'pointer-events-none absolute top-0 left-0 origin-top-left rounded-[var(--stepper-tile-radius)] opacity-0 [background:var(--stepper-tile)] ';
 const SEGMENT_CLASS = `relative box-border flex min-w-0 cursor-pointer rounded-[var(--stepper-tile-radius)] border-none bg-transparent font-[inherit] ${MUTED} [transition:background-color_var(--motion-150)_var(--ease-out)] disabled:cursor-default [@media(hover:hover)]:[&:not(:disabled):hover]:[background:var(--stepper-hover-fill)] ${FOCUS}`;
 const SEGMENT_ROW = 'h-10 flex-[1_1_auto] items-center justify-center gap-2 px-2.5';
 const SEGMENT_RAIL = 'h-auto flex-none items-start justify-start gap-2.5 p-2.5';
-const BADGE_CLASS = `grid h-[22px] w-[22px] flex-none place-items-center rounded-full text-[11.5px] leading-none font-semibold tabular-nums ${MUTED} [border:1px_solid_var(--stepper-faint)] [transition:background-color_var(--motion-150)_var(--ease-out),border-color_var(--motion-150)_var(--ease-out),color_var(--motion-150)_var(--ease-out)] data-[status=active]:text-[color:var(--stepper-ink)] data-[status=active]:[border-color:var(--stepper-ink)] data-[status=complete]:text-[color:var(--stepper-solid-ink)] data-[status=complete]:[background:var(--stepper-solid)] data-[status=complete]:[border-color:transparent]`;
+const BADGE_CLASS = `grid h-[22px] w-[22px] flex-none place-items-center rounded-full text-meta leading-none font-semibold tabular-nums ${MUTED} [border:1px_solid_var(--stepper-faint)] [transition:background-color_var(--motion-150)_var(--ease-out),border-color_var(--motion-150)_var(--ease-out),color_var(--motion-150)_var(--ease-out)] data-[status=active]:text-[color:var(--stepper-ink)] data-[status=active]:[border-color:var(--stepper-ink)] data-[status=complete]:text-[color:var(--stepper-solid-ink)] data-[status=complete]:[background:var(--stepper-solid)] data-[status=complete]:[border-color:transparent]`;
 const TITLE_CLASS =
-  'overflow-hidden text-[13px] leading-[1.2] font-semibold text-ellipsis whitespace-nowrap transition-colors duration-200';
-const DESCRIPTION_CLASS = `overflow-hidden text-[12px] leading-[1.35] text-ellipsis whitespace-nowrap ${MUTED}`;
+  'overflow-hidden text-secondary leading-[1.2] font-semibold text-ellipsis whitespace-nowrap transition-colors duration-200';
+const DESCRIPTION_CLASS = `overflow-hidden text-meta leading-[1.35] text-ellipsis whitespace-nowrap ${MUTED}`;
 const DOT_CLASS = `group/dot grid h-[22px] w-[22px] cursor-pointer place-items-center rounded-full border-none bg-transparent p-0 disabled:cursor-default ${FOCUS}`;
 const DOT_MARK_CLASS =
   'h-2 w-2 rounded-full [background:var(--stepper-faint)] [transition:background-color_var(--motion-150)_var(--ease-out),transform_var(--motion-200)_var(--ease-out)] data-[status=active]:[background:var(--stepper-solid)] data-[status=active]:[transform:scale(1.3)] data-[status=complete]:[background:var(--stepper-muted)] motion-reduce:[transition-duration:0.01ms] [@media(hover:hover)]:group-[:not(:disabled):hover]/dot:[transform:scale(1.3)]';
@@ -185,28 +182,41 @@ const FOOTER_WRAP_CLASS =
   'group/footer grid grid-rows-[1fr] [transition:grid-template-rows_var(--motion-200)_var(--ease-out),opacity_var(--motion-150)_var(--ease-out)] data-[hidden]:pointer-events-none data-[hidden]:grid-rows-[0fr] data-[hidden]:opacity-0 motion-reduce:[transition-duration:0.01ms]';
 const FOOTER_CLIP_CLASS = 'min-h-0 group-data-[hidden]/footer:overflow-hidden';
 const FOOTER_CLASS = 'flex items-center justify-between gap-3 pt-5';
-const BUTTON_CLASS = `inline-flex h-[38px] flex-none cursor-pointer items-center gap-1.5 rounded-[max(8px,calc(var(--stepper-radius)*0.5))] border-none px-3.5 font-[inherit] text-[13.5px] leading-none font-semibold [transition:background-color_var(--motion-150)_var(--ease-out),border-color_var(--motion-150)_var(--ease-out),opacity_var(--motion-150)_var(--ease-out)] disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`;
+const BUTTON_CLASS = `inline-flex h-[38px] flex-none cursor-pointer items-center gap-1.5 rounded-[max(8px,calc(var(--stepper-radius)*0.5))] border-none px-3.5 font-[inherit] text-body leading-none font-semibold [transition:background-color_var(--motion-150)_var(--ease-out),border-color_var(--motion-150)_var(--ease-out),opacity_var(--motion-150)_var(--ease-out)] disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`;
 const BACK_CLASS = `border border-border pl-2.5 ${INK} [background:var(--stepper-tile)] hover:enabled:[background:var(--muted)] data-[hidden]:invisible data-[hidden]:opacity-0 data-[hidden]:[transition:opacity_var(--motion-150)_var(--ease-out),visibility_0s_0.15s]`;
 const NEXT_CLASS =
   'ml-auto pr-[11px] text-[color:var(--stepper-solid-ink)] [background:var(--stepper-solid)] hover:enabled:[background:color-mix(in_srgb,var(--stepper-solid)_88%,var(--foreground))]';
 
 function Check() {
   const ref = useRef<HTMLSpanElement>(null);
+  const reduced = useAppReducedMotion();
 
+  // The tick draws in over 300ms by animating stroke-dashoffset from its own
+  // measured length to 0; the dash pattern is cleared again on cleanup so an
+  // interrupted draw never leaves a half-drawn tick behind.
   useIsomorphicLayoutEffect(() => {
+    if (reduced) return;
     const path = ref.current?.querySelector('path');
-    if (!path || typeof path.animate !== 'function') return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || isReducedMotion()) return;
-    path.style.strokeDasharray = '24';
-    path.animate([{ strokeDashoffset: 24 }, { strokeDashoffset: 0 }], {
-      duration: 360,
+    if (!path || typeof path.getTotalLength !== 'function' || typeof path.animate !== 'function') return;
+    const length = path.getTotalLength();
+    if (!Number.isFinite(length) || length <= 0) return;
+    path.style.strokeDasharray = `${length}`;
+    const animation = path.animate([{ strokeDashoffset: length }, { strokeDashoffset: 0 }], {
+      duration: 300,
       easing: SETTLE
     });
-  }, []);
+    animation.onfinish = () => {
+      path.style.strokeDasharray = '';
+    };
+    return () => {
+      animation.cancel();
+      path.style.strokeDasharray = '';
+    };
+  }, [reduced]);
 
   return (
     <span ref={ref} className="grid place-items-center">
-      <HugeiconsIcon icon={Tick02Icon} size={16} strokeWidth={2.4} />
+      <CheckIcon size={16} strokeWidth={2.4} aria-hidden />
     </span>
   );
 }
@@ -276,11 +286,14 @@ export default function Stepper({
   const viewportRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const leavingRef = useRef<HTMLDivElement>(null);
-  const heightRef = useRef(0);
   const labelWidths = useRef<number[]>([]);
   const tightRef = useRef(false);
   tightRef.current = tight;
-  const placedRef = useRef(false);
+  /** Last measured tile the glider sat on (for the transform FLIP). */
+  const placed = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const reduced = useAppReducedMotion();
+  const reducedRef = useRef(reduced);
+  reducedRef.current = reduced;
 
   const go = (target: number) => {
     const next = clamp(target, 1, total + 1);
@@ -326,67 +339,62 @@ export default function Stepper({
   }, [vertical, labelled, frame, total, kind]);
 
   useIsomorphicLayoutEffect(() => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-    heightRef.current = viewport.offsetHeight;
-    const observer = new ResizeObserver(() => {
-      heightRef.current = viewport.offsetHeight;
-    });
-    observer.observe(viewport);
-    return () => observer.disconnect();
-  }, []);
-
-  useIsomorphicLayoutEffect(() => {
     if (view.id === 0) return;
     const viewport = viewportRef.current;
     const pane = paneRef.current;
     const leaving = leavingRef.current;
     const id = view.id;
-    const reduced =
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches || isReducedMotion();
-    const mode = transition === 'none' ? 'none' : reduced ? 'fade' : transition;
+    const mode = transition === 'none' ? 'none' : reducedRef.current ? 'fade' : transition;
     const finish = () => setView(state => (state.id === id ? { ...state, previous: null } : state));
     if (leaving && pane && leaving.contains(document.activeElement)) pane.focus({ preventScroll: true });
     if (!viewport || typeof viewport.animate !== 'function' || mode === 'none') {
       finish();
       return;
     }
-    for (const element of [viewport, pane, leaving]) element?.getAnimations().forEach(animation => animation.cancel());
-    const from = heightRef.current;
-    const to = viewport.offsetHeight;
-    const spring = ease();
-    if (Math.abs(from - to) > 0.5) {
-      viewport.animate([{ height: `${from}px` }, { height: `${to}px` }], {
-        duration: 200,
-        easing: reduced ? SETTLE : spring
-      });
-    }
+    // Height is never animated: the viewport simply takes the new pane's
+    // height while the panes cross-fade and slide a little.
+    for (const element of [pane, leaving]) element?.getAnimations().forEach(animation => animation.cancel());
     const axis = vertical ? 'Y' : 'X';
     const shift = mode === 'slide' ? 36 : 0;
+    const animations: Animation[] = [];
     if (pane) {
       if (shift) {
-        pane.animate([{ transform: `translate${axis}(${view.direction * shift}px)` }, { transform: 'none' }], {
-          duration: 200,
-          easing: spring
-        });
+        animations.push(
+          pane.animate([{ transform: `translate${axis}(${view.direction * shift}px)` }, { transform: 'none' }], {
+            duration: 200,
+            easing: SETTLE
+          })
+        );
       }
-      pane.animate([{ opacity: 0 }, { opacity: 0, offset: 0.25 }, { opacity: 1 }], {
-        duration: 200,
-        easing: 'ease-out'
-      });
+      animations.push(
+        pane.animate([{ opacity: 0 }, { opacity: 0, offset: 0.25 }, { opacity: 1 }], {
+          duration: 200,
+          easing: 'ease-out'
+        })
+      );
     }
     if (leaving) {
-      leaving.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: 100,
-        easing: 'cubic-bezier(0.2, 0, 0.4, 1)',
-        fill: 'forwards'
-      });
+      // Fade and slide the old pane out in one 200ms pass. When it ends, the
+      // final frame is written inline (no `fill: forwards`) and React drops
+      // the pane on the next render.
       const exit = leaving.animate(
-        [{ transform: 'none' }, { transform: `translate${axis}(${-view.direction * shift}px)` }],
-        { duration: 200, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' }
+        shift
+          ? [
+              { opacity: 1, transform: 'none' },
+              { opacity: 0, transform: `translate${axis}(${-view.direction * shift}px)` }
+            ]
+          : [{ opacity: 1 }, { opacity: 0 }],
+        { duration: 200, easing: 'cubic-bezier(0.4, 0, 1, 1)' }
       );
-      exit.onfinish = finish;
+      exit.onfinish = () => {
+        leaving.style.opacity = '0';
+        finish();
+      };
+      animations.push(exit);
     } else finish();
+    return () => {
+      for (const animation of animations) animation.cancel();
+    };
   }, [view.id]);
 
   useIsomorphicLayoutEffect(() => {
@@ -396,23 +404,54 @@ export default function Stepper({
     const place = (animate: boolean) => {
       const segment = markerRefs.current[Math.min(current, total) - 1];
       if (!segment) return;
-      const spring = ease();
-      glider.style.transition = animate
-        ? `transform 200ms ${spring}, width 200ms ${spring}, height 200ms ${spring}, opacity 150ms ease`
-        : 'opacity 200ms ease';
-      glider.style.transform = `translate3d(${segment.offsetLeft}px, ${segment.offsetTop}px, 0)`;
-      glider.style.width = `${segment.offsetWidth}px`;
-      glider.style.height = `${segment.offsetHeight}px`;
+      const next = {
+        x: segment.offsetLeft,
+        y: segment.offsetTop,
+        w: segment.offsetWidth,
+        h: segment.offsetHeight
+      };
+      const previous = placed.current;
+      // The tile is positioned and sized directly; movement is a transform
+      // FLIP (translate + scale from the previous tile) so width and height
+      // are never transitioned.
+      glider.style.transition = 'opacity 150ms ease';
+      glider.style.width = `${next.w}px`;
+      glider.style.height = `${next.h}px`;
+      glider.style.transform = `translate3d(${next.x}px, ${next.y}px, 0)`;
       glider.style.opacity = completed ? '0' : '1';
+      for (const animation of glider.getAnimations()) {
+        if (animation.id === 'stepper-glide') animation.cancel();
+      }
+      if (
+        animate &&
+        previous !== null &&
+        !reducedRef.current &&
+        next.w > 0 &&
+        next.h > 0 &&
+        typeof glider.animate === 'function'
+      ) {
+        const animation = glider.animate(
+          [
+            {
+              transform: `translate3d(${previous.x}px, ${previous.y}px, 0) scale(${previous.w / next.w}, ${previous.h / next.h})`
+            },
+            { transform: `translate3d(${next.x}px, ${next.y}px, 0) scale(1, 1)` }
+          ],
+          { duration: 200, easing: SETTLE }
+        );
+        animation.id = 'stepper-glide';
+      }
+      placed.current = next;
     };
-    place(
-      placedRef.current &&
-        !(window.matchMedia('(prefers-reduced-motion: reduce)').matches || isReducedMotion())
-    );
-    placedRef.current = true;
+    place(placed.current !== null && !reducedRef.current);
     const observer = new ResizeObserver(() => place(false));
     observer.observe(track);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      for (const animation of glider.getAnimations()) {
+        if (animation.id === 'stepper-glide') animation.cancel();
+      }
+    };
   }, [current, total, completed, kind, labelled, vertical, compact, tight]);
 
   const paneContent = (number: number) => (number > total ? (completedContent ?? null) : steps[number - 1]);
@@ -562,7 +601,6 @@ export default function Stepper({
         {
           ...(THEMES[theme] ?? THEMES.dark),
           '--stepper-radius': `${Math.max(0, radius)}px`,
-          '--stepper-spring': SPRING,
           '--stepper-width': size(width),
           ...accentVars,
           ...style
@@ -608,7 +646,7 @@ export default function Stepper({
                     if (!event.defaultPrevented) go(current - 1);
                   }}
                 >
-                  <HugeiconsIcon icon={ArrowLeft01Icon} size={16} strokeWidth={2} />
+                  <ChevronLeft size={16} strokeWidth={2} aria-hidden />
                   <span>{backButtonText}</span>
                 </button>
                 <button
@@ -622,7 +660,11 @@ export default function Stepper({
                   }}
                 >
                   <span>{nextLabel}</span>
-                  <HugeiconsIcon icon={isLast ? Tick02Icon : ArrowRight01Icon} size={16} strokeWidth={2} />
+                  {isLast ? (
+                    <CheckIcon size={16} strokeWidth={2} aria-hidden />
+                  ) : (
+                    <ChevronRight size={16} strokeWidth={2} aria-hidden />
+                  )}
                 </button>
               </div>
             </div>

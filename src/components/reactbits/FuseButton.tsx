@@ -6,10 +6,11 @@
 //   spacing or press scale; crossfades are opacity only
 // - new `autoArm` starts the fuse on mount so the control can act as a
 //   countdown Undo button inside a toast (the first click undoes)
+// - Lucide icons (Archive, Undo2, Check) instead of Hugeicons, per the
+//   project's Lucide-only rule for real UI
 
 import React, { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { HugeiconsIcon } from '@hugeicons/react';
-import { Archive02Icon, Tick02Icon, Undo02Icon } from '@hugeicons/core-free-icons';
+import { Archive, Check, Undo2 } from 'lucide-react';
 
 export type FusePosition = 'timer' | 'outline' | 'bottom' | 'top';
 export type FuseCommitOn = 'press' | 'fuseEnd';
@@ -250,7 +251,7 @@ const FuseButton: React.FC<FuseButtonProps> = ({
     }
   };
 
-  const actionIcon = icon ?? <HugeiconsIcon icon={Archive02Icon} size={preset.icon} strokeWidth={1.8} />;
+  const actionIcon = icon ?? <Archive size={preset.icon} strokeWidth={1.8} aria-hidden />;
   const line = (
     <i
       ref={lineRef}
@@ -350,7 +351,7 @@ const FuseButton: React.FC<FuseButtonProps> = ({
             className="inline-flex h-[var(--fb-icon)] w-[var(--fb-icon)] [&>svg]:h-full [&>svg]:w-full"
             aria-hidden="true"
           >
-            <HugeiconsIcon icon={Undo02Icon} size={preset.icon} strokeWidth={2} />
+            <Undo2 size={preset.icon} strokeWidth={2} aria-hidden />
           </span>
         )}
         {undoLabel}
@@ -364,7 +365,7 @@ const FuseButton: React.FC<FuseButtonProps> = ({
           className="inline-flex h-[var(--fb-icon)] w-[var(--fb-icon)] [&>svg]:h-full [&>svg]:w-full"
           aria-hidden="true"
         >
-          <HugeiconsIcon icon={Tick02Icon} size={preset.icon} strokeWidth={2.2} />
+          <Check size={preset.icon} strokeWidth={2.2} aria-hidden />
         </span>
         {doneLabel}
       </span>

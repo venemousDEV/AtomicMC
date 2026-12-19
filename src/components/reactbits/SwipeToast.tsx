@@ -11,9 +11,8 @@
 
 import React, { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
+import { X } from 'lucide-react';
 import { isReducedMotion } from '@/lib/motion';
-import { HugeiconsIcon } from '@hugeicons/react';
-import { Cancel01Icon } from '@hugeicons/core-free-icons';
 
 export type SwipeToastCloseReason = 'timeout' | 'swipe' | 'action' | 'close' | 'escape' | 'programmatic';
 export type SwipeToastFuse = 'bottom' | 'top' | 'none';
@@ -169,7 +168,9 @@ const SwipeToast: React.FC<SwipeToastProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   useEffect(() => {
-    if (!HAS_STARTING_STYLE) requestAnimationFrame(() => setMounted(true));
+    if (HAS_STARTING_STYLE) return;
+    const frame = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(frame);
   }, []);
   useEffect(() => {
     if (phase !== 'open' || duration <= 0 || !fuseRef.current) return undefined;
@@ -384,7 +385,7 @@ const SwipeToast: React.FC<SwipeToastProps> = ({
                 aria-label="Close"
                 onClick={() => close('close')}
               >
-                <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={2.5} />
+                <X size={12} strokeWidth={2.5} aria-hidden />
               </button>
             ) : null}
             <i
