@@ -9,6 +9,7 @@ pub mod config;
 pub mod download;
 pub mod error;
 mod extras;
+pub mod http;
 pub mod install;
 mod instance;
 pub mod java;
@@ -88,6 +89,19 @@ pub fn run() {
     }
     setup_logging();
     tracing::info!("{} starting up", paths::APP_NAME);
+
+    // Load the saved settings before any request can run so the proxy,
+    // mirrors and offline mode apply from the very first download.
+    match paths::config_file() {
+        Ok(file) => {
+            let startup_config =
+                tauri::async_runtime::block_on(config::load(&file)).unwrap_or_default();
+            http::configure(&startup_config);
+        }
+        Err(error) => {
+            tracing::warn!("could not locate config.json at startup: {error}");
+        }
+    }
 
     // The app is over when `run` returns an error (for example when the
     // webview cannot start). Report it instead of panicking.

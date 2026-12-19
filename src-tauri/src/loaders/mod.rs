@@ -176,9 +176,7 @@ fn safe_segment(text: &str) -> Result<&str, AppError> {
 /// GETs a URL and returns its body as text, with a readable error when the
 /// server fails or answers with an error status.
 async fn http_get_text(url: &str) -> Result<String, AppError> {
-    let client = reqwest::Client::builder()
-        .user_agent(concat!("AtomicMC/", env!("CARGO_PKG_VERSION")))
-        .build()?;
+    let client = crate::http::builder().build()?;
     let response = client.get(url).send().await.map_err(|error| {
         AppError::message(format!(
             "could not reach the loader metadata server: {error}"

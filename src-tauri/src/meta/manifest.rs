@@ -142,7 +142,7 @@ pub async fn fetch_version_manifest() -> Result<VersionManifest, AppError> {
 pub(crate) async fn fetch_version_manifest_with_freshness()
 -> Result<(VersionManifest, bool), AppError> {
     if let Some((cached, fresh)) = read_memory_manifest() {
-        if !fresh {
+        if !fresh && !crate::http::is_offline() {
             spawn_manifest_refresh();
         }
         return Ok((cached, fresh));
@@ -150,7 +150,7 @@ pub(crate) async fn fetch_version_manifest_with_freshness()
 
     if let Some((cached, fresh)) = read_cached_manifest().await {
         store_memory_manifest(cached.clone(), fresh);
-        if !fresh {
+        if !fresh && !crate::http::is_offline() {
             spawn_manifest_refresh();
         }
         return Ok((cached, fresh));
@@ -164,7 +164,7 @@ pub(crate) async fn fetch_version_manifest_with_freshness()
     }
     if let Some((cached, fresh)) = read_cached_manifest().await {
         store_memory_manifest(cached.clone(), fresh);
-        if !fresh {
+        if !fresh && !crate::http::is_offline() {
             spawn_manifest_refresh();
         }
         return Ok((cached, fresh));
@@ -281,6 +281,9 @@ fn manifest_cache_is_fresh(modified: SystemTime, now: SystemTime) -> bool {
 
 /// Starts one background refresh without making the caller wait for it.
 fn spawn_manifest_refresh() {
+    if crate::http::is_offline() {
+        return;
+    }
     if REFRESHING.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -327,16 +330,17 @@ fn cache_file() -> Result<std::path::PathBuf, AppError> {
 /// Downloads the version manifest text. Returns `None` when the network
 /// fails (so the caller can fall back to the cached copy).
 async fn download_manifest_text() -> Option<String> {
+    // Offline mode never touches the network: callers fall back to the cache.
+    if crate::http::is_offline() {
+        return None;
+    }
     http_get_text(VERSION_MANIFEST_URL).await
 }
 
 /// Plain HTTP GET helper shared by the meta modules: returns the response
 /// body, or `None` when the request fails or the server says no.
 pub(crate) async fn http_get_text(url: &str) -> Option<String> {
-    let client = match reqwest::Client::builder()
-        .user_agent(concat!("AtomicMC/", env!("CARGO_PKG_VERSION")))
-        .build()
-    {
+    let client = match crate::http::builder().build() {
         Ok(client) => client,
         Err(error) => {
             tracing::warn!("could not create the HTTP client: {error}");
@@ -456,5 +460,32 @@ mod tests {
             { "id": "1.0", "type": "release", "time": "t", "releaseTime": "t" } ] }"#;
         let err = parse_manifest(json).expect_err("missing url should fail");
         assert!(err.to_string().contains("url"));
+    }
+
+    #[tokio::test]
+    async fn manifest_in_offline_mode_uses_the_cache_without_network() {
+        let _settings = crate::http::lock_settings_for_test().await;
+        let cached = parse_manifest(SAMPLE_MANIFEST).expect("sample parses");
+        // Stale on purpose: normally this would start a background refresh.
+        store_memory_manifest(cached.clone(), false);
+        crate::http::configure(&crate::config::LauncherConfig {
+            offline_mode: true,
+            ..Default::default()
+        });
+
+        let (manifest, fresh) = fetch_version_manifest_with_freshness()
+            .await
+            .expect("the cached manifest should be used offline");
+        assert_eq!(manifest, cached);
+        assert!(!fresh);
+
+        // The single network entry point returns nothing without asking the
+        // network, so offline mode never waits for a timeout.
+        assert!(download_manifest_text().await.is_none());
+
+        // Do not leave the fake manifest in the shared memory cache.
+        *memory_cache()
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     }
 }

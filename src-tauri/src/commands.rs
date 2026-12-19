@@ -66,7 +66,9 @@ pub async fn get_config() -> Result<config::LauncherConfig, AppError> {
 /// Saves the global default settings to `config.json`.
 #[tauri::command]
 pub async fn save_config(config: config::LauncherConfig) -> Result<(), AppError> {
-    config::save(&paths::config_file()?, &config).await
+    config::save(&paths::config_file()?, &config).await?;
+    crate::http::configure(&config);
+    Ok(())
 }
 
 // Instance commands: thin wrappers around `instance::`. Each one resolves the

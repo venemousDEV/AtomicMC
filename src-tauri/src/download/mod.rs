@@ -11,7 +11,18 @@
 //!   leaves a half-written file behind;
 //! - files that already exist on disk with the right SHA-1 are skipped;
 //! - bytes and files finished are reported through one callback, and a
-//!   [`CancelToken`] cleanly stops everything between network chunks.
+//!   [`CancelToken`] cleanly stops everything between network chunks;
+//! - a job with an expected hash tries the configured mirrors first and
+//!   falls back to the original address when a mirror fails or serves wrong
+//!   bytes ([`mirror_candidates`]);
+//! - a job with a known size of at least `multipart_min_bytes` (default
+//!   8 MiB) is downloaded in parts with HTTP `Range` requests when the server
+//!   supports them; multi-part downloads never resume;
+//! - a single-stream download continues from an existing `<name>.part` file
+//!   when the server honours `Range`, and restarts once from zero when the
+//!   resumed file fails its hash check;
+//! - in offline mode a file that is already valid on disk is used as-is and
+//!   nothing is requested from the network.
 //!
 //! This module knows nothing about launcher data folders — callers pass
 //! absolute destination paths, which keeps it reusable (libraries, assets,
@@ -24,9 +35,10 @@ use std::time::{Duration, Instant};
 
 use sha1::{Digest, Sha1};
 use sha2::Sha512;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::Semaphore;
 
+use crate::config::MirrorRule;
 use crate::error::AppError;
 
 /// Default number of files downloaded at the same time.
@@ -37,6 +49,10 @@ const DEFAULT_MAX_RETRIES: u32 = 3;
 const FIRST_BACKOFF_MS: u64 = 250;
 /// Minimum time between progress callbacks. The final snapshot is always sent.
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
+/// Files at least this large are downloaded in parts when possible.
+const DEFAULT_MULTIPART_MIN_BYTES: u64 = 8 * 1024 * 1024;
+/// How many range requests one multi-part download sends.
+const DEFAULT_MULTIPART_PARTS: usize = 4;
 
 /// One file to download: from `url` into `destination` (an absolute file
 /// path). `sha1` (hex, case-insensitive) and `size` are optional checks —
@@ -57,12 +73,19 @@ pub struct DownloadJob {
 }
 
 /// Tuning knobs for one `download` run (`parallel: 8`, `max_retries: 3`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DownloadOptions {
     /// Maximum number of files downloading at the same time.
     pub parallel: usize,
     /// How many times a failing file download is retried.
     pub max_retries: u32,
+    /// Smallest known file size that is downloaded in parts.
+    pub multipart_min_bytes: u64,
+    /// How many `Range` requests a multi-part download sends.
+    pub multipart_parts: usize,
+    /// Mirror rules tried before the original address (only for jobs with a
+    /// hash to verify against). Defaults to the launcher's saved mirrors.
+    pub mirrors: Vec<MirrorRule>,
 }
 
 impl Default for DownloadOptions {
@@ -70,8 +93,29 @@ impl Default for DownloadOptions {
         Self {
             parallel: DEFAULT_PARALLEL,
             max_retries: DEFAULT_MAX_RETRIES,
+            multipart_min_bytes: DEFAULT_MULTIPART_MIN_BYTES,
+            multipart_parts: DEFAULT_MULTIPART_PARTS,
+            mirrors: crate::http::mirrors(),
         }
     }
+}
+
+/// Rewrites `url` with every matching mirror rule, in rule order, and puts
+/// the original address last. A rule matches when the URL starts with its
+/// `from` text; the matched start is replaced with the rule's `to` text.
+pub fn mirror_candidates(url: &str, rules: &[MirrorRule]) -> Vec<String> {
+    let mut candidates = Vec::new();
+    for rule in rules {
+        if rule.from.is_empty() || !url.starts_with(&rule.from) {
+            continue;
+        }
+        let rewritten = format!("{}{}", rule.to, &url[rule.from.len()..]);
+        if rewritten != url && !candidates.contains(&rewritten) {
+            candidates.push(rewritten);
+        }
+    }
+    candidates.push(url.to_string());
+    candidates
 }
 
 /// A snapshot of download progress, passed to the callback.
@@ -277,6 +321,12 @@ pub async fn download(
     // Expected bytes: everything a job announced its size for up front.
     let bytes_total: u64 = jobs.iter().filter_map(|job| job.size).sum();
 
+    // In tests the HTTP settings are process-wide while tests run in
+    // parallel: take the shared gate so this run cannot overlap a test that
+    // switched offline mode on (see `http` test helpers).
+    #[cfg(test)]
+    let _test_gate = crate::http::test_read_guard().await;
+
     let shared = Arc::new(SharedProgress {
         files_done: AtomicU32::new(0),
         files_total: total,
@@ -303,7 +353,7 @@ pub async fn download(
             job,
             shared.clone(),
             cancel.clone(),
-            options,
+            options.clone(),
             permit,
         ));
         handles.push(worker);
@@ -352,6 +402,18 @@ async fn run_job(
         .file_name()
         .map(|name| name.to_string_lossy().into_owned());
 
+    // Offline mode is not retried: a valid existing file succeeds, anything
+    // else fails once with the plain "Offline mode" message.
+    if crate::http::is_offline() {
+        return match download_once(&client, &job, &shared, &cancel, &options).await {
+            Ok(()) => {
+                shared.report_file_done();
+                Ok(())
+            }
+            Err(error) => Err(error),
+        };
+    }
+
     let mut last_error = String::from("unknown error");
     for attempt in 0..=options.max_retries {
         if cancel.is_cancelled() {
@@ -361,7 +423,7 @@ async fn run_job(
             // Backoff: the 2nd attempt waits 250 ms, the 3rd 500 ms, etc.
             tokio::time::sleep(Duration::from_millis(FIRST_BACKOFF_MS << (attempt - 1))).await;
         }
-        match download_once(&client, &job, &shared, &cancel).await {
+        match download_once(&client, &job, &shared, &cancel, &options).await {
             Ok(()) => {
                 shared.report_file_done();
                 return Ok(());
@@ -388,6 +450,26 @@ async fn run_job(
     )))
 }
 
+/// Why one URL attempt failed, and what to do about it.
+struct AttemptFailure {
+    error: AppError,
+    /// The download was appended to an existing `.part` file.
+    resumed: bool,
+    /// The final hash did not match the expected value.
+    hash_failed: bool,
+}
+
+impl AttemptFailure {
+    /// A plain failure with no retry hint.
+    fn plain(error: AppError) -> Self {
+        Self {
+            error,
+            resumed: false,
+            hash_failed: false,
+        }
+    }
+}
+
 /// One download attempt: serve an already-valid file (skip) or stream the
 /// body into `<name>.part` and only rename it after every check passed.
 async fn download_once(
@@ -395,6 +477,7 @@ async fn download_once(
     job: &DownloadJob,
     shared: &SharedProgress,
     cancel: &CancelToken,
+    options: &DownloadOptions,
 ) -> Result<(), AppError> {
     let destination = job.destination.clone();
 
@@ -403,7 +486,8 @@ async fn download_once(
         tokio::fs::create_dir_all(parent).await?;
     }
 
-    // Skip when the file on disk is already correct.
+    // Skip when the file on disk is already correct. This runs before the
+    // offline check so offline mode can use every valid cached file.
     if valid_existing(job).await {
         let len = tokio::fs::metadata(&destination)
             .await
@@ -418,9 +502,15 @@ async fn download_once(
         return Ok(());
     }
 
-    // Bytes reported by this attempt are rolled back automatically if any
-    // later step fails and the file is tried again.
-    let mut attempt = AttemptProgress::new(shared);
+    if crate::http::is_offline() {
+        let name = destination
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| job.url.clone());
+        return Err(AppError::message(format!(
+            "Offline mode is on: {name} has not been downloaded yet"
+        )));
+    }
 
     shared.report_started(
         destination
@@ -429,90 +519,380 @@ async fn download_once(
     );
 
     let partial = part_path(&destination);
-    let mut response =
-        client.get(&job.url).send().await.map_err(|error| {
-            AppError::message(format!("request to {} failed: {error}", job.url))
-        })?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(AppError::message(format!("server returned HTTP {status}")));
+
+    // Mirrors are only trustworthy for files with a hash: the hash is the
+    // only way to notice a mirror that served wrong bytes.
+    let candidates = if job.sha1.is_some() || job.sha512.is_some() {
+        mirror_candidates(&job.url, &options.mirrors)
+    } else {
+        vec![job.url.clone()]
+    };
+
+    let mut last_error: Option<AppError> = None;
+    for url in &candidates {
+        // A leftover `.part` may be resumed on the first try; a hash failure
+        // after resuming is retried once from zero.
+        let mut allow_resume = true;
+        loop {
+            if cancel.is_cancelled() {
+                cleanup_partial(&partial).await;
+                return Err(AppError::message("Download was cancelled"));
+            }
+            match try_url(
+                client,
+                job,
+                url,
+                &partial,
+                shared,
+                cancel,
+                options,
+                allow_resume,
+            )
+            .await
+            {
+                Ok(()) => return Ok(()),
+                Err(failure) => {
+                    cleanup_partial(&partial).await;
+                    if cancel.is_cancelled() {
+                        return Err(AppError::message("Download was cancelled"));
+                    }
+                    if allow_resume && failure.hash_failed && failure.resumed {
+                        // The old partial bytes were probably from another
+                        // file: start this URL again from zero, once.
+                        allow_resume = false;
+                        continue;
+                    }
+                    last_error = Some(failure.error);
+                    break;
+                }
+            }
+        }
     }
 
-    // Stream the body into `<name>.part`. The file is hashed afterwards (on
-    // the blocking thread pool), so no CPU-heavy work happens in this task.
-    let mut file = tokio::fs::File::create(&partial).await?;
+    Err(last_error.unwrap_or_else(|| AppError::message("Download failed")))
+}
+
+/// Tries one URL: streams into the `.part` file (multi-part when possible),
+/// checks every expected hash and size, and moves it to the destination.
+#[allow(clippy::too_many_arguments)]
+async fn try_url(
+    client: &reqwest::Client,
+    job: &DownloadJob,
+    url: &str,
+    partial: &Path,
+    shared: &SharedProgress,
+    cancel: &CancelToken,
+    options: &DownloadOptions,
+    allow_resume: bool,
+) -> Result<(), AttemptFailure> {
+    // Bytes reported by this attempt are rolled back automatically if any
+    // later step fails and the file is tried again.
+    let mut attempt = AttemptProgress::new(shared);
     let mut received: u64 = 0;
-    loop {
-        let chunk = match response.chunk().await {
-            Ok(Some(chunk)) => chunk,
-            Ok(None) => break, // end of the response body
-            Err(error) => {
-                cleanup_partial(&partial).await;
-                return Err(AppError::message(format!(
-                    "reading {} failed: {error}",
-                    job.url
-                )));
-            }
-        };
-        if cancel.is_cancelled() {
-            cleanup_partial(&partial).await;
-            return Err(AppError::message("Download was cancelled"));
+    let mut resumed = false;
+
+    // Multi-part downloads never resume: they always start a fresh file.
+    let wants_multipart = job
+        .size
+        .is_some_and(|size| size >= options.multipart_min_bytes && options.multipart_parts > 1);
+    if wants_multipart {
+        let multipart = fetch_multipart(
+            client,
+            url,
+            partial,
+            cancel,
+            options,
+            &mut attempt,
+            &mut received,
+        )
+        .await
+        .map_err(AttemptFailure::plain)?;
+        if !multipart {
+            // The server ignored Range: use one normal stream.
+            fetch_single_stream(
+                client,
+                url,
+                partial,
+                cancel,
+                &mut attempt,
+                &mut received,
+                &mut resumed,
+                allow_resume,
+            )
+            .await
+            .map_err(AttemptFailure::plain)?;
         }
-        received += chunk.len() as u64;
-        if let Err(error) = file.write_all(&chunk).await {
-            cleanup_partial(&partial).await;
-            return Err(AppError::Io(error));
-        }
-        attempt.report_bytes(chunk.len() as u64);
+    } else {
+        fetch_single_stream(
+            client,
+            url,
+            partial,
+            cancel,
+            &mut attempt,
+            &mut received,
+            &mut resumed,
+            allow_resume,
+        )
+        .await
+        .map_err(AttemptFailure::plain)?;
     }
-    if let Err(error) = file.flush().await {
-        cleanup_partial(&partial).await;
-        return Err(AppError::Io(error));
-    }
-    drop(file); // close the file before moving it
 
     // Verify the checksums BEFORE the rename so a wrong hash can never leave
     // the "good" file name on disk.
     if let Some(expected) = &job.sha1 {
-        let actual = file_sha1(&partial).await?;
+        let actual = file_sha1(partial).await.map_err(AttemptFailure::plain)?;
         if !actual.eq_ignore_ascii_case(expected) {
-            cleanup_partial(&partial).await;
-            return Err(AppError::message(format!(
-                "SHA-1 mismatch for {}: expected {expected}, got {actual}",
-                destination.display()
-            )));
+            return Err(AttemptFailure {
+                error: AppError::message(format!(
+                    "SHA-1 mismatch for {}: expected {expected}, got {actual}",
+                    job.destination.display()
+                )),
+                resumed,
+                hash_failed: true,
+            });
         }
     }
     if let Some(expected) = &job.sha512 {
-        let actual = file_sha512(&partial).await?;
+        let actual = file_sha512(partial).await.map_err(AttemptFailure::plain)?;
         if !actual.eq_ignore_ascii_case(expected) {
-            cleanup_partial(&partial).await;
-            return Err(AppError::message(format!(
-                "SHA-512 mismatch for {}: expected {expected}, got {actual}",
-                destination.display()
-            )));
+            return Err(AttemptFailure {
+                error: AppError::message(format!(
+                    "SHA-512 mismatch for {}: expected {expected}, got {actual}",
+                    job.destination.display()
+                )),
+                resumed,
+                hash_failed: true,
+            });
         }
     }
     if let Some(expected_size) = job.size
         && received != expected_size
     {
-        cleanup_partial(&partial).await;
-        return Err(AppError::message(format!(
+        return Err(AttemptFailure::plain(AppError::message(format!(
             "size mismatch for {}: expected {expected_size} bytes, got {received}",
-            destination.display()
-        )));
+            job.destination.display()
+        ))));
     }
 
     // Every check passed: move the .part file to its final name.
-    tokio::fs::rename(&partial, &destination).await?;
+    tokio::fs::rename(partial, &job.destination)
+        .await
+        .map_err(|error| AttemptFailure::plain(AppError::Io(error)))?;
     // A size we did not know up front is now known — count it in the total
     // so `bytes_total` stays consistent with `bytes_done`.
     if job.size.is_none() {
         shared.report_total_bytes(received);
     }
     attempt.commit();
-    tracing::info!("Downloaded {} ({} bytes)", destination.display(), received);
+    tracing::info!(
+        "Downloaded {} ({} bytes)",
+        job.destination.display(),
+        received
+    );
     Ok(())
+}
+
+/// Downloads `url` in ranges when the server supports them. Returns `true`
+/// when the file was downloaded in parts, `false` when the server ignored
+/// the probe and the caller should use the single-stream path.
+async fn fetch_multipart(
+    client: &reqwest::Client,
+    url: &str,
+    partial: &Path,
+    cancel: &CancelToken,
+    options: &DownloadOptions,
+    attempt: &mut AttemptProgress<'_>,
+    received: &mut u64,
+) -> Result<bool, AppError> {
+    // Probe with one byte to learn the real size and whether ranges work.
+    let probe = client
+        .get(url)
+        .header(reqwest::header::RANGE, "bytes=0-0")
+        .send()
+        .await
+        .map_err(|error| AppError::message(format!("request to {url} failed: {error}")))?;
+    if probe.status() != reqwest::StatusCode::PARTIAL_CONTENT {
+        return Ok(false);
+    }
+    let total = probe
+        .headers()
+        .get(reqwest::header::CONTENT_RANGE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(content_range_total);
+    let Some(total) = total else {
+        return Ok(false);
+    };
+    if total == 0 {
+        return Ok(false);
+    }
+
+    let parts = options.multipart_parts as u64;
+    let mut file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(partial)
+        .await?;
+    // Pre-size the file so each range can be written at its own offset.
+    file.set_len(total).await?;
+    let mut done: u64 = 0;
+    for index in 0..parts {
+        let start = total * index / parts;
+        let end_exclusive = total * (index + 1) / parts;
+        if start >= end_exclusive {
+            continue;
+        }
+        let end = end_exclusive - 1;
+        if cancel.is_cancelled() {
+            return Err(AppError::message("Download was cancelled"));
+        }
+        let mut response = client
+            .get(url)
+            .header(reqwest::header::RANGE, format!("bytes={start}-{end}"))
+            .send()
+            .await
+            .map_err(|error| AppError::message(format!("request to {url} failed: {error}")))?;
+        if response.status() != reqwest::StatusCode::PARTIAL_CONTENT {
+            return Err(AppError::message(format!(
+                "server stopped answering ranges for {url} (HTTP {})",
+                response.status()
+            )));
+        }
+        file.seek(std::io::SeekFrom::Start(start)).await?;
+        loop {
+            let chunk = match response.chunk().await {
+                Ok(Some(chunk)) => chunk,
+                Ok(None) => break,
+                Err(error) => {
+                    return Err(AppError::message(format!("reading {url} failed: {error}")));
+                }
+            };
+            if cancel.is_cancelled() {
+                return Err(AppError::message("Download was cancelled"));
+            }
+            file.write_all(&chunk).await?;
+            done += chunk.len() as u64;
+            attempt.report_bytes(chunk.len() as u64);
+        }
+        // Flush before seeking, so buffered bytes land at this part's offset.
+        file.flush().await?;
+    }
+    drop(file);
+    *received = done;
+    Ok(true)
+}
+
+/// Streams `url` into the `.part` file, optionally continuing a leftover
+/// partial file from its length (single-stream resume only).
+#[allow(clippy::too_many_arguments)]
+async fn fetch_single_stream(
+    client: &reqwest::Client,
+    url: &str,
+    partial: &Path,
+    cancel: &CancelToken,
+    attempt: &mut AttemptProgress<'_>,
+    received: &mut u64,
+    resumed: &mut bool,
+    allow_resume: bool,
+) -> Result<(), AppError> {
+    // A leftover `.part` file is only useful when it has some bytes in it.
+    let existing_len = if allow_resume {
+        tokio::fs::metadata(partial)
+            .await
+            .map(|metadata| {
+                if metadata.is_file() {
+                    metadata.len()
+                } else {
+                    0
+                }
+            })
+            .unwrap_or(0)
+    } else {
+        0
+    };
+
+    let mut response = None;
+    let mut append = false;
+    let mut start_from: u64 = 0;
+
+    if existing_len > 0 {
+        let ranged = client
+            .get(url)
+            .header(reqwest::header::RANGE, format!("bytes={existing_len}-"))
+            .send()
+            .await
+            .map_err(|error| AppError::message(format!("request to {url} failed: {error}")))?;
+        let status = ranged.status();
+        if status == reqwest::StatusCode::PARTIAL_CONTENT {
+            response = Some(ranged);
+            append = true;
+            start_from = existing_len;
+        } else if status.is_success() {
+            // Server ignored Range: the fresh body starts at byte zero.
+            response = Some(ranged);
+        } else if status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
+            // The partial file is longer than the real file: start over.
+            cleanup_partial(partial).await;
+        } else {
+            return Err(AppError::message(format!("server returned HTTP {status}")));
+        }
+    }
+
+    let mut response = match response {
+        Some(response) => response,
+        None => {
+            let fresh =
+                client.get(url).send().await.map_err(|error| {
+                    AppError::message(format!("request to {url} failed: {error}"))
+                })?;
+            let status = fresh.status();
+            if !status.is_success() {
+                return Err(AppError::message(format!("server returned HTTP {status}")));
+            }
+            fresh
+        }
+    };
+
+    let mut file = if append {
+        tokio::fs::OpenOptions::new()
+            .append(true)
+            .open(partial)
+            .await?
+    } else {
+        tokio::fs::File::create(partial).await?
+    };
+    *resumed = append;
+    *received = start_from;
+    if append {
+        // Bytes already in the part file count toward this run's progress.
+        attempt.report_bytes(start_from);
+    }
+
+    loop {
+        let chunk = match response.chunk().await {
+            Ok(Some(chunk)) => chunk,
+            Ok(None) => break, // end of the response body
+            Err(error) => {
+                return Err(AppError::message(format!("reading {url} failed: {error}")));
+            }
+        };
+        if cancel.is_cancelled() {
+            return Err(AppError::message("Download was cancelled"));
+        }
+        *received += chunk.len() as u64;
+        file.write_all(&chunk).await?;
+        attempt.report_bytes(chunk.len() as u64);
+    }
+    file.flush().await?;
+    drop(file); // close the file before hashing and moving it
+    Ok(())
+}
+
+/// Reads the total file size out of a `Content-Range` header such as
+/// `bytes 0-0/12345`. Returns `None` for unknown totals (`*`) and junk.
+fn content_range_total(header: &str) -> Option<u64> {
+    let (_, total) = header.rsplit_once('/')?;
+    total.trim().parse().ok()
 }
 
 /// Whether `job.destination` already contains the expected content.
@@ -667,12 +1047,38 @@ mod tests {
 
     use super::*;
 
+    use crate::config::MirrorRule;
+
     /// Body the mock servers serve; the expected hash is derived from it.
     const FILE_BODY: &[u8] = b"the quick brown fox jumps over the lazy dog";
     /// A different body for the checksum-mismatch test.
     const OTHER_BODY: &[u8] = b"a completely different download payload";
-    /// Mock-server callback used by the download tests.
-    type TestResponder = Arc<dyn Fn(&str) -> (u16, Vec<u8>) + Send + Sync>;
+    /// Mock-server callback used by the download tests: receives the request
+    /// path and its `Range` header (if any), returns status and full body.
+    type TestResponder = Arc<dyn Fn(&str, Option<&str>) -> (u16, Vec<u8>) + Send + Sync>;
+
+    /// Records the `Range` header of every request a mock server received.
+    #[derive(Clone, Default)]
+    struct RangeLog(Arc<Mutex<Vec<Option<String>>>>);
+
+    impl RangeLog {
+        /// Every recorded `Range` header, in request order.
+        fn entries(&self) -> Vec<Option<String>> {
+            self.0.lock().expect("range log lock").clone()
+        }
+    }
+
+    /// Download options for tests with every knob pinned and no global
+    /// mirrors, so one test's settings never leak into another.
+    fn plain_options(parallel: usize, max_retries: u32) -> DownloadOptions {
+        DownloadOptions {
+            parallel,
+            max_retries,
+            multipart_min_bytes: 8 * 1024 * 1024,
+            multipart_parts: 4,
+            mirrors: Vec::new(),
+        }
+    }
 
     /// SHA-1 of `bytes` as the engine would compare it (lowercase hex).
     fn sha1_of(bytes: &[u8]) -> String {
@@ -741,6 +1147,15 @@ mod tests {
     async fn spawn_server(
         responder: TestResponder,
     ) -> (SocketAddr, Arc<Mutex<HashMap<String, u32>>>) {
+        spawn_server_mode(responder, true).await
+    }
+
+    /// Same as [`spawn_server`], with a switch for servers that ignore
+    /// `Range` (to exercise the single-stream fallback).
+    async fn spawn_server_mode(
+        responder: TestResponder,
+        honor_range: bool,
+    ) -> (SocketAddr, Arc<Mutex<HashMap<String, u32>>>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("test server should bind");
@@ -757,7 +1172,7 @@ mod tests {
                 let responder = responder.clone();
                 let hits = listener_hits.clone();
                 tokio::spawn(async move {
-                    handle_connection(socket, responder, hits).await;
+                    handle_connection(socket, responder, hits, honor_range).await;
                 });
             }
         });
@@ -766,10 +1181,12 @@ mod tests {
     }
 
     /// Reads one HTTP request off the socket, counts it, and answers once.
+    /// When `honor_range` is on it answers `Range` headers with `206`.
     async fn handle_connection(
         mut socket: tokio::net::TcpStream,
         responder: TestResponder,
         hits: Arc<Mutex<HashMap<String, u32>>>,
+        honor_range: bool,
     ) {
         // A request ends with "\r\n\r\n"; read until we saw it.
         let mut request: Vec<u8> = Vec::new();
@@ -785,22 +1202,50 @@ mod tests {
             }
         }
         let path = request_path(&request);
+        let range = request_range(&request);
         *hits
             .lock()
             .expect("hits lock")
             .entry(path.clone())
             .or_insert(0) += 1;
 
-        let (code, body) = responder(&path);
-        let reason = if code == 200 {
-            "OK"
-        } else {
-            "Internal Server Error"
+        let (mut code, mut body) = responder(&path, range.as_deref());
+        let mut content_range: Option<String> = None;
+        if honor_range && code == 200 {
+            if let Some(header) = range.as_deref() {
+                match parse_byte_range(header, body.len() as u64) {
+                    Some((start, end)) => {
+                        let total = body.len();
+                        content_range = Some(format!("bytes {start}-{end}/{total}"));
+                        body = body[start as usize..=end as usize].to_vec();
+                        code = 206;
+                    }
+                    None => {
+                        // Bytes past the end: the real HTTP answer is 416.
+                        let total = body.len();
+                        let head = format!(
+                            "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{total}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        );
+                        let _ = socket.write_all(head.as_bytes()).await;
+                        return;
+                    }
+                }
+            }
+        }
+        let reason = match code {
+            200 => "OK",
+            206 => "Partial Content",
+            416 => "Range Not Satisfiable",
+            _ => "Internal Server Error",
         };
-        let head = format!(
-            "HTTP/1.1 {code} {reason}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        let mut head = format!(
+            "HTTP/1.1 {code} {reason}\r\nContent-Length: {}\r\n",
             body.len()
         );
+        if let Some(content_range) = content_range {
+            head.push_str(&format!("Content-Range: {content_range}\r\n"));
+        }
+        head.push_str("Connection: close\r\n\r\n");
         let _ = socket.write_all(head.as_bytes()).await;
         let _ = socket.write_all(&body).await;
     }
@@ -813,9 +1258,37 @@ mod tests {
         path.to_string()
     }
 
+    /// Extracts the `Range` header value (e.g. `bytes=0-0`) from a request.
+    fn request_range(request: &[u8]) -> Option<String> {
+        let text = String::from_utf8_lossy(request);
+        text.split("\r\n").find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.trim()
+                .eq_ignore_ascii_case("range")
+                .then(|| value.trim().to_string())
+        })
+    }
+
+    /// Parses `bytes=start-end` (or `bytes=start-`) against a body length.
+    /// Returns inclusive `(start, end)` or `None` when unsatisfiable.
+    fn parse_byte_range(header: &str, total: u64) -> Option<(u64, u64)> {
+        let spec = header.strip_prefix("bytes=")?;
+        let (start, end) = spec.split_once('-')?;
+        let start: u64 = start.parse().ok()?;
+        if start >= total {
+            return None;
+        }
+        let end = if end.is_empty() {
+            total - 1
+        } else {
+            end.parse::<u64>().ok()?.min(total - 1)
+        };
+        (end >= start).then_some((start, end))
+    }
+
     /// Body for all paths except `/error`, which always answers HTTP 500.
     fn honest_responder() -> TestResponder {
-        Arc::new(|path: &str| {
+        Arc::new(|path: &str, _range: Option<&str>| {
             if path.starts_with("/error") {
                 (500, Vec::new())
             } else {
@@ -867,10 +1340,7 @@ mod tests {
         download(
             &reqwest::Client::new(),
             vec![job_a.clone(), job_b.clone()],
-            DownloadOptions {
-                parallel: 8,
-                max_retries: 0,
-            },
+            plain_options(8, 0),
             &CancelToken::new(),
             Some(logging_callback(&progress)),
         )
@@ -935,10 +1405,7 @@ mod tests {
         download(
             &reqwest::Client::new(),
             vec![good.clone()],
-            DownloadOptions {
-                parallel: 8,
-                max_retries: 0,
-            },
+            plain_options(8, 0),
             &CancelToken::new(),
             None,
         )
@@ -953,10 +1420,7 @@ mod tests {
         let error = download(
             &reqwest::Client::new(),
             vec![bad.clone()],
-            DownloadOptions {
-                parallel: 8,
-                max_retries: 0,
-            },
+            plain_options(8, 0),
             &CancelToken::new(),
             None,
         )
@@ -986,10 +1450,7 @@ mod tests {
         let result = download(
             &reqwest::Client::new(),
             vec![job.clone()],
-            DownloadOptions {
-                parallel: 8,
-                max_retries: 0,
-            },
+            plain_options(8, 0),
             &CancelToken::new(),
             None,
         )
@@ -1030,10 +1491,7 @@ mod tests {
         download(
             &reqwest::Client::new(),
             vec![job.clone()],
-            DownloadOptions {
-                parallel: 8,
-                max_retries: 0,
-            },
+            plain_options(8, 0),
             &CancelToken::new(),
             Some(logging_callback(&progress)),
         )
@@ -1076,10 +1534,7 @@ mod tests {
         download(
             &reqwest::Client::new(),
             vec![job.clone()],
-            DownloadOptions {
-                parallel: 8,
-                max_retries: 0,
-            },
+            plain_options(8, 0),
             &CancelToken::new(),
             None,
         )
@@ -1100,7 +1555,7 @@ mod tests {
 
         let attempts = Arc::new(AtomicUsize::new(0));
         let responder_attempts = attempts.clone();
-        let responder: TestResponder = Arc::new(move |path: &str| {
+        let responder: TestResponder = Arc::new(move |path: &str, _range: Option<&str>| {
             if path.contains("/retry.bin") {
                 let attempt = responder_attempts.fetch_add(1, Ordering::SeqCst);
                 if attempt == 0 {
@@ -1126,10 +1581,7 @@ mod tests {
         download(
             &reqwest::Client::new(),
             vec![job.clone()],
-            DownloadOptions {
-                parallel: 1,
-                max_retries: 1,
-            },
+            plain_options(1, 1),
             &CancelToken::new(),
             Some(logging_callback(&progress)),
         )
@@ -1146,7 +1598,7 @@ mod tests {
     async fn server_errors_are_retried_then_reported() {
         // Responder that fails exactly the path the test downloads, so the
         // test is independent of how other paths are served.
-        let responder: TestResponder = Arc::new(|path| {
+        let responder: TestResponder = Arc::new(|path, _range| {
             if path.contains("/doomed") {
                 (500, Vec::new())
             } else {
@@ -1161,10 +1613,7 @@ mod tests {
             &reqwest::Client::new(),
             vec![job],
             // Retry twice → 3 attempts in total, each answered with HTTP 500.
-            DownloadOptions {
-                parallel: 8,
-                max_retries: 2,
-            },
+            plain_options(8, 2),
             &CancelToken::new(),
             None,
         )
@@ -1250,5 +1699,427 @@ mod tests {
         // After the clean-up, neither the destination nor a .part file exists.
         assert!(!job.destination.exists());
         assert!(!part_path(&job.destination).exists());
+    }
+
+    #[test]
+    fn mirror_candidates_puts_mirrors_first_then_the_original() {
+        let rules = vec![
+            MirrorRule {
+                from: "https://cdn.modrinth.com".to_string(),
+                to: "https://mirror.one".to_string(),
+            },
+            MirrorRule {
+                from: "https://cdn.modrinth.com/data".to_string(),
+                to: "https://mirror.two/data".to_string(),
+            },
+        ];
+        let url = "https://cdn.modrinth.com/data/abc/mod.jar";
+        assert_eq!(
+            mirror_candidates(url, &rules),
+            vec![
+                "https://mirror.one/data/abc/mod.jar".to_string(),
+                "https://mirror.two/data/abc/mod.jar".to_string(),
+                url.to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn mirror_candidates_without_matching_rule_is_just_the_original() {
+        let rules = vec![MirrorRule {
+            from: "https://other.example".to_string(),
+            to: "https://mirror.example".to_string(),
+        }];
+        let url = "https://cdn.modrinth.com/data/abc/mod.jar";
+        assert_eq!(mirror_candidates(url, &rules), vec![url.to_string()]);
+    }
+
+    #[tokio::test]
+    async fn mirrors_are_ignored_for_jobs_without_an_expected_hash() {
+        let (address, hits) = spawn_server(Arc::new(|path: &str, _range: Option<&str>| {
+            if path.starts_with("/mirror") {
+                (200, OTHER_BODY.to_vec())
+            } else {
+                (200, FILE_BODY.to_vec())
+            }
+        }))
+        .await;
+        let temp = tempfile::tempdir().expect("temp dir");
+        // No hash: the mirror must not be tried even though one matches.
+        let job = job_for(
+            address,
+            &temp,
+            "plain.bin",
+            None,
+            Some(FILE_BODY.len() as u64),
+        );
+        let options = DownloadOptions {
+            mirrors: vec![MirrorRule {
+                from: format!("http://{address}/file"),
+                to: format!("http://{address}/mirror"),
+            }],
+            ..plain_options(8, 0)
+        };
+
+        download(
+            &reqwest::Client::new(),
+            vec![job.clone()],
+            options,
+            &CancelToken::new(),
+            None,
+        )
+        .await
+        .expect("download should succeed");
+
+        let counts = hits.lock().expect("hits lock");
+        assert_eq!(
+            counts.get("/mirror/plain.bin"),
+            None,
+            "mirror must be ignored without a hash"
+        );
+        assert_eq!(counts["/file/plain.bin"], 1);
+    }
+
+    #[tokio::test]
+    async fn bad_mirror_bytes_fall_back_to_the_original_url() {
+        let (address, hits) = spawn_server(Arc::new(|path: &str, _range: Option<&str>| {
+            if path.starts_with("/mirror") {
+                (200, OTHER_BODY.to_vec())
+            } else {
+                (200, FILE_BODY.to_vec())
+            }
+        }))
+        .await;
+        let temp = tempfile::tempdir().expect("temp dir");
+        let job = job_for(
+            address,
+            &temp,
+            "mod.jar",
+            Some(sha1_of(FILE_BODY)),
+            Some(FILE_BODY.len() as u64),
+        );
+        let options = DownloadOptions {
+            mirrors: vec![MirrorRule {
+                from: format!("http://{address}/file"),
+                to: format!("http://{address}/mirror"),
+            }],
+            ..plain_options(8, 0)
+        };
+
+        download(
+            &reqwest::Client::new(),
+            vec![job.clone()],
+            options,
+            &CancelToken::new(),
+            None,
+        )
+        .await
+        .expect("the original URL should succeed after a bad mirror");
+
+        assert_eq!(
+            tokio::fs::read(&job.destination)
+                .await
+                .expect("file exists"),
+            FILE_BODY
+        );
+        let counts = hits.lock().expect("hits lock");
+        assert_eq!(counts.get("/mirror/mod.jar"), Some(&1));
+        assert_eq!(counts["/file/mod.jar"], 1);
+    }
+
+    /// A deterministic 64 KiB body whose bytes vary, for multi-part tests.
+    fn big_body() -> Vec<u8> {
+        (0..64 * 1024).map(|index| (index % 251) as u8).collect()
+    }
+
+    #[tokio::test]
+    async fn large_file_downloads_in_parts_and_matches_hash() {
+        let body = big_body();
+        let served = body.clone();
+        let ranged = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let ranged_for_responder = ranged.clone();
+        let (address, _hits) = spawn_server(Arc::new(move |_path: &str, range: Option<&str>| {
+            if range.is_some() {
+                ranged_for_responder.fetch_add(1, Ordering::SeqCst);
+            }
+            (200, served.clone())
+        }))
+        .await;
+        let temp = tempfile::tempdir().expect("temp dir");
+        let job = DownloadJob {
+            url: format!("http://{address}/file/big.bin"),
+            destination: temp.path().join("out").join("big.bin"),
+            sha1: Some(sha1_of(&body)),
+            sha512: None,
+            size: Some(body.len() as u64),
+        };
+        let options = DownloadOptions {
+            multipart_min_bytes: 16 * 1024,
+            multipart_parts: 4,
+            ..plain_options(1, 0)
+        };
+
+        download(
+            &reqwest::Client::new(),
+            vec![job.clone()],
+            options,
+            &CancelToken::new(),
+            None,
+        )
+        .await
+        .expect("multi-part download should succeed");
+
+        assert_eq!(
+            tokio::fs::read(&job.destination)
+                .await
+                .expect("file exists"),
+            body
+        );
+        assert!(
+            ranged.load(Ordering::SeqCst) > 1,
+            "expected the probe and part requests to use Range"
+        );
+    }
+
+    #[tokio::test]
+    async fn server_without_range_support_still_downloads_as_one_stream() {
+        let body = big_body();
+        let served = body.clone();
+        let ranged = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let ranged_for_responder = ranged.clone();
+        let (address, _hits) = spawn_server_mode(
+            Arc::new(move |_path: &str, range: Option<&str>| {
+                if range.is_some() {
+                    ranged_for_responder.fetch_add(1, Ordering::SeqCst);
+                }
+                (200, served.clone())
+            }),
+            false,
+        )
+        .await;
+        let temp = tempfile::tempdir().expect("temp dir");
+        let job = DownloadJob {
+            url: format!("http://{address}/file/big.bin"),
+            destination: temp.path().join("out").join("big.bin"),
+            sha1: Some(sha1_of(&body)),
+            sha512: None,
+            size: Some(body.len() as u64),
+        };
+        let options = DownloadOptions {
+            multipart_min_bytes: 16 * 1024,
+            multipart_parts: 4,
+            ..plain_options(1, 0)
+        };
+
+        download(
+            &reqwest::Client::new(),
+            vec![job.clone()],
+            options,
+            &CancelToken::new(),
+            None,
+        )
+        .await
+        .expect("fallback to one stream should succeed");
+
+        assert_eq!(
+            tokio::fs::read(&job.destination)
+                .await
+                .expect("file exists"),
+            body
+        );
+        assert_eq!(
+            ranged.load(Ordering::SeqCst),
+            1,
+            "only the probe should have asked for a range"
+        );
+    }
+
+    #[tokio::test]
+    async fn partial_file_resumes_from_its_length() {
+        let ranges = RangeLog::default();
+        let log_for_responder = ranges.clone();
+        let (address, hits) = spawn_server(Arc::new(move |_path: &str, range: Option<&str>| {
+            log_for_responder
+                .0
+                .lock()
+                .expect("range log lock")
+                .push(range.map(str::to_string));
+            (200, FILE_BODY.to_vec())
+        }))
+        .await;
+        let temp = tempfile::tempdir().expect("temp dir");
+        let job = job_for(
+            address,
+            &temp,
+            "resume.bin",
+            Some(sha1_of(FILE_BODY)),
+            Some(FILE_BODY.len() as u64),
+        );
+        let partial = part_path(&job.destination);
+        tokio::fs::create_dir_all(partial.parent().expect("parent"))
+            .await
+            .expect("out dir");
+        let first_half = &FILE_BODY[..FILE_BODY.len() / 2];
+        tokio::fs::write(&partial, first_half)
+            .await
+            .expect("partial written");
+
+        download(
+            &reqwest::Client::new(),
+            vec![job.clone()],
+            plain_options(1, 0),
+            &CancelToken::new(),
+            None,
+        )
+        .await
+        .expect("resumed download should succeed");
+
+        assert_eq!(
+            tokio::fs::read(&job.destination)
+                .await
+                .expect("file exists"),
+            FILE_BODY
+        );
+        assert_eq!(
+            ranges.entries(),
+            vec![Some(format!("bytes={}-", first_half.len()))]
+        );
+        assert_eq!(hits.lock().expect("hits lock")["/file/resume.bin"], 1);
+    }
+
+    #[tokio::test]
+    async fn resume_with_wrong_bytes_restarts_once_and_succeeds() {
+        let ranges = RangeLog::default();
+        let log_for_responder = ranges.clone();
+        let (address, _hits) = spawn_server(Arc::new(move |_path: &str, range: Option<&str>| {
+            log_for_responder
+                .0
+                .lock()
+                .expect("range log lock")
+                .push(range.map(str::to_string));
+            (200, FILE_BODY.to_vec())
+        }))
+        .await;
+        let temp = tempfile::tempdir().expect("temp dir");
+        let job = job_for(
+            address,
+            &temp,
+            "stale.bin",
+            Some(sha1_of(FILE_BODY)),
+            Some(FILE_BODY.len() as u64),
+        );
+        let partial = part_path(&job.destination);
+        tokio::fs::create_dir_all(partial.parent().expect("parent"))
+            .await
+            .expect("out dir");
+        // A part left over from a different file: resuming makes the hash fail.
+        let wrong = b"not the start of the file at all";
+        tokio::fs::write(&partial, wrong)
+            .await
+            .expect("partial written");
+
+        download(
+            &reqwest::Client::new(),
+            vec![job.clone()],
+            plain_options(1, 0),
+            &CancelToken::new(),
+            None,
+        )
+        .await
+        .expect("a clean restart should succeed");
+
+        assert_eq!(
+            tokio::fs::read(&job.destination)
+                .await
+                .expect("file exists"),
+            FILE_BODY
+        );
+        let seen = ranges.entries();
+        assert_eq!(
+            seen,
+            vec![Some(format!("bytes={}-", wrong.len())), None],
+            "one resumed attempt followed by one clean download"
+        );
+    }
+
+    #[tokio::test]
+    async fn offline_mode_skips_files_that_are_already_valid() {
+        let (address, hits) = spawn_server(honest_responder()).await;
+        let temp = tempfile::tempdir().expect("temp dir");
+        let job = job_for(
+            address,
+            &temp,
+            "cached.bin",
+            Some(sha1_of(FILE_BODY)),
+            Some(FILE_BODY.len() as u64),
+        );
+        tokio::fs::create_dir_all(job.destination.parent().expect("parent"))
+            .await
+            .expect("out dir");
+        tokio::fs::write(&job.destination, FILE_BODY)
+            .await
+            .expect("valid file");
+
+        let _settings = crate::http::lock_settings_for_test().await;
+        crate::http::configure(&crate::config::LauncherConfig {
+            offline_mode: true,
+            ..Default::default()
+        });
+
+        download(
+            &reqwest::Client::new(),
+            vec![job.clone()],
+            plain_options(8, 0),
+            &CancelToken::new(),
+            None,
+        )
+        .await
+        .expect("a valid file satisfies offline mode");
+
+        assert_eq!(
+            hits.lock().expect("hits lock").get("/file/cached.bin"),
+            None,
+            "offline mode must not make a request"
+        );
+    }
+
+    #[tokio::test]
+    async fn offline_mode_errors_for_a_missing_file() {
+        let (address, hits) = spawn_server(honest_responder()).await;
+        let temp = tempfile::tempdir().expect("temp dir");
+        let job = job_for(
+            address,
+            &temp,
+            "missing.bin",
+            Some(sha1_of(FILE_BODY)),
+            Some(FILE_BODY.len() as u64),
+        );
+
+        let _settings = crate::http::lock_settings_for_test().await;
+        crate::http::configure(&crate::config::LauncherConfig {
+            offline_mode: true,
+            ..Default::default()
+        });
+
+        let error = download(
+            &reqwest::Client::new(),
+            vec![job.clone()],
+            plain_options(8, 0),
+            &CancelToken::new(),
+            None,
+        )
+        .await
+        .expect_err("a missing file must fail in offline mode");
+
+        assert!(
+            error.to_string().contains("Offline mode"),
+            "error should mention offline mode: {error}"
+        );
+        assert_eq!(
+            hits.lock().expect("hits lock").get("/file/missing.bin"),
+            None,
+            "offline mode must not make a request"
+        );
+        assert!(!job.destination.exists());
     }
 }

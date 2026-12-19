@@ -162,9 +162,7 @@ pub(crate) async fn install_with_asset_base(
     // every exit path, including errors.
     let _guard = claim(&version.id)?;
 
-    let client = reqwest::Client::builder()
-        .user_agent(concat!("AtomicMC/", env!("CARGO_PKG_VERSION")))
-        .build()?;
+    let client = crate::http::builder().build()?;
 
     // Shared folders: `versions/<id>/`, `libraries/`, `assets/`.
     let version_dir = root.join("versions").join(&version.id);
@@ -296,9 +294,7 @@ pub async fn install_libraries(
     if libraries.is_empty() {
         return Ok(());
     }
-    let client = reqwest::Client::builder()
-        .user_agent(concat!("AtomicMC/", env!("CARGO_PKG_VERSION")))
-        .build()?;
+    let client = crate::http::builder().build()?;
     let jobs = library_jobs(libraries.iter(), &root.join("libraries"));
     // Libraries without any checksum can never be validated by the engine,
     // which would re-download them on every launch; for exactly those,
@@ -1569,5 +1565,42 @@ mod tests {
                 "stage {stage} missing"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn install_in_offline_mode_with_everything_cached_makes_no_requests() {
+        let fixture = start_fixture().await;
+        let temp = tempfile::tempdir().expect("temp dir");
+        let root = temp.path();
+
+        // First install online so every file the version needs is on disk.
+        install_with_asset_base(
+            &fixture.version,
+            root,
+            &CancelToken::new(),
+            None,
+            &fixture.asset_base,
+        )
+        .await
+        .expect("the warm-up install should succeed");
+        let before = fixture.hits.lock().expect("hits lock").clone();
+
+        let _settings = crate::http::lock_settings_for_test().await;
+        crate::http::configure(&crate::config::LauncherConfig {
+            offline_mode: true,
+            ..Default::default()
+        });
+        install_with_asset_base(
+            &fixture.version,
+            root,
+            &CancelToken::new(),
+            None,
+            &fixture.asset_base,
+        )
+        .await
+        .expect("installing with everything cached should work offline");
+
+        let after = fixture.hits.lock().expect("hits lock").clone();
+        assert_eq!(before, after, "offline install must not make any request");
     }
 }

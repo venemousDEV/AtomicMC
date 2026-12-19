@@ -256,7 +256,7 @@ pub async fn read_png(dir: &Path, id: &str) -> Result<Vec<u8>, AppError> {
 - Produces in `http.rs`: `pub fn configure(config: &LauncherConfig)`, `pub fn builder() -> reqwest::ClientBuilder` (current user agent and timeouts plus the proxy if set), `pub fn is_offline() -> bool`, `pub fn mirrors() -> Vec<MirrorRule>`. State lives in a process-wide `RwLock`.
 - Produces in `download/mod.rs`: `pub fn mirror_candidates(url: &str, rules: &[MirrorRule]) -> Vec<String>` (rewritten URLs in rule order, then the original last). `DownloadOptions` gains `multipart_min_bytes: u64` (default 8 MiB), `multipart_parts: usize` (default 4) and `mirrors: Vec<MirrorRule>` (default `http::mirrors()`); existing call sites keep compiling.
 
-- [ ] **Step 1: Write the failing tests** (reuse the in-file test server; extend its responder to honour `Range` and to count requests):
+- [x] **Step 1: Write the failing tests** (reuse the in-file test server; extend its responder to honour `Range` and to count requests):
   - `mirror_candidates_puts_mirrors_first_then_the_original`, `mirror_candidates_without_matching_rule_is_just_the_original`
   - `mirrors_are_ignored_for_jobs_without_an_expected_hash`
   - `bad_mirror_bytes_fall_back_to_the_original_url`
@@ -269,13 +269,13 @@ pub async fn read_png(dir: &Path, id: &str) -> Result<Vec<u8>, AppError> {
   - `builder_accepts_http_and_socks5_proxy_urls`
   - `manifest_in_offline_mode_uses_the_cache_without_network` (if the module's shape makes this hard, put the check at its single network entry point and test that)
   - `install_in_offline_mode_with_everything_cached_makes_no_requests` [Review Focus 5]
-- [ ] **Step 2: Run the new tests and confirm they fail.**
-- [ ] **Step 3: Implement `http.rs` and swap the seven builder sites.**
-- [ ] **Step 4: Implement mirrors.** Mirrors apply only to jobs that carry an expected SHA-1 or SHA-512; try candidates in order; any hash mismatch or error moves to the next candidate, the original last.
-- [ ] **Step 5: Implement multi-part.** For a job with a known size at or above `multipart_min_bytes`, send `Range: bytes=0-0`; on `206` with a `Content-Range` total, pre-size the `.part` file and download `multipart_parts` ranges at their own offsets, then run the normal hash check and rename. Anything else (no Range support, no size) uses the existing single-stream path.
-- [ ] **Step 6: Implement resume (single-stream only).** If `<name>.part` exists and the server supports `Range`, continue from its length. If the final hash fails, delete the `.part` and retry once from zero. Multi-part downloads do not resume (say so in the module docs).
-- [ ] **Step 7: Offline mode.** When `is_offline()`: a valid existing file is a success with no request; a missing file returns `AppError::message("Offline mode is on: <name> has not been downloaded yet")`; manifest loading goes straight to the cache.
-- [ ] **Step 8: `cargo test` passes. Commit** `A2: download engine`.
+- [x] **Step 2: Run the new tests and confirm they fail.**
+- [x] **Step 3: Implement `http.rs` and swap the seven builder sites.**
+- [x] **Step 4: Implement mirrors.** Mirrors apply only to jobs that carry an expected SHA-1 or SHA-512; try candidates in order; any hash mismatch or error moves to the next candidate, the original last.
+- [x] **Step 5: Implement multi-part.** For a job with a known size at or above `multipart_min_bytes`, send `Range: bytes=0-0`; on `206` with a `Content-Range` total, pre-size the `.part` file and download `multipart_parts` ranges at their own offsets, then run the normal hash check and rename. Anything else (no Range support, no size) uses the existing single-stream path.
+- [x] **Step 6: Implement resume (single-stream only).** If `<name>.part` exists and the server supports `Range`, continue from its length. If the final hash fails, delete the `.part` and retry once from zero. Multi-part downloads do not resume (say so in the module docs).
+- [x] **Step 7: Offline mode.** When `is_offline()`: a valid existing file is a success with no request; a missing file returns `AppError::message("Offline mode is on: <name> has not been downloaded yet")`; manifest loading goes straight to the cache.
+- [x] **Step 8: `cargo test` passes. Commit** `A2: download engine`.
 
 ### Task A3: Settings screens for downloads and the Time Machine default
 

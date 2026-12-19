@@ -189,11 +189,8 @@ mod tests {
         // fields are added with `#[serde(default)]`, not made required.
         let temp = tempfile::tempdir().expect("temp dir");
         let file = temp.path().join("config.json");
-        std::fs::write(
-            &file,
-            r#"{"memoryMin":512,"memoryMax":4096,"jvmArgs":""}"#,
-        )
-        .expect("old config");
+        std::fs::write(&file, r#"{"memoryMin":512,"memoryMax":4096,"jvmArgs":""}"#)
+            .expect("old config");
 
         let config = load(&file).await.expect("old config should load");
         assert_eq!(

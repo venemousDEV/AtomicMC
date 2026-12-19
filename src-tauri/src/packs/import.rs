@@ -268,9 +268,7 @@ async fn download_pack_files(
             });
         forward
     });
-    let client = reqwest::Client::builder()
-        .user_agent(concat!("AtomicMC/", env!("CARGO_PKG_VERSION")))
-        .build()?;
+    let client = crate::http::builder().build()?;
     download::download(&client, jobs, DownloadOptions::default(), cancel, forward).await
 }
 

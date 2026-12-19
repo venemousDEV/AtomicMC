@@ -165,9 +165,7 @@ async fn download_runtime(
     let name = format!("java-{major}");
 
     // Ask Adoptium which zip to use.
-    let client = reqwest::Client::builder()
-        .user_agent(concat!("AtomicMC/", env!("CARGO_PKG_VERSION")))
-        .build()?;
+    let client = crate::http::builder().build()?;
     let release = fetch_release(&client, major).await?;
 
     // Download the zip into runtimes/ (the engine writes to a .part file

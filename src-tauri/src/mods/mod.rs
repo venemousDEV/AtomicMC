@@ -127,7 +127,7 @@ pub const PROJECT_FOLDERS: &[(&str, &str)] = &[
 
 /// Builds the HTTP client for Modrinth with the required User-Agent.
 pub fn client() -> Result<reqwest::Client, AppError> {
-    Ok(reqwest::Client::builder().user_agent(USER_AGENT).build()?)
+    Ok(crate::http::builder().user_agent(USER_AGENT).build()?)
 }
 
 /// Cached Modrinth search responses, keyed by all filters.
