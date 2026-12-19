@@ -307,6 +307,87 @@ pub async fn record_play(
     Ok(instance)
 }
 
+/// Whether a directory entry is a junction or symbolic link. On Windows a
+/// junction reports as a folder, so `FileType::is_symlink` alone is not
+/// enough; the `junction` crate recognizes those reparse points.
+pub(crate) fn is_link(path: &Path, file_type: &std::fs::FileType) -> bool {
+    if file_type.is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        junction::exists(path).unwrap_or(false)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+/// Whether `path` itself is a junction or symbolic link (without following it).
+pub(crate) fn is_link_path(path: &Path) -> bool {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) => is_link(path, &metadata.file_type()),
+        Err(_) => false,
+    }
+}
+
+/// Removes a junction or symbolic link itself, leaving its target untouched.
+fn remove_link(path: &Path) -> Result<(), AppError> {
+    #[cfg(windows)]
+    if junction::exists(path).unwrap_or(false) {
+        junction::delete(path).map_err(|error| {
+            AppError::message(format!(
+                "Could not remove the junction '{}': {error}",
+                path.display()
+            ))
+        })?;
+        // Clearing the reparse point leaves the empty directory itself behind;
+        // remove that entry too so the parent folder can be deleted.
+        if let Err(error) = std::fs::remove_dir(path)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(error.into());
+        }
+        return Ok(());
+    }
+    let link_is_dir = std::fs::metadata(path)
+        .map(|metadata| metadata.is_dir())
+        .unwrap_or(false);
+    if link_is_dir {
+        if std::fs::remove_dir(path).is_err() {
+            std::fs::remove_file(path)?;
+        }
+    } else {
+        std::fs::remove_file(path)?;
+    }
+    Ok(())
+}
+
+/// Deletes a folder tree without ever following a junction or symlink: a
+/// link is removed itself, so shared content outside the folder survives.
+pub(crate) async fn remove_dir_all_safe(path: &Path) -> Result<(), AppError> {
+    if is_link_path(path) {
+        remove_link(path)?;
+        return Ok(());
+    }
+    let mut entries = fs::read_dir(path).await?;
+    while let Some(entry) = entries.next_entry().await? {
+        let entry_path = entry.path();
+        let file_type = entry.file_type().await?;
+        if is_link(&entry_path, &file_type) {
+            remove_link(&entry_path)?;
+        } else if file_type.is_dir() {
+            Box::pin(remove_dir_all_safe(&entry_path)).await?;
+        } else {
+            fs::remove_file(&entry_path).await?;
+        }
+    }
+    fs::remove_dir(path).await?;
+    Ok(())
+}
+
 /// Deletes an instance by removing its whole folder (settings and game files).
 pub async fn delete(instances_dir: &Path, id: &str) -> Result<(), AppError> {
     validate_id(id)?;
@@ -316,19 +397,27 @@ pub async fn delete(instances_dir: &Path, id: &str) -> Result<(), AppError> {
     if !exists {
         return Err(AppError::message("This instance does not exist"));
     }
-    fs::remove_dir_all(dir).await?;
+    // Shared folders are junctions inside the instance; remove those links
+    // instead of walking into the shared content.
+    remove_dir_all_safe(&dir).await?;
     tracing::info!("Deleted instance '{id}'");
     Ok(())
 }
 
 /// Copies a folder and everything inside it (recursively) to a new location.
-async fn copy_dir(from: &Path, to: &Path) -> Result<(), AppError> {
+/// Junctions and symlinks are skipped so shared content is never duplicated
+/// or followed into another folder.
+pub(crate) async fn copy_dir(from: &Path, to: &Path) -> Result<(), AppError> {
     fs::create_dir_all(to).await?;
     let mut entries = fs::read_dir(from).await?;
     while let Some(entry) = entries.next_entry().await? {
         let from_path = entry.path();
+        let file_type = entry.file_type().await?;
+        if is_link(&from_path, &file_type) {
+            continue;
+        }
         let to_path = to.join(entry.file_name());
-        if entry.file_type().await?.is_dir() {
+        if file_type.is_dir() {
             // `Box::pin` is needed because `copy_dir` calls itself: it puts the
             // nested future on the heap instead of the stack, which keeps its
             // size finite so the compiler accepts the recursion.
@@ -644,5 +733,119 @@ mod tests {
         assert!(result.is_err(), "an empty name should be rejected");
         // Only the original exists, nothing was partially copied.
         assert_eq!(list(&dir).await.unwrap().len(), 1);
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn deleting_an_instance_with_a_junction_keeps_the_shared_content() {
+        let (temp, dir) = temp_instances_dir().await;
+        let shared_saves = temp.path().join("shared-content").join("saves");
+        fs::create_dir_all(shared_saves.join("World"))
+            .await
+            .unwrap();
+        fs::write(shared_saves.join("World").join("level.dat"), "keep-me")
+            .await
+            .unwrap();
+
+        let instance = create(&dir, "Shared", "1.21.4", None, None).await.unwrap();
+        let local_saves = minecraft_dir(&dir, &instance.id).join("saves");
+        junction::create(&shared_saves, &local_saves).expect("junction should be created");
+
+        delete(&dir, &instance.id)
+            .await
+            .expect("delete should succeed");
+
+        assert!(!instance_dir(&dir, &instance.id).exists());
+        assert_eq!(
+            fs::read_to_string(shared_saves.join("World").join("level.dat"))
+                .await
+                .unwrap(),
+            "keep-me"
+        );
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn duplicating_an_instance_skips_junctions_and_the_clone_joins_no_group() {
+        let (temp, dir) = temp_instances_dir().await;
+        let shared_dir = temp.path().join("shared");
+        let sync_file = temp.path().join("sync.json");
+        let original = create(&dir, "Source", "1.21.4", None, None).await.unwrap();
+        let saves = minecraft_dir(&dir, &original.id).join("saves");
+        fs::create_dir_all(saves.join("World")).await.unwrap();
+        fs::write(saves.join("World").join("level.dat"), "shared-world")
+            .await
+            .unwrap();
+        fs::write(
+            minecraft_dir(&dir, &original.id).join("options.txt"),
+            "fov:90",
+        )
+        .await
+        .unwrap();
+
+        let group = crate::sharing::create_group(
+            &sync_file,
+            "Friends",
+            vec![crate::sharing::SharedItem::Saves],
+        )
+        .await
+        .unwrap();
+        crate::sharing::join(&sync_file, &shared_dir, &dir, &group.id, &original.id)
+            .await
+            .unwrap();
+        assert!(
+            junction::exists(minecraft_dir(&dir, &original.id).join("saves")).unwrap(),
+            "setup: the original should share its saves through a junction"
+        );
+
+        let copy = duplicate(&dir, &original.id, "Copy")
+            .await
+            .expect("duplicate should succeed");
+
+        // The clone is a separate instance and did not join the original's group.
+        let groups = crate::sharing::list(&sync_file).await.unwrap();
+        assert!(groups.iter().all(|group| !group.members.contains(&copy.id)));
+        assert!(
+            groups
+                .iter()
+                .any(|group| group.members.contains(&original.id))
+        );
+        // The junction was skipped rather than copied, and the shared world is intact.
+        let clone_saves = minecraft_dir(&dir, &copy.id).join("saves");
+        assert!(
+            !clone_saves.exists(),
+            "the junction should not be copied into the clone"
+        );
+        assert_eq!(
+            fs::read_to_string(minecraft_dir(&dir, &copy.id).join("options.txt"))
+                .await
+                .unwrap(),
+            "fov:90"
+        );
+        assert_eq!(
+            fs::read_to_string(
+                shared_dir
+                    .join(&group.id)
+                    .join("saves")
+                    .join("World")
+                    .join("level.dat")
+            )
+            .await
+            .unwrap(),
+            "shared-world"
+        );
+        // The original still shares its saves.
+        assert!(junction::exists(minecraft_dir(&dir, &original.id).join("saves")).unwrap());
+        assert_eq!(
+            fs::read_to_string(
+                minecraft_dir(&dir, &original.id)
+                    .join("saves")
+                    .join("World")
+                    .join("level.dat")
+            )
+            .await
+            .unwrap(),
+            "shared-world"
+        );
     }
 }

@@ -27,6 +27,7 @@ pub mod packs;
 pub mod paths;
 pub mod progress;
 pub mod shortcut;
+pub mod sharing;
 pub mod skins;
 pub mod time_machine;
 
