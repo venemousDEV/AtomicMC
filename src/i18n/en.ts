@@ -209,6 +209,32 @@ export const en = {
   "crashDoctor.fix.disableMod": "Disable {file}",
   "crashDoctor.fix.openJavaSettings": "Open Java settings",
 
+  // Ely.by and authlib-injector accounts.
+  "accounts.authlib.open": "Add Ely.by account",
+  "accounts.authlib.title": "Add Ely.by account",
+  "accounts.authlib.description":
+    "Sign in with your Ely.by account to play with your Ely.by profile and skins.",
+  "accounts.authlib.username": "Username or email",
+  "accounts.authlib.usernamePlaceholder": "name@example.com or Minecraft name",
+  "accounts.authlib.password": "Password",
+  "accounts.authlib.showPassword": "Show password",
+  "accounts.authlib.hidePassword": "Hide password",
+  "accounts.authlib.twoFactor": "Two-factor code (optional)",
+  "accounts.authlib.twoFactorHelp":
+    "Two-factor accounts send the code after the password, separated by a colon (password:code). Leave this empty if two-factor sign-in is off.",
+  "accounts.authlib.moreOptions": "More options",
+  "accounts.authlib.apiRoot": "API root",
+  "accounts.authlib.apiRootHelp":
+    "Leave this empty for Ely.by. Other authlib-injector account servers use their own API root.",
+  "accounts.authlib.info":
+    "Your password is sent only to the account server and is never stored.",
+  "accounts.authlib.relogin":
+    "Signing in again to an existing account renews its session.",
+  "accounts.authlib.adding": "Signing in…",
+  "accounts.authlib.add": "Add account",
+  "accounts.authlib.added": "Added Ely.by account “{name}”",
+  "accounts.authlib.failed": "Could not sign in",
+
   // Cross-instance sharing.
   "sharing.title": "Sharing",
   "sharing.help":

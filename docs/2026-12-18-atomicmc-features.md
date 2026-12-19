@@ -450,12 +450,12 @@ pub async fn ensure_injector(client: &reqwest::Client, tools_dir: &Path) -> Resu
 
   `login` and `refresh` use the Yggdrasil endpoints `<api_root>/authserver/authenticate` and `<api_root>/authserver/refresh`. `ensure_injector` reads the official artifact list (`https://authlib-injector.yushi.moe/artifact/latest.json`), downloads the jar into `tools_dir` and verifies the SHA-256 it lists, deleting the file on a mismatch. Command: `add_authlib_account(api_root: String, username: String, password: String) -> Result<Account, AppError>`. The account's UUID is the profile id formatted with dashes.
 
-- [ ] **Step 0: Verify the two URLs by fetching them** (they must return JSON: the API root with a `meta` object, the artifact list with a download URL and checksums). If either does not, stop and report.
-- [ ] **Step 1: Write the failing tests** (a local mock HTTP server, same style as the download tests): `login_parses_the_session_and_sends_the_expected_body`; `login_failure_returns_a_plain_message_that_does_not_echo_the_password`; `refresh_returns_a_new_token`; `tokens_never_appear_in_accounts_json`; `injector_with_wrong_sha256_is_rejected_and_deleted`; `launch_command_for_an_authlib_account_starts_with_the_javaagent_and_uses_the_token`; all existing offline launch tests still pass unchanged.
-- [ ] **Step 2: Implement.** Two-factor accounts type the code after the password separated by a colon (Ely.by's rule): say so in the UI help text. When launching an authlib account, refresh the token first; if refreshing fails, return "Sign in to this account again" and offer a re-login in the UI.
-- [ ] **Step 3: UI.** In Accounts add an "Add Ely.by account" slide-over (username or email, password with show/hide, optional two-factor code, a "More options" disclosure with a custom API root) and an "Ely.by" badge on the row.
-- [ ] **Step 4: Verify.** `cargo test` and `npm run build` pass. Manual checklist for the owner: sign in with a real Ely.by account, launch, and check the skin shows in singleplayer.
-- [ ] **Step 5: Commit** `A8: Ely.by and authlib accounts`.
+- [x] **Step 0: Verify the two URLs by fetching them** (they must return JSON: the API root with a `meta` object, the artifact list with a download URL and checksums). If either does not, stop and report.
+- [x] **Step 1: Write the failing tests** (a local mock HTTP server, same style as the download tests): `login_parses_the_session_and_sends_the_expected_body`; `login_failure_returns_a_plain_message_that_does_not_echo_the_password`; `refresh_returns_a_new_token`; `tokens_never_appear_in_accounts_json`; `injector_with_wrong_sha256_is_rejected_and_deleted`; `launch_command_for_an_authlib_account_starts_with_the_javaagent_and_uses_the_token`; all existing offline launch tests still pass unchanged.
+- [x] **Step 2: Implement.** Two-factor accounts type the code after the password separated by a colon (Ely.by's rule): say so in the UI help text. When launching an authlib account, refresh the token first; if refreshing fails, return "Sign in to this account again" and offer a re-login in the UI.
+- [x] **Step 3: UI.** In Accounts add an "Add Ely.by account" slide-over (username or email, password with show/hide, optional two-factor code, a "More options" disclosure with a custom API root) and an "Ely.by" badge on the row.
+- [x] **Step 4: Verify.** `cargo test` and `npm run build` pass. Manual checklist for the owner: sign in with a real Ely.by account, launch, and check the skin shows in singleplayer.
+- [x] **Step 5: Commit** `A8: Ely.by and authlib accounts`.
 
 > **Merge point.** The owner merges `agent-b` into `main` (see "How the two agents work"). Run `cargo test` once to confirm everything passes together.
 

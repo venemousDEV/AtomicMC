@@ -3,13 +3,14 @@
 // in existing data are shown but cannot be added yet.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CircleAlert, LoaderCircle, Plus, Trash2 } from "lucide-react";
+import { CircleAlert, Globe, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { AccountRow } from "@/components/accounts/AccountRow";
+import { AddAuthlibAccountSlideOver } from "@/components/accounts/AddAuthlibAccountSlideOver";
 import { AddOfflineAccountSlideOver } from "@/components/accounts/AddOfflineAccountSlideOver";
 import {
   AlertDialog,
@@ -44,6 +45,7 @@ export default function AccountsPage() {
   // Id of the account whose set-default request is running.
   const [busyUuid, setBusyUuid] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [authlibOpen, setAuthlibOpen] = useState(false);
   // Account waiting for the remove confirmation, if any.
   const [removing, setRemoving] = useState<Account | null>(null);
   const [removeRunning, setRemoveRunning] = useState(false);
@@ -113,7 +115,13 @@ export default function AccountsPage() {
   const accounts = view?.accounts ?? [];
   const defaultUuid = view?.defaultUuid ?? null;
   const microsoftCount = accounts.filter((account) => account.type === "microsoft").length;
-  const offlineCount = accounts.length - microsoftCount;
+  const authlibCount = accounts.filter((account) => account.type === "authlib").length;
+  const offlineCount = accounts.length - microsoftCount - authlibCount;
+  const kindParts = [
+    microsoftCount > 0 ? `${microsoftCount} Microsoft` : null,
+    authlibCount > 0 ? `${authlibCount} Ely.by` : null,
+    microsoftCount > 0 || authlibCount > 0 ? `${offlineCount} offline` : null,
+  ].filter((part): part is string => part !== null);
   const hasLoaded = !loading && error === null && view !== null;
   const loadingBlank = loading && !showSkeleton;
 
@@ -122,10 +130,20 @@ export default function AccountsPage() {
       <PageHeader
         title="Accounts"
         actions={
-          <Button type="button" onClick={() => setAddOpen(true)}>
-            <Plus strokeWidth={1.75} aria-hidden />
-            Add account
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setAuthlibOpen(true)}
+            >
+              <Globe strokeWidth={1.75} aria-hidden />
+              Add Ely.by account
+            </Button>
+            <Button type="button" onClick={() => setAddOpen(true)}>
+              <Plus strokeWidth={1.75} aria-hidden />
+              Add account
+            </Button>
+          </div>
         }
       />
 
@@ -176,13 +194,22 @@ export default function AccountsPage() {
           className="mt-2 text-meta text-muted-foreground tabular-nums"
         >
           {accounts.length} {accounts.length === 1 ? "account" : "accounts"}
-          {microsoftCount > 0 ? ` (${microsoftCount} Microsoft, ${offlineCount} offline)` : ""}
+          {kindParts.length > 0 ? ` (${kindParts.join(", ")})` : ""}
         </p>
       )}
 
       <AddOfflineAccountSlideOver
         open={addOpen}
         onOpenChange={setAddOpen}
+        onAdded={() => {
+          void load();
+          notifyAccountsChanged();
+        }}
+      />
+
+      <AddAuthlibAccountSlideOver
+        open={authlibOpen}
+        onOpenChange={setAuthlibOpen}
         onAdded={() => {
           void load();
           notifyAccountsChanged();

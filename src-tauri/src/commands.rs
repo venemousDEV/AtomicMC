@@ -388,11 +388,32 @@ pub fn preview_offline_uuid(username: String) -> String {
     auth::offline_uuid(&username)
 }
 
+/// Signs in to an authlib-injector account server (Ely.by by default), saves
+/// the account in `accounts.json` and the tokens in Credential Manager.
+#[tauri::command]
+pub async fn add_authlib_account(
+    api_root: String,
+    username: String,
+    password: String,
+) -> Result<auth::Account, AppError> {
+    let file = paths::accounts_file()?;
+    let client = crate::http::builder().build()?;
+    let store = auth::tokens::CredentialManagerStore::new();
+    auth::add_authlib(&file, &store, &client, &api_root, &username, &password).await
+}
+
 /// Removes an account by its UUID.
 #[tauri::command]
 pub async fn remove_account(uuid: String) -> Result<(), AppError> {
     let file = paths::accounts_file()?;
-    auth::remove(&file, &uuid).await
+    auth::remove(&file, &uuid).await?;
+    // Forget any saved login tokens too. Failing to clear them must not make
+    // removing the account look failed.
+    let store = auth::tokens::CredentialManagerStore::new();
+    if let Err(error) = auth::forget_authlib(&store, &uuid) {
+        tracing::warn!("could not delete stored tokens for account {uuid}: {error}");
+    }
+    Ok(())
 }
 
 /// Makes the account with this UUID the default one.

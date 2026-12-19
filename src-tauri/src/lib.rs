@@ -318,6 +318,7 @@ pub fn run() {
             commands::cancel_install,
             commands::list_accounts,
             commands::add_offline_account,
+            commands::add_authlib_account,
             commands::preview_offline_uuid,
             commands::remove_account,
             commands::set_default_account,

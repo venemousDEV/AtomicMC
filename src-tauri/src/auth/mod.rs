@@ -27,12 +27,17 @@
 //! unit tests can use a temporary file and the commands pass
 //! `paths::accounts_file()` (same pattern as the `instance` module).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use tokio::fs;
 
 use crate::error::AppError;
+
+pub mod authlib;
+pub mod tokens;
+
+use tokens::TokenStore;
 
 /// Shortest allowed username, like Mojang accounts (vanilla rule).
 const USERNAME_MIN_LEN: usize = 3;
@@ -49,6 +54,8 @@ pub enum AccountType {
     Offline,
     /// A Microsoft/Xbox Live account (not implemented yet).
     Microsoft,
+    /// An authlib-injector account such as Ely.by.
+    Authlib,
 }
 
 /// Data that only some account types have.
@@ -61,6 +68,11 @@ pub enum AccountData {
     /// Offline accounts have no extra data.
     #[default]
     Offline,
+    /// Authlib-injector accounts remember which account server they use.
+    Authlib {
+        /// API root, e.g. `https://authserver.ely.by/api/authlib-injector`.
+        api_root: String,
+    },
 }
 
 /// One stored account (one entry of `accounts.json`).
@@ -193,6 +205,136 @@ pub async fn add_offline(file: &Path, username: &str) -> Result<Account, AppErro
     save(file, &stored).await?;
     tracing::info!("added offline account '{username}'");
     Ok(account)
+}
+
+/// The token-store key for one authlib account. Tokens never go into
+/// `accounts.json`; they live in the OS credential vault under this key.
+pub fn authlib_token_key(uuid: &str) -> String {
+    format!("authlib:{uuid}")
+}
+
+/// Tokens saved for one authlib account (serialized into the credential store).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct StoredAuthlibTokens {
+    access_token: String,
+    client_token: String,
+}
+
+/// What launching an authlib account needs: a fresh access token, the account
+/// server's API root and the authlib-injector jar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthlibLaunch {
+    pub access_token: String,
+    pub api_root: String,
+    pub injector: PathBuf,
+}
+
+/// Signs in to an authlib-injector account server (Ely.by by default), saves
+/// the tokens in `store` and stores the account in `accounts.json`. Adding
+/// the same profile again updates its stored details and signs it back in.
+pub async fn add_authlib(
+    file: &Path,
+    store: &dyn TokenStore,
+    client: &reqwest::Client,
+    api_root: &str,
+    username: &str,
+    password: &str,
+) -> Result<Account, AppError> {
+    let username = username.trim();
+    if username.is_empty() {
+        return Err(AppError::message("Enter your username or email"));
+    }
+    if password.is_empty() {
+        return Err(AppError::message("Enter your password"));
+    }
+    let trimmed_root = api_root.trim().trim_end_matches('/');
+    let api_root = if trimmed_root.is_empty() {
+        authlib::ELY_BY_API_ROOT
+    } else {
+        trimmed_root
+    };
+
+    let client_token = uuid::Uuid::new_v4().to_string();
+    let session = authlib::login(client, api_root, username, password, &client_token).await?;
+    // The server's profile id is 32 hex characters; format it with dashes so
+    // the game and the rest of the launcher see a normal UUID.
+    let uuid = uuid::Uuid::parse_str(session.profile_id.trim())
+        .map_err(|_| AppError::message("The account server returned an invalid profile id"))?
+        .to_string();
+
+    let tokens = StoredAuthlibTokens {
+        access_token: session.access_token,
+        client_token,
+    };
+    store.set(&authlib_token_key(&uuid), &serde_json::to_string(&tokens)?)?;
+
+    let account = Account {
+        kind: AccountType::Authlib,
+        username: session.profile_name,
+        uuid: uuid.clone(),
+        data: AccountData::Authlib {
+            api_root: api_root.to_string(),
+        },
+    };
+
+    let mut stored = load(file).await?;
+    // Signing in to a profile that is already stored updates it (and its
+    // tokens above), so re-login after an expired session just works.
+    if let Some(existing) = stored.accounts.iter_mut().find(|entry| entry.uuid == uuid) {
+        *existing = account.clone();
+    } else {
+        stored.accounts.push(account.clone());
+    }
+    if stored.default.is_none() {
+        stored.default = Some(uuid);
+    }
+    save(file, &stored).await?;
+    tracing::info!("added authlib account '{}'", account.username);
+    Ok(account)
+}
+
+/// Refreshes an authlib account's token and makes sure the injector jar is
+/// present, ready for launching. A failed refresh means the user has to sign
+/// in again ("Sign in to this account again").
+pub async fn prepare_authlib_launch(
+    client: &reqwest::Client,
+    store: &dyn TokenStore,
+    tools_dir: &Path,
+    account: &Account,
+) -> Result<AuthlibLaunch, AppError> {
+    let api_root = match &account.data {
+        AccountData::Authlib { api_root } => api_root.clone(),
+        _ => return Err(AppError::message("Sign in to this account again")),
+    };
+    let sign_in_again = || AppError::message("Sign in to this account again");
+    let key = authlib_token_key(&account.uuid);
+    let raw = store.get(&key)?.ok_or_else(sign_in_again)?;
+    let tokens: StoredAuthlibTokens = serde_json::from_str(&raw).map_err(|_| sign_in_again())?;
+
+    // Always refresh first: access tokens expire while the launcher is closed.
+    let session = authlib::refresh(client, &api_root, &tokens.access_token, &tokens.client_token)
+        .await
+        .map_err(|error| {
+            tracing::warn!("could not refresh the session of account {}: {error}", account.uuid);
+            sign_in_again()
+        })?;
+    let updated = StoredAuthlibTokens {
+        access_token: session.access_token.clone(),
+        client_token: tokens.client_token,
+    };
+    store.set(&key, &serde_json::to_string(&updated)?)?;
+
+    let injector = authlib::ensure_injector(client, tools_dir).await?;
+    Ok(AuthlibLaunch {
+        access_token: session.access_token,
+        api_root,
+        injector,
+    })
+}
+
+/// Deletes any stored tokens for an account (used when it is removed).
+pub fn forget_authlib(store: &dyn TokenStore, uuid: &str) -> Result<(), AppError> {
+    store.delete(&authlib_token_key(uuid))
 }
 
 /// Returns every stored account, in the order they were added.
@@ -405,5 +547,74 @@ mod tests {
         assert_eq!(account["uuid"], offline_uuid("Steve"));
         assert_eq!(account["data"]["kind"], "offline");
         assert_eq!(value["default"], offline_uuid("Steve"));
+    }
+
+    #[tokio::test]
+    async fn tokens_never_appear_in_accounts_json() {
+        let responder: authlib::mock::Responder = std::sync::Arc::new(|path, _body| {
+            if path == "/authserver/authenticate" {
+                (
+                    200,
+                    r#"{
+                        "accessToken": "secret-access-token-xyz",
+                        "clientToken": "client-token-1",
+                        "selectedProfile": { "id": "0123456789abcdef0123456789abcdef", "name": "Steve" }
+                    }"#
+                    .to_string(),
+                )
+            } else {
+                (404, "{}".to_string())
+            }
+        });
+        let (address, _log) = authlib::mock::spawn(responder).await;
+        let api_root = format!("http://{address}");
+        let client = reqwest::Client::new();
+        let store = tokens::MemoryTokenStore::new();
+        let (_dir, file) = temp_accounts_file();
+
+        let account = add_authlib(&file, &store, &client, &api_root, "Steve", "hunter2")
+            .await
+            .expect("adding the account should succeed");
+
+        assert_eq!(account.kind, AccountType::Authlib);
+        assert_eq!(account.username, "Steve");
+        assert_eq!(account.uuid, "01234567-89ab-cdef-0123-456789abcdef");
+        assert_eq!(
+            account.data,
+            AccountData::Authlib {
+                api_root: api_root.clone()
+            }
+        );
+        // The first account becomes the default automatically.
+        assert_eq!(
+            default_uuid(&file).await.expect("default"),
+            Some(account.uuid.clone())
+        );
+
+        // The file holds the account but never the token or the password.
+        let text = tokio::fs::read_to_string(&file).await.expect("read file");
+        assert!(
+            !text.contains("secret-access-token-xyz"),
+            "the access token must stay out of accounts.json: {text}"
+        );
+        assert!(
+            !text.contains("client-token-1"),
+            "the client token must stay out of accounts.json: {text}"
+        );
+        assert!(
+            !text.contains("hunter2"),
+            "the password must never be stored: {text}"
+        );
+        let value: serde_json::Value = serde_json::from_str(&text).expect("valid json");
+        assert_eq!(value["accounts"][0]["type"], "authlib");
+        assert_eq!(value["accounts"][0]["data"]["kind"], "authlib");
+        assert_eq!(value["accounts"][0]["data"]["api_root"], api_root.as_str());
+
+        // The tokens are in the token store under the account's key.
+        let stored = store
+            .get(&authlib_token_key(&account.uuid))
+            .expect("token store read")
+            .expect("tokens were stored");
+        assert!(stored.contains("secret-access-token-xyz"), "{stored}");
     }
 }

@@ -103,17 +103,19 @@ pub async fn prepare(
     account: &Account,
     java: &str,
     version: &Version,
+    auth: Option<&crate::auth::AuthlibLaunch>,
 ) -> Result<LaunchCommand, AppError> {
     let root = crate::paths::root_dir()?;
     let game_dir = crate::instance::minecraft_dir(instances_dir, &instance.id);
     tokio::fs::create_dir_all(&game_dir).await?;
 
-    let command = build_command(&version, instance, account, java, &root, &game_dir)?;
+    let command =
+        build_command_with_auth(&version, instance, account, java, &root, &game_dir, auth)?;
     tracing::info!("launch command: {}", command.as_command_line());
     Ok(command)
 }
 
-/// Builds the full command line for one instance and account.
+/// Builds the full command line for one instance and offline account.
 ///
 /// `root` is the launcher root (`libraries/`, `assets/`, `versions/` live in
 /// it) and `game_dir` the instance's `minecraft/` folder.
@@ -125,12 +127,39 @@ pub fn build_command(
     root: &Path,
     game_dir: &Path,
 ) -> Result<LaunchCommand, AppError> {
+    build_command_with_auth(version, instance, account, java, root, game_dir, None)
+}
+
+/// Builds the full command line for one instance and account. Authlib
+/// accounts need `auth`: their fresh access token and the authlib-injector
+/// jar, which is added as a `-javaagent` flag.
+pub fn build_command_with_auth(
+    version: &Version,
+    instance: &Instance,
+    account: &Account,
+    java: &str,
+    root: &Path,
+    game_dir: &Path,
+    auth: Option<&crate::auth::AuthlibLaunch>,
+) -> Result<LaunchCommand, AppError> {
     // Microsoft accounts need real tokens, which this phase does not have.
-    if account.kind != AccountType::Offline {
-        return Err(AppError::message(
-            "Only offline accounts can be launched right now",
-        ));
-    }
+    let (access_token, user_type, javaagent) = match account.kind {
+        AccountType::Offline => ("0".to_string(), "legacy", None),
+        AccountType::Authlib => {
+            let launch = auth.ok_or_else(|| AppError::message("Sign in to this account again"))?;
+            let javaagent = format!(
+                "-javaagent:{}={}",
+                launch.injector.display(),
+                launch.api_root
+            );
+            (launch.access_token.clone(), "mojang", Some(javaagent))
+        }
+        AccountType::Microsoft => {
+            return Err(AppError::message(
+                "Only offline accounts can be launched right now",
+            ));
+        }
+    };
 
     let libraries_dir = root.join("libraries");
     let assets_dir = root.join("assets");
@@ -140,6 +169,8 @@ pub fn build_command(
     let placeholders = placeholders_for(
         version,
         account,
+        &access_token,
+        user_type,
         &libraries_dir,
         &assets_dir,
         &natives_dir,
@@ -147,12 +178,15 @@ pub fn build_command(
         game_dir,
     );
 
-    // Memory comes first so the version's own JVM arguments (and the user's)
+    // Authlib accounts need the injector agent before anything else. Then
+    // memory comes first so the version's own JVM arguments (and the user's)
     // can still override a value if they contain one.
-    let mut args = vec![
-        format!("-Xms{}M", instance.memory_min),
-        format!("-Xmx{}M", instance.memory_max),
-    ];
+    let mut args: Vec<String> = Vec::new();
+    if let Some(javaagent) = javaagent {
+        args.push(javaagent);
+    }
+    args.push(format!("-Xms{}M", instance.memory_min));
+    args.push(format!("-Xmx{}M", instance.memory_max));
 
     // JVM arguments declared by the version JSON (empty for old versions).
     let version_jvm: Vec<String> = version
@@ -261,15 +295,14 @@ fn library_jar_path(library: &Library) -> Option<String> {
 fn placeholders_for(
     version: &Version,
     account: &Account,
+    access_token: &str,
+    user_type: &str,
     libraries_dir: &Path,
     assets_dir: &Path,
     natives_dir: &Path,
     classpath: &str,
     game_dir: &Path,
 ) -> HashMap<&'static str, String> {
-    // Offline accounts use a throwaway token and the "legacy" user type.
-    let access_token = "0";
-    let user_type = "legacy";
     let version_type = version.r#type.as_deref().unwrap_or("release").to_string();
 
     HashMap::from([
@@ -552,6 +585,17 @@ pub async fn launch_instance(
         }
     }
 
+    // Authlib accounts sign in through their own account server: refresh the
+    // token and make sure the injector jar is ready before starting the game.
+    let auth = if account.kind == AccountType::Authlib {
+        let client = crate::http::builder().build()?;
+        let store = crate::auth::tokens::CredentialManagerStore::new();
+        let tools_dir = crate::paths::tools_dir()?;
+        Some(crate::auth::prepare_authlib_launch(&client, &store, &tools_dir, account).await?)
+    } else {
+        None
+    };
+
     // One cancel token and one progress stream cover everything this launch
     // downloads — a Java runtime and/or the version itself — so the install
     // dialog's Cancel button works during both.
@@ -565,6 +609,7 @@ pub async fn launch_instance(
         &cancel,
         Some(progress),
         app,
+        auth.as_ref(),
     )
     .await;
     crate::install::unregister_cancel_token(&instance.mc_version);
@@ -581,6 +626,7 @@ async fn start_game(
     cancel: &crate::install::CancelToken,
     progress: Option<crate::install::InstallProgressCallback>,
     app: &tauri::AppHandle,
+    auth: Option<&crate::auth::AuthlibLaunch>,
 ) -> Result<u32, AppError> {
     let (version, loader_libraries) = resolved_version(instance).await?;
 
@@ -611,7 +657,7 @@ async fn start_game(
     // install does not cover them when the instance got its loader later.
     crate::install::install_libraries(&loader_libraries, root, cancel, progress).await?;
 
-    let command = prepare(instances_dir, instance, account, &java, &version).await?;
+    let command = prepare(instances_dir, instance, account, &java, &version, auth).await?;
 
     // The pre-launch command runs before the game; if it fails, the launch
     // is aborted so the user sees why.
@@ -1366,6 +1412,61 @@ mod tests {
             error.to_string().contains("offline accounts"),
             "the error should explain what is supported: {error}"
         );
+    }
+
+    #[test]
+    fn launch_command_for_an_authlib_account_starts_with_the_javaagent_and_uses_the_token() {
+        let version = fixture_version("1.8.9");
+        let instance = test_instance("1.8.9");
+        let api_root = "https://authserver.ely.by/api/authlib-injector".to_string();
+        let account = Account {
+            kind: AccountType::Authlib,
+            username: "Steve".to_string(),
+            uuid: "01234567-89ab-cdef-0123-456789abcdef".to_string(),
+            data: AccountData::Authlib {
+                api_root: api_root.clone(),
+            },
+        };
+        let root = PathBuf::from("C:/data/AtomicMC");
+        let game_dir = root.join("instances").join(&instance.id).join("minecraft");
+        let injector = root.join("tools").join("authlib-injector-1.2.8.jar");
+        let launch_auth = crate::auth::AuthlibLaunch {
+            access_token: "fresh-access-token".to_string(),
+            api_root: api_root.clone(),
+            injector: injector.clone(),
+        };
+
+        let command = build_command_with_auth(
+            &version,
+            &instance,
+            &account,
+            "java.exe",
+            &root,
+            &game_dir,
+            Some(&launch_auth),
+        )
+        .expect("authlib account should build a command");
+
+        assert_eq!(
+            command.args[0],
+            format!("-javaagent:{}={api_root}", injector.display()),
+            "the javaagent flag comes first"
+        );
+        assert!(command.args[0].starts_with("-javaagent:"));
+        let main_index = command
+            .args
+            .iter()
+            .position(|arg| *arg == version.main_class)
+            .expect("main class is present");
+        let game_args = &command.args[main_index..];
+        assert_eq!(value_after(game_args, "--username"), Some("Steve"));
+        assert_eq!(value_after(game_args, "--uuid"), Some(account.uuid.as_str()));
+        assert_eq!(
+            value_after(game_args, "--accessToken"),
+            Some("fresh-access-token")
+        );
+        assert_eq!(value_after(game_args, "--userType"), Some("mojang"));
+        assert!(command.args.iter().all(|arg| !arg.contains("${")));
     }
 
     #[test]

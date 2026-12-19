@@ -47,7 +47,12 @@ export function AccountRow({
   onRemove,
 }: AccountRowProps) {
   const isMicrosoft = account.type === "microsoft";
-  const kindLabel = isMicrosoft ? "Microsoft account" : "Offline account";
+  const isAuthlib = account.type === "authlib";
+  const kindLabel = isMicrosoft
+    ? "Microsoft account"
+    : isAuthlib
+      ? "Ely.by account"
+      : "Offline account";
 
   return (
     <DataTableRow className="accounts-row" enterIndex={enterIndex}>
@@ -55,9 +60,12 @@ export function AccountRow({
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <AccountAvatar username={account.username} className="size-10 text-sm" />
         <div className="flex min-w-0 flex-col">
-          <p className="truncate text-body font-medium text-foreground">
-            {account.username}
-          </p>
+          <div className="flex min-w-0 items-center gap-2">
+            <p className="truncate text-body font-medium text-foreground">
+              {account.username}
+            </p>
+            {isAuthlib && <StatusBadge status="active" label="Ely.by" />}
+          </div>
           <p className="truncate text-meta text-muted-foreground">{kindLabel}</p>
         </div>
       </div>

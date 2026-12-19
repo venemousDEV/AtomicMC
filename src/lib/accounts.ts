@@ -4,12 +4,17 @@
 import { invoke } from "@tauri-apps/api/core";
 
 /** Account kinds the backend knows. Microsoft arrives in a later phase. */
-export type AccountType = "offline" | "microsoft";
+export type AccountType = "offline" | "microsoft" | "authlib";
 
 /** Extra fields that depend on the account type (empty for offline). */
 export interface AccountData {
   kind: string;
+  /** For authlib accounts: the account server's API root. */
+  api_root?: string;
 }
+
+/** Ely.by's authlib-injector API root, the default account server. */
+export const ELY_BY_API_ROOT = "https://authserver.ely.by/api/authlib-injector";
 
 /** One stored account. */
 export interface Account {
@@ -46,6 +51,18 @@ export function listAccounts(): Promise<AccountsView> {
 /** Adds an offline account and returns it (validation happens in Rust). */
 export function addOfflineAccount(username: string): Promise<Account> {
   return invoke<Account>("add_offline_account", { username });
+}
+
+/**
+ * Signs in to an authlib-injector account server (Ely.by by default) and
+ * stores the account. Two-factor accounts append `:code` to the password.
+ */
+export function addAuthlibAccount(
+  apiRoot: string,
+  username: string,
+  password: string,
+): Promise<Account> {
+  return invoke<Account>("add_authlib_account", { apiRoot, username, password });
 }
 
 /**

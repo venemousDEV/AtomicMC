@@ -163,6 +163,19 @@ export function InstallProgressPanel() {
             <Button type="button" variant="ghost" size="sm" onClick={dismiss}>
               Dismiss
             </Button>
+            {job.error.includes("Sign in to this account again") && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  dismiss();
+                  navigate("/accounts");
+                }}
+              >
+                Sign in again
+              </Button>
+            )}
             <Button type="button" size="sm" onClick={retry}>
               <RotateCcw />
               Retry
