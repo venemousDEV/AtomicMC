@@ -153,7 +153,7 @@ export function GameLogPanel({
             { value: "warn", label: "Warn" },
             { value: "error", label: "Error" },
           ]}
-          className={cn(!hasLines && "pointer-events-none opacity-50")}
+          disabled={!hasLines}
         />
 
         <label

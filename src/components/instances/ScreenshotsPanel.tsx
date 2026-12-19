@@ -56,6 +56,9 @@ function formatDate(timestamp: number): string {
   });
 }
 
+/** How many screenshot files are read at the same time. */
+const MAX_PARALLEL_READS = 4;
+
 /** The screenshots tab: a grid of thumbnails with search and bulk delete. */
 export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
   const [shots, setShots] = useState<Screenshot[] | null>(null);
@@ -85,6 +88,10 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
   >({});
   /** The files a picture has already been requested for. */
   const requestedRef = useRef(new Set<string>());
+  /** Reads waiting for a free slot (thumbnails load a few at a time). */
+  const pendingReads = useRef<string[]>([]);
+  /** How many picture reads are in flight. */
+  const activeReads = useRef(0);
 
   const showSkeleton = useDelayedLoading(loading);
   const requestId = useRef(0);
@@ -126,21 +133,37 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
     );
   }, [shots, query]);
 
-  // Read the picture data of the shots on screen. The data is cached, so
-  // clearing the search or scrolling does not read a file again.
+  // Read the picture data a few files at a time so a large folder does not
+  // flood the backend. The data is cached, so clearing the search or
+  // scrolling does not read a file again.
+  const pumpReads = useCallback((instanceId: string) => {
+    while (activeReads.current < MAX_PARALLEL_READS && pendingReads.current.length > 0) {
+      const name = pendingReads.current.shift() as string;
+      activeReads.current += 1;
+      readScreenshotCached(instanceId, name)
+        .then((url) => {
+          if (!requestedRef.current.has(name)) return;
+          setThumbs((current) => ({ ...current, [name]: { url } }));
+        })
+        .catch(() => {
+          if (!requestedRef.current.has(name)) return;
+          setThumbs((current) => ({ ...current, [name]: { failed: true } }));
+        })
+        .finally(() => {
+          activeReads.current -= 1;
+          pumpReads(instanceId);
+        });
+    }
+  }, []);
+
   useEffect(() => {
     for (const shot of filteredShots) {
       if (requestedRef.current.has(shot.name)) continue;
       requestedRef.current.add(shot.name);
-      readScreenshotCached(instance.id, shot.name)
-        .then((url) => {
-          setThumbs((current) => ({ ...current, [shot.name]: { url } }));
-        })
-        .catch(() => {
-          setThumbs((current) => ({ ...current, [shot.name]: { failed: true } }));
-        });
+      pendingReads.current.push(shot.name);
     }
-  }, [filteredShots, instance.id]);
+    pumpReads(instance.id);
+  }, [filteredShots, instance.id, pumpReads]);
 
   // The gallery tiles: one per screenshot whose picture has loaded.
   const tiles = useMemo<MasonryItem[]>(
@@ -195,6 +218,7 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
     for (const name of Array.from(requestedRef.current)) {
       if (!names.has(name)) requestedRef.current.delete(name);
     }
+    pendingReads.current = pendingReads.current.filter((name) => names.has(name));
     setThumbs((current) => {
       const keys = Object.keys(current);
       if (keys.every((key) => names.has(key))) return current;
@@ -250,6 +274,27 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
   }
 
   const selectedIds = useMemo(() => Array.from(selected), [selected]);
+  const failedCount = filteredShots.reduce(
+    (count, shot) => (thumbs[shot.name]?.failed ? count + 1 : count),
+    0,
+  );
+
+  /** Reads the pictures that failed again when the user retries. */
+  function retryFailedReads() {
+    for (const shot of filteredShots) {
+      if (!thumbs[shot.name]?.failed) continue;
+      requestedRef.current.add(shot.name);
+      pendingReads.current.push(shot.name);
+    }
+    setThumbs((current) => {
+      const next = { ...current };
+      for (const shot of filteredShots) {
+        if (next[shot.name]?.failed) delete next[shot.name];
+      }
+      return next;
+    });
+    pumpReads(instance.id);
+  }
 
   /** Asks for the focus to move to a thumbnail. */
   function requestFocus(name: string | undefined) {
@@ -320,6 +365,9 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
       footerText = `0 of ${shots.length} screenshots`;
     } else {
       footerText = `Showing 1 to ${filteredShots.length} of ${shots.length} screenshots`;
+      if (failedCount > 0) {
+        footerText += `, ${failedCount} could not be read`;
+      }
     }
   }
 
@@ -425,7 +473,14 @@ export function ScreenshotsPanel({ instance }: ScreenshotsPanelProps) {
           />
         ) : showGallery ? (
           <div ref={galleryRef} className="w-full">
-            {tiles.length === 0 ? (
+            {tiles.length === 0 && failedCount === filteredShots.length ? (
+              <ErrorState
+                message="Couldn't read these screenshots."
+                details="The files may be missing or unreadable."
+                onRetry={retryFailedReads}
+                className="min-h-48"
+              />
+            ) : tiles.length === 0 ? (
               <ScreenshotsSkeleton />
             ) : (
               // React Bits Masonry: the screenshot gallery. The tiles are flat

@@ -165,7 +165,7 @@ export default function SettingsPage() {
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <div className="min-h-0 flex-1 overflow-y-auto pr-1 pb-2">
             {showSkeleton ? (
-              <SettingsSkeleton label={t("about.loading")} />
+              <SettingsSkeleton label="Loading settings" />
             ) : loading ? (
               <div aria-busy="true" className="min-h-40" />
             ) : loadError !== null || config === null ? (

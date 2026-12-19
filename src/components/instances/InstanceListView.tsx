@@ -1,6 +1,8 @@
 // Framed list view for instances. All groups share one table; collapsible
 // group headers expand/collapse via grid-template-rows and remain drop targets.
 
+import { memo, useMemo } from "react";
+
 import type { InstanceInlineProgress } from "@/components/instances/InstanceCard";
 import { InstanceGroupHeader } from "@/components/instances/InstanceGroupHeader";
 import { InstanceListRow } from "@/components/instances/InstanceListRow";
@@ -72,7 +74,7 @@ interface InstanceListViewProps {
 }
 
 /** One framed table containing every instance, grouped by collapsible headers. */
-export function InstanceListView({
+export const InstanceListView = memo(function InstanceListView({
   sections,
   showGroupHeaders,
   collapsed,
@@ -112,6 +114,20 @@ export function InstanceListView({
   onRenameSave,
 }: InstanceListViewProps) {
   let rowIndex = 0;
+  // Keep one stable node-ref callback per instance id, so memoized rows are
+  // not re-rendered only because a fresh callback was created.
+  const flipRefs = useMemo(
+    () => new Map<string, (node: HTMLElement | null) => void>(),
+    [registerFlipItem],
+  );
+  const flipRefFor = (id: string) => {
+    let callback = flipRefs.get(id);
+    if (callback === undefined) {
+      callback = registerFlipItem(id);
+      flipRefs.set(id, callback);
+    }
+    return callback;
+  };
 
   return (
     <DataTableFrame>
@@ -188,7 +204,7 @@ export function InstanceListView({
                         busy={busyId === instance.id}
                         dragging={draggingId === instance.id}
                         renaming={renamingId === instance.id}
-                        flipRef={registerFlipItem(instance.id)}
+                        flipRef={flipRefFor(instance.id)}
                         staggerIndex={stagger ? Math.min(enterIndex, 7) : undefined}
                         onOpen={onOpen}
                         onDragStart={onDragStart}
@@ -231,4 +247,4 @@ export function InstanceListView({
       })}
     </DataTableFrame>
   );
-}
+});

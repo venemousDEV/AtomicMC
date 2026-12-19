@@ -112,6 +112,13 @@ export function InstanceSettingsPanel({
   const touchedFields = useRef(new Set<keyof InstanceSettingsDraft>());
   // Set while the window is allowed to close, so the guard does not fire twice.
   const allowClose = useRef(false);
+  // Set right before navigating away after a delete, so the unsaved-changes
+  // guard does not stop the redirect for an instance that no longer exists.
+  const allowLeave = useRef(false);
+  // The latest stored instance; a save can overlap a background refresh of the
+  // instance (for example its play time), and must not write back stale values.
+  const instanceRef = useRef(instance);
+  instanceRef.current = instance;
   const discardApproved = useRef(false);
   const dirty = useMemo(
     () => hasInstanceSettingsChanges(instance, draft),
@@ -216,13 +223,13 @@ export function InstanceSettingsPanel({
 
     setSaving(true);
     try {
-      let stored = instance;
+      let stored = instanceRef.current;
       if (draft.iconUploadPath !== null) {
-        stored = await setInstanceIcon(instance.id, draft.iconUploadPath);
-        invalidateCustomIconCache(instance.id);
-      } else if (instance.icon === CUSTOM_ICON && draft.icon !== CUSTOM_ICON) {
-        stored = await clearInstanceIcon(instance.id);
-        invalidateCustomIconCache(instance.id);
+        stored = await setInstanceIcon(stored.id, draft.iconUploadPath);
+        invalidateCustomIconCache(stored.id);
+      } else if (stored.icon === CUSTOM_ICON && draft.icon !== CUSTOM_ICON) {
+        stored = await clearInstanceIcon(stored.id);
+        invalidateCustomIconCache(stored.id);
       }
       const saved = await updateInstance(toStoredInstance(stored, draft));
       touchedFields.current.clear();
@@ -247,7 +254,9 @@ export function InstanceSettingsPanel({
   // Block route changes while the draft is different from the stored values.
   const shouldBlock = useCallback<BlockerFunction>(
     ({ currentLocation, nextLocation }) =>
-      dirty && currentLocation.pathname !== nextLocation.pathname,
+      !allowLeave.current &&
+      dirty &&
+      currentLocation.pathname !== nextLocation.pathname,
     [dirty],
   );
   const blocker = useBlocker(shouldBlock);
@@ -418,7 +427,12 @@ export function InstanceSettingsPanel({
       <DeleteConfirmDialog
         instance={confirmDelete ? instance : null}
         onClose={() => setConfirmDelete(false)}
-        onDeleted={() => navigate("/")}
+        onDeleted={() => {
+          // The instance is gone; there is nothing left to save.
+          allowLeave.current = true;
+          touchedFields.current.clear();
+          navigate("/");
+        }}
       />
 
       <AlertDialog

@@ -2,7 +2,7 @@
 // panel only edits the fields that servers.dat stores in the frontend model:
 // the display name and the server address.
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { LoaderCircle, Plus, Save } from "lucide-react";
 
 import { SlideOver } from "@/components/SlideOver";
@@ -35,6 +35,8 @@ export function ServerFormSlideOver({
   const [nameTouched, setNameTouched] = useState(false);
   const [addressTouched, setAddressTouched] = useState(false);
   const [saving, setSaving] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const addressRef = useRef<HTMLInputElement>(null);
 
   const editing = server !== null;
   const nameError = nameTouched && name.trim() === "" ? "Enter a name." : null;
@@ -62,7 +64,14 @@ export function ServerFormSlideOver({
 
     setNameTouched(true);
     setAddressTouched(true);
-    if (name.trim() === "" || address.trim() === "") return;
+    if (name.trim() === "") {
+      nameRef.current?.focus();
+      return;
+    }
+    if (address.trim() === "") {
+      addressRef.current?.focus();
+      return;
+    }
 
     setSaving(true);
     try {
@@ -130,6 +139,7 @@ export function ServerFormSlideOver({
             <span className="text-meta text-muted-foreground">Required</span>
           </div>
           <Input
+            ref={nameRef}
             id="server-name"
             value={name}
             onChange={(event) => setName(event.target.value)}
@@ -144,6 +154,7 @@ export function ServerFormSlideOver({
           />
           <p
             id="server-name-help"
+            role={nameError === null ? undefined : "alert"}
             className={cn(
               "text-meta",
               nameError === null ? "text-muted-foreground" : "text-danger",
@@ -159,6 +170,7 @@ export function ServerFormSlideOver({
             <span className="text-meta text-muted-foreground">Required</span>
           </div>
           <Input
+            ref={addressRef}
             id="server-address"
             value={address}
             onChange={(event) => setAddress(event.target.value)}
@@ -175,6 +187,7 @@ export function ServerFormSlideOver({
           />
           <p
             id="server-address-help"
+            role={addressError === null ? undefined : "alert"}
             className={cn(
               "text-meta",
               addressError === null ? "text-muted-foreground" : "text-danger",

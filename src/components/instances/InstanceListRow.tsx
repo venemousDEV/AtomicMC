@@ -1,7 +1,7 @@
 // One row in the instances list table: tinted 40px tile, name and metadata,
 // last played and the row actions (Play/Stop, logs, menu).
 
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import {
   Download,
   LoaderCircle,
@@ -65,7 +65,7 @@ interface InstanceListRowProps {
 }
 
 /** One draggable instance row inside the framed list table. */
-export function InstanceListRow({
+export const InstanceListRow = memo(function InstanceListRow({
   instance,
   groups,
   selected = false,
@@ -287,4 +287,4 @@ export function InstanceListRow({
       </div>
     </DataTableRow>
   );
-}
+});

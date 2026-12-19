@@ -43,6 +43,10 @@ interface ContinueHeroBannerProps {
   onKill: (instance: Instance) => void;
 }
 
+/** When each instance was first seen running, so the elapsed label survives
+ *  the strip remounting or switching to another instance after a restart. */
+const runningSince = new Map<string, number>();
+
 /** Formats elapsed seconds as m:ss or h:mm:ss for the live running label. */
 function formatElapsed(totalSeconds: number): string {
   const hours = Math.floor(totalSeconds / 3600);
@@ -70,18 +74,23 @@ export function ContinueHeroBanner({
   const sectionRef = useRef<HTMLDivElement>(null);
   const [runningSeconds, setRunningSeconds] = useState(0);
 
-  // Count up from the moment this strip sees the game running.
+  // Count up from the moment the game was first seen running; the start time
+  // is remembered per instance while it runs.
   useEffect(() => {
     if (!running) {
+      runningSince.delete(instance.id);
       setRunningSeconds(0);
       return;
     }
-    const startedAt = Date.now();
-    const timer = window.setInterval(() => {
-      setRunningSeconds(Math.floor((Date.now() - startedAt) / 1000));
-    }, 1000);
+    const startedAt = runningSince.get(instance.id) ?? Date.now();
+    runningSince.set(instance.id, startedAt);
+    const update = () => {
+      setRunningSeconds(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+    };
+    update();
+    const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
-  }, [running]);
+  }, [running, instance.id]);
 
   const loaderLabel = formatLoaderName(instance.loader);
   const lastPlayedLabel =

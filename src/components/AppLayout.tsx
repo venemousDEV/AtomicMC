@@ -53,6 +53,14 @@ export default function AppLayout() {
   return (
     <InstallProgressProvider>
       <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
+        {/* Keyboard users can jump past the title bar and sidebar straight to
+            the page. Hidden until it receives focus. */}
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:border focus:border-border focus:bg-card focus:px-3 focus:py-2 focus:text-secondary focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
+        >
+          Skip to main content
+        </a>
         {/* Fixed 40px title bar; it never scrolls. */}
         <TitleBar />
 
@@ -62,7 +70,10 @@ export default function AppLayout() {
           {/* Normal pages scroll inside the page area. Instance and settings
               workspaces manage their own header and inner scroll areas. */}
           <main
+            id="main-content"
+            tabIndex={-1}
             className={cn(
+              "outline-none",
               "app-main",
               isWorkspacePage
                 ? "flex min-h-0 flex-col overflow-hidden"

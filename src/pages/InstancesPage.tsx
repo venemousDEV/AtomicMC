@@ -1,7 +1,7 @@
 // Instances page: header actions, Continue-playing strip, toolbar and either
 // the card grid or framed list view, backed by the existing Tauri wrappers.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpDown,
   ChevronsDownUp,
@@ -557,6 +557,80 @@ export default function InstancesPage() {
     continueInstance !== null &&
     visibleInstances.some((instance) => instance.id === continueInstance.id);
 
+  // Stable callbacks for the memoized list view. Each wrapper reads the latest
+  // handlers from a ref, so unchanged rows are not re-rendered on every page
+  // state change (selection, drag state, search, and so on).
+  const listHandlersRef = useRef({
+    handleOpenInstance,
+    handleDuplicate,
+    handleOpenFolder,
+    moveInstanceToGroup,
+    handleExport,
+    handleInstall,
+    handlePlay,
+    handleKill,
+    handleRenameSave,
+    handleDropInstance,
+    toggleCollapsed,
+    navigate,
+    setGroupDialog,
+    setDeleting,
+    setRenamingId,
+    setDraggingId,
+  });
+  listHandlersRef.current = {
+    handleOpenInstance,
+    handleDuplicate,
+    handleOpenFolder,
+    moveInstanceToGroup,
+    handleExport,
+    handleInstall,
+    handlePlay,
+    handleKill,
+    handleRenameSave,
+    handleDropInstance,
+    toggleCollapsed,
+    navigate,
+    setGroupDialog,
+    setDeleting,
+    setRenamingId,
+    setDraggingId,
+  };
+  const listHandlers = useMemo(() => {
+    const latest = () => listHandlersRef.current;
+    return {
+      onToggleGroup: (key: string) => latest().toggleCollapsed(key),
+      onDropInstance: (group: string | null) => void latest().handleDropInstance(group),
+      onRenameGroup: (name: string) =>
+        latest().setGroupDialog({ kind: "rename", name }),
+      onDeleteGroup: (name: string) =>
+        latest().setGroupDialog({ kind: "delete", name }),
+      onOpen: (instance: Instance, source?: HTMLElement | null) =>
+        latest().handleOpenInstance(instance, source),
+      onSettings: (target: Instance) =>
+        latest().navigate(`/instances/${encodeURIComponent(target.id)}/settings`),
+      onDelete: (target: Instance) => latest().setDeleting(target),
+      onDuplicate: (instance: Instance) => void latest().handleDuplicate(instance),
+      onRename: (instance: Instance) => latest().setRenamingId(instance.id),
+      onOpenFolder: (instance: Instance) => void latest().handleOpenFolder(instance),
+      onMoveToGroup: (instance: Instance, group: string | null) =>
+        latest().moveInstanceToGroup(instance, group),
+      onExport: (instance: Instance, kind: "mrpack" | "zip") =>
+        void latest().handleExport(instance, kind),
+      onInstall: (instance: Instance) => latest().handleInstall(instance),
+      onPlay: (instance: Instance) => latest().handlePlay(instance),
+      onKill: (instance: Instance) => void latest().handleKill(instance),
+      onShowLog: (instance: Instance) =>
+        latest().navigate(`/instances/${encodeURIComponent(instance.id)}/logs`),
+      onDragStart: (instance: Instance) => latest().setDraggingId(instance.id),
+      onDragEnd: () => latest().setDraggingId(null),
+      onRenameStart: (instance: Instance) => latest().setRenamingId(instance.id),
+      onRenameCancel: () => latest().setRenamingId(null),
+      onRenameSave: (instance: Instance, name: string) =>
+        latest().handleRenameSave(instance, name),
+    };
+  }, []);
+
   function renderCards(list: Instance[], startIndex = 0) {
     return (
       <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4">
@@ -857,31 +931,7 @@ export default function InstancesPage() {
                 renamingId={renamingId}
                 stagger={staggerFirstLoad}
                 registerFlipItem={registerFlipItem}
-                onToggleGroup={toggleCollapsed}
-                onDropInstance={(group) => void handleDropInstance(group)}
-                onRenameGroup={(name) => setGroupDialog({ kind: "rename", name })}
-                onDeleteGroup={(name) => setGroupDialog({ kind: "delete", name })}
-                onOpen={handleOpenInstance}
-                onSettings={(target) =>
-                  navigate(`/instances/${encodeURIComponent(target.id)}/settings`)
-                }
-                onDelete={setDeleting}
-                onDuplicate={(instance) => void handleDuplicate(instance)}
-                onRename={(instance) => setRenamingId(instance.id)}
-                onOpenFolder={(instance) => void handleOpenFolder(instance)}
-                onMoveToGroup={(instance, group) => void moveInstanceToGroup(instance, group)}
-                onExport={(instance, kind) => void handleExport(instance, kind)}
-                onInstall={handleInstall}
-                onPlay={(instance) => handlePlay(instance)}
-                onKill={(instance) => void handleKill(instance)}
-                onShowLog={(instance) =>
-                  navigate(`/instances/${encodeURIComponent(instance.id)}/logs`)
-                }
-                onDragStart={(instance) => setDraggingId(instance.id)}
-                onDragEnd={() => setDraggingId(null)}
-                onRenameStart={(instance) => setRenamingId(instance.id)}
-                onRenameCancel={() => setRenamingId(null)}
-                onRenameSave={(instance, name) => handleRenameSave(instance, name)}
+                {...listHandlers}
               />
             </div>
           )}

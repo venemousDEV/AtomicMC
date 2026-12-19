@@ -51,9 +51,10 @@ export function AddAuthlibAccountSlideOver({
   const [moreOptions, setMoreOptions] = useState(false);
   const [adding, setAdding] = useState(false);
 
-  // Start every opening with a blank form.
+  // Clear the form on close, while the panel is hidden, so the next opening
+  // starts blank without showing the previous attempt during the slide-in.
   useEffect(() => {
-    if (open) {
+    if (!open) {
       setUsername("");
       setPassword("");
       setShowPassword(false);

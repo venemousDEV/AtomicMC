@@ -1023,16 +1023,54 @@ const Masonry = ({
     };
   }, [isOpen]);
 
+  // Keep the latest handlers in refs so the key listener is attached once per
+  // opening instead of on every render.
+  const closeRef = useRef(closeBox);
+  const stepRef = useRef(stepBox);
+  closeRef.current = closeBox;
+  stepRef.current = stepBox;
+
   useEffect(() => {
     if (!openId) return undefined;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeBox();
-      else if (event.key === 'ArrowRight') stepBox(1);
-      else if (event.key === 'ArrowLeft') stepBox(-1);
+      if (event.key === 'Escape') {
+        closeRef.current();
+        return;
+      }
+      if (event.key === 'ArrowRight') {
+        stepRef.current(1);
+        return;
+      }
+      if (event.key === 'ArrowLeft') {
+        stepRef.current(-1);
+        return;
+      }
+      if (event.key === 'Tab') {
+        // Keep focus inside the lightbox while it is open.
+        const box = boxRef.current;
+        if (!box) return;
+        const focusable = Array.from(
+          box.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')
+        );
+        if (focusable.length === 0) {
+          event.preventDefault();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+        if (!box.contains(active) || (event.shiftKey && active === first)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        } else if (!event.shiftKey && active === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, [openId]);
 
   const captionMode = CAPTION_MODES.includes(captions) ? captions : 'hover';
   const mode = settings.hoverEffect;

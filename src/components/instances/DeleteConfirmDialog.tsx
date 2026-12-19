@@ -46,8 +46,19 @@ export function DeleteConfirmDialog({ instance, onClose, onDeleted }: DeleteConf
   }
 
   return (
-    <AlertDialog open={instance !== null} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent>
+    <AlertDialog
+      open={instance !== null}
+      // Escape and overlay clicks must not dismiss the dialog while the
+      // delete is in flight; the user would lose sight of its result.
+      onOpenChange={(open) => {
+        if (!open && !deleting) onClose();
+      }}
+    >
+      <AlertDialogContent
+        onEscapeKeyDown={(event) => {
+          if (deleting) event.preventDefault();
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete instance "${instance?.name ?? ""}"?`}</AlertDialogTitle>
           <AlertDialogDescription>

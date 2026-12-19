@@ -168,7 +168,15 @@ export function ServersPanel({ instance }: ServersPanelProps) {
   const removeTarget = removeIndex === null ? null : (servers?.[removeIndex] ?? null);
 
   const needle = query.trim().toLowerCase();
-  const indexedServers = (servers ?? []).map((server, index) => ({ server, index }));
+  // Stable keys: name + address, with a counter only for exact duplicates so
+  // the key does not change when another server is added or removed.
+  const seenKeys = new Map<string, number>();
+  const indexedServers = (servers ?? []).map((server, index) => {
+    const base = `${server.name}\u0000${server.ip}`;
+    const duplicate = seenKeys.get(base) ?? 0;
+    seenKeys.set(base, duplicate + 1);
+    return { server, index, key: duplicate === 0 ? base : `${base}\u0000${duplicate}` };
+  });
   const filteredServers = indexedServers.filter(
     ({ server }) =>
       needle === "" ||
@@ -280,7 +288,7 @@ export function ServersPanel({ instance }: ServersPanelProps) {
             </DataTableHead>
             <VirtualList
               items={filteredServers}
-              getItemKey={({ server, index }) => `${index}:${server.name}:${server.ip}`}
+              getItemKey={({ key }) => key}
               estimateSize={() => 64}
               className="min-h-0 flex-1"
               ariaLabel="Multiplayer servers"
