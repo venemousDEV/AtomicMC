@@ -51,6 +51,14 @@ import {
 /** File dialog filter: only PNG files can be imported as skins. */
 const PNG_FILTERS = [{ name: "PNG image", extensions: ["png"] }];
 
+/** Fired after a skin assignment or a delete, so the account card refreshes. */
+export const SKINS_CHANGED_EVENT = "atomicmc:skins-changed";
+
+/** Tells listeners that skins or their assignments changed. */
+function notifySkinsChanged(): void {
+  window.dispatchEvent(new Event(SKINS_CHANGED_EVENT));
+}
+
 interface SkinsSectionProps {
   /** The offline accounts a skin can be assigned to. */
   offlineAccounts: Account[];
@@ -197,6 +205,7 @@ export function SkinsSection({ offlineAccounts }: SkinsSectionProps) {
         );
       }
       setAssignments(await listSkinAssignments());
+      notifySkinsChanged();
     } catch (err: unknown) {
       toast.error(t("skins.assignFailed"), { description: String(err) });
       // Refresh so the select shows what is really stored.
@@ -249,6 +258,7 @@ export function SkinsSection({ offlineAccounts }: SkinsSectionProps) {
       toast.success(t("skins.deleted", { name: target.name }));
       setDeleteTarget(null);
       await load();
+      notifySkinsChanged();
     } catch (err: unknown) {
       toast.error(t("skins.deleteFailed"), { description: String(err) });
     } finally {

@@ -1,6 +1,20 @@
 ﻿'use client';
 
 /* eslint-disable react/no-unknown-property */
+
+// Vendored from React Bits (https://reactbits.dev/r/ModelViewer-TS-TW).
+// Local changes for AtomicMC:
+// - `environment` presets (remote HDRIs), `ContactShadows` (blurred shadow
+//   plane), the floating bob, hover tilt and the intro rise/spin default to
+//   off; flat lighting only, no blur or shadow effects
+// - honours the in-app Reduce animations switch alongside
+//   `prefers-reduced-motion` (no auto-rotation, no bob, no intro, the reset
+//   and zoom easing is instant)
+// - new optional `skinUrl`/`skinModel` mode renders a Minecraft skin PNG as a
+//   blocky 3D player (nearest-neighbour pixels, cutout overlay layers) so the
+//   Skins cards can show their PNG bytes in 3D without a model file
+// - new optional `fallback` node is shown when WebGL2 is unavailable
+
 import {
   Suspense,
   useCallback,
@@ -15,35 +29,27 @@ import {
   type RefObject
 } from 'react';
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
-import { ContactShadows, Environment, useFBX, useGLTF } from '@react-three/drei';
+import { useFBX, useGLTF } from '@react-three/drei';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import * as THREE from 'three';
-
-export type ModelViewerEnvironment =
-  | 'apartment'
-  | 'city'
-  | 'dawn'
-  | 'forest'
-  | 'lobby'
-  | 'night'
-  | 'park'
-  | 'studio'
-  | 'sunset'
-  | 'warehouse'
-  | 'none';
+import { isReducedMotion, REDUCE_MOTION_CHANGED_EVENT } from '@/lib/motion';
 
 export type ModelViewerIntro = 'rise' | 'spin' | 'fade' | 'none';
+export type SkinModelKind = 'classic' | 'slim';
 
 export interface ModelViewerHandle {
   capture: (type?: string) => string | null;
 }
 
 export interface ModelViewerProps {
-  url: string;
+  /** URL of a .gltf/.glb, .fbx or .obj model. */
+  url?: string;
+  /** URL of a Minecraft skin PNG (64x64 or 64x32); replaces the loaded model. */
+  skinUrl?: string;
+  /** Arm width of the skin: classic (4 px) or slim (3 px). */
+  skinModel?: SkinModelKind;
   width?: number | string;
   height?: number | string;
-  environment?: ModelViewerEnvironment;
-  environmentIntensity?: number;
   exposure?: number;
   autoRotate?: boolean;
   autoRotateSpeed?: number;
@@ -55,8 +61,6 @@ export interface ModelViewerProps {
   maxZoom?: number;
   hoverTilt?: number;
   float?: number;
-  shadow?: boolean;
-  shadowOpacity?: number;
   intro?: ModelViewerIntro;
   startAngle?: number;
   tilt?: number;
@@ -67,6 +71,8 @@ export interface ModelViewerProps {
   className?: string;
   style?: CSSProperties;
   onModelLoaded?: () => void;
+  /** Shown instead of the canvas when WebGL2 is unavailable. */
+  fallback?: ReactNode;
   ref?: Ref<ModelViewerHandle>;
 }
 
@@ -81,8 +87,6 @@ type Settings = {
   maxZoom: number;
   hoverTilt: number;
   float: number;
-  shadow: boolean;
-  shadowOpacity: number;
   intro: ModelViewerIntro;
   startAngle: number;
   tilt: number;
@@ -93,7 +97,7 @@ type Settings = {
   reducedMotion: boolean;
 };
 
-type Bounds = { scale: number; center: THREE.Vector3; radius: number; floor: number };
+type Bounds = { scale: number; center: THREE.Vector3; radius: number };
 
 type Motion = {
   yaw: number;
@@ -133,7 +137,7 @@ const measure = (object: THREE.Object3D): Bounds => {
   const extent = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
   const scale = 2 / Math.max(extent.x, extent.y, extent.z, 0.0001);
-  const bounds = { scale, center, radius: (extent.length() / 2) * scale, floor: (extent.y / 2) * scale };
+  const bounds = { scale, center, radius: (extent.length() / 2) * scale };
   measured.set(object, bounds);
   return bounds;
 };
@@ -163,6 +167,135 @@ const Model = ({ url, children }: ModelProps) => {
   return <GltfModel url={url}>{children}</GltfModel>;
 };
 
+/* --- Minecraft skin model ------------------------------------------------ */
+
+type SkinPart = {
+  /** Centre of the box in skin pixels (x right, y up, z front). */
+  at: [number, number, number];
+  size: [number, number, number];
+  /** Top-left corner of this box's unwrap in the 64x64 skin texture, in pixels. */
+  uv: [number, number];
+  /** Overlay layer (hat, jacket, sleeves, pants): cutout, sits slightly outside. */
+  layer?: boolean;
+  /** Legacy 64x32 skins reuse the right limb's pixels mirrored for the left. */
+  mirror?: boolean;
+};
+
+const skinParts = (armWidth: number, legacy: boolean): SkinPart[] => {
+  const armX = 4 + armWidth / 2;
+  const parts: SkinPart[] = [
+    { at: [0, 28, 0], size: [8, 8, 8], uv: [0, 0] },
+    { at: [0, 28, 0], size: [8.5, 8.5, 8.5], uv: [32, 0], layer: true },
+    { at: [0, 18, 0], size: [8, 12, 4], uv: [16, 16] },
+    { at: [0, 18, 0], size: [8.25, 12.25, 4.25], uv: [16, 32], layer: true },
+    // Right arm and right leg (character's right is -X).
+    { at: [-armX, 18, 0], size: [armWidth, 12, 4], uv: [40, 16] },
+    { at: [-armX, 18, 0], size: [armWidth + 0.25, 12.25, 4.25], uv: [40, 32], layer: true },
+    { at: [-2, 6, 0], size: [4, 12, 4], uv: [0, 16] },
+    { at: [-2, 6, 0], size: [4.25, 12.25, 4.25], uv: [0, 32], layer: true }
+  ];
+  if (legacy) {
+    parts.push(
+      { at: [armX, 18, 0], size: [armWidth, 12, 4], uv: [40, 16], mirror: true },
+      { at: [armX, 18, 0], size: [armWidth + 0.25, 12.25, 4.25], uv: [40, 32], layer: true, mirror: true },
+      { at: [2, 6, 0], size: [4, 12, 4], uv: [0, 16], mirror: true },
+      { at: [2, 6, 0], size: [4.25, 12.25, 4.25], uv: [0, 32], layer: true, mirror: true }
+    );
+  } else {
+    parts.push(
+      { at: [armX, 18, 0], size: [armWidth, 12, 4], uv: [32, 48] },
+      { at: [armX, 18, 0], size: [armWidth + 0.25, 12.25, 4.25], uv: [48, 48], layer: true },
+      { at: [2, 6, 0], size: [4, 12, 4], uv: [16, 48] },
+      { at: [2, 6, 0], size: [4.25, 12.25, 4.25], uv: [0, 48], layer: true }
+    );
+  }
+  return parts;
+};
+
+/** Writes Minecraft's box unwrap into a BoxGeometry's UV attribute. */
+const unwrapBox = (
+  geometry: THREE.BoxGeometry,
+  size: [number, number, number],
+  origin: [number, number],
+  mirror: boolean
+) => {
+  const [w, h, d] = size;
+  const [tx, ty] = origin;
+  const position = geometry.attributes.position;
+  const normal = geometry.attributes.normal;
+  const uv = geometry.attributes.uv;
+  const put = (index: number, rx: number, ry: number, rw: number, rh: number, u01: number, v01: number) => {
+    const along = mirror ? 1 - u01 : u01;
+    uv.setXY(index, (rx + along * rw) / 64, 1 - (ry + v01 * rh) / 64);
+  };
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const z = position.getZ(i);
+    const nx = normal.getX(i);
+    const ny = normal.getY(i);
+    const nz = normal.getZ(i);
+    if (ny > 0.5) {
+      put(i, tx + d, ty, w, d, (x + w / 2) / w, (z + d / 2) / d);
+    } else if (ny < -0.5) {
+      put(i, tx + d + w, ty, w, d, (x + w / 2) / w, (d / 2 - z) / d);
+    } else if (nx < -0.5) {
+      put(i, tx, ty + d, d, h, (z + d / 2) / d, (h / 2 - y) / h);
+    } else if (nx > 0.5) {
+      put(i, tx + d + w, ty + d, d, h, (d / 2 - z) / d, (h / 2 - y) / h);
+    } else if (nz > 0.5) {
+      put(i, tx + d, ty + d, w, h, (x + w / 2) / w, (h / 2 - y) / h);
+    } else {
+      put(i, tx + d + w + d, ty + d, w, h, (w / 2 - x) / w, (h / 2 - y) / h);
+    }
+  }
+  uv.needsUpdate = true;
+};
+
+const buildSkin = (texture: THREE.Texture, model: SkinModelKind): THREE.Group => {
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  const image = texture.image as { height?: number; naturalHeight?: number } | undefined;
+  const height = image?.naturalHeight ?? image?.height ?? 64;
+  const legacy = height === 32;
+  const armWidth = model === 'slim' ? 3 : 4;
+
+  const group = new THREE.Group();
+  const skinMaterial = new THREE.MeshBasicMaterial({ map: texture });
+  const layerMaterial = new THREE.MeshBasicMaterial({ map: texture, alphaTest: 0.5 });
+
+  for (const part of skinParts(armWidth, legacy)) {
+    const geometry = new THREE.BoxGeometry(part.size[0], part.size[1], part.size[2]);
+    unwrapBox(geometry, part.size, part.uv, Boolean(part.mirror));
+    const mesh = new THREE.Mesh(geometry, part.layer ? layerMaterial : skinMaterial);
+    mesh.position.set(part.at[0], part.at[1], part.at[2]);
+    mesh.frustumCulled = false;
+    group.add(mesh);
+  }
+  // Skin pixels are 1/16 of a block.
+  group.scale.setScalar(1 / 16);
+  return group;
+};
+
+const SkinObject = ({
+  url,
+  model,
+  children
+}: {
+  url: string;
+  model: SkinModelKind;
+  children: (object: THREE.Object3D) => ReactNode;
+}) => {
+  const texture = useLoader(THREE.TextureLoader, url);
+  const object = useMemo(() => buildSkin(texture, model), [texture, model]);
+  return children(object);
+};
+
+/* --- Stage --------------------------------------------------------------- */
+
 const Exposure = ({ value }: { value: number }) => {
   const gl = useThree(state => state.gl);
   const invalidate = useThree(state => state.invalidate);
@@ -182,23 +315,6 @@ const Refresh = () => {
   return null;
 };
 
-const Lighting = ({ environment, intensity }: { environment: ModelViewerEnvironment; intensity: number }) => {
-  const previous = useRef(environment);
-  useEffect(() => {
-    previous.current = environment;
-  });
-  const fallback =
-    previous.current !== environment && previous.current !== 'none' ? (
-      <Environment preset={previous.current} environmentIntensity={intensity} />
-    ) : null;
-  return (
-    <Suspense fallback={fallback}>
-      {environment !== 'none' && <Environment preset={environment} environmentIntensity={intensity} />}
-      <Refresh />
-    </Suspense>
-  );
-};
-
 const Stage = ({
   object,
   settingsRef,
@@ -215,7 +331,6 @@ const Stage = ({
   const floatRef = useRef<THREE.Group>(null);
   const tiltRef = useRef<THREE.Group>(null);
   const spinRef = useRef<THREE.Group>(null);
-  const fitRef = useRef<THREE.Group>(null);
   const bounds = useMemo(() => measure(object), [object]);
   const motionRef = useRef<Motion | null>(null);
 
@@ -389,9 +504,15 @@ const Stage = ({
     const eased = 1 - Math.pow(1 - m.intro, 3);
 
     if (m.reset) {
-      m.yaw += (m.reset.yaw - m.yaw) * (1 - Math.exp(-dt * 7));
-      m.pitch += (m.reset.pitch - m.pitch) * (1 - Math.exp(-dt * 7));
-      if (Math.abs(m.reset.yaw - m.yaw) < 0.001 && Math.abs(m.reset.pitch - m.pitch) < 0.001) m.reset = null;
+      if (reduce) {
+        m.yaw = m.reset.yaw;
+        m.pitch = m.reset.pitch;
+        m.reset = null;
+      } else {
+        m.yaw += (m.reset.yaw - m.yaw) * (1 - Math.exp(-dt * 7));
+        m.pitch += (m.reset.pitch - m.pitch) * (1 - Math.exp(-dt * 7));
+        if (Math.abs(m.reset.yaw - m.yaw) < 0.001 && Math.abs(m.reset.pitch - m.pitch) < 0.001) m.reset = null;
+      }
     } else if (!m.dragging) {
       const decay = Math.exp(-dt * 4.5);
       m.yaw += m.yawVelocity * dt;
@@ -405,7 +526,7 @@ const Stage = ({
     m.spinSpeed += ((spinning ? s.autoRotateSpeed : 0) - m.spinSpeed) * (1 - Math.exp(-dt * 2));
     m.yaw += m.spinSpeed * dt;
 
-    m.zoom += (m.zoomGoal - m.zoom) * (1 - Math.exp(-dt * 8));
+    m.zoom += (m.zoomGoal - m.zoom) * (reduce ? 1 : 1 - Math.exp(-dt * 8));
     m.tiltX += (m.tiltGoalX - m.tiltX) * (1 - Math.exp(-dt * 6));
     m.tiltY += (m.tiltGoalY - m.tiltY) * (1 - Math.exp(-dt * 6));
 
@@ -451,7 +572,6 @@ const Stage = ({
         <group ref={tiltRef}>
           <group ref={spinRef}>
             <group
-              ref={fitRef}
               scale={bounds.scale}
               position={[
                 -bounds.center.x * bounds.scale,
@@ -464,27 +584,38 @@ const Stage = ({
           </group>
         </group>
       </group>
-      {settingsRef.current.shadow && (
-        <ContactShadows
-          position={[0, -bounds.floor - 0.08, 0]}
-          opacity={settingsRef.current.shadowOpacity}
-          scale={bounds.radius * 4}
-          blur={2.6}
-          far={bounds.floor * 2 + 0.5}
-          resolution={512}
-          color="#000000"
-        />
-      )}
     </group>
   );
 };
 
+/* --- WebGL support check ------------------------------------------------- */
+
+let webglChecked = false;
+let webglSupported = true;
+
+const supportsWebGL2 = (): boolean => {
+  if (webglChecked) return webglSupported;
+  webglChecked = true;
+  if (typeof document === 'undefined') return true;
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2');
+    webglSupported = gl !== null;
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {
+    webglSupported = false;
+  }
+  return webglSupported;
+};
+
+/* --- Viewer -------------------------------------------------------------- */
+
 const ModelViewer = ({
   url,
+  skinUrl,
+  skinModel = 'classic',
   width = 400,
   height = 400,
-  environment = 'studio',
-  environmentIntensity = 1,
   exposure = 1,
   autoRotate = true,
   autoRotateSpeed = 0.4,
@@ -494,11 +625,9 @@ const ModelViewer = ({
   zoom = true,
   minZoom = 0.7,
   maxZoom = 2,
-  hoverTilt = 0.15,
-  float = 0.3,
-  shadow = true,
-  shadowOpacity = 0.45,
-  intro = 'rise',
+  hoverTilt = 0,
+  float = 0,
+  intro = 'none',
   startAngle = -30,
   tilt = 10,
   offsetX = 0,
@@ -508,6 +637,7 @@ const ModelViewer = ({
   className = '',
   style,
   onModelLoaded,
+  fallback,
   ref
 }: ModelViewerProps) => {
   const glRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -515,6 +645,22 @@ const ModelViewer = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const visibleRef = useRef(true);
   const [ready, setReady] = useState(false);
+  const [supported] = useState(() => supportsWebGL2());
+  const [reduced, setReduced] = useState(() => isReducedMotion());
+
+  // Follow the OS setting and the in-app Reduce animations switch.
+  useEffect(() => {
+    const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const update = () => setReduced(Boolean(media?.matches) || isReducedMotion());
+    update();
+    media?.addEventListener?.('change', update);
+    window.addEventListener(REDUCE_MOTION_CHANGED_EVENT, update);
+    return () => {
+      media?.removeEventListener?.('change', update);
+      window.removeEventListener(REDUCE_MOTION_CHANGED_EVENT, update);
+    };
+  }, []);
+
   const settings: Settings = {
     autoRotate,
     autoRotateSpeed,
@@ -526,8 +672,6 @@ const ModelViewer = ({
     maxZoom: Math.max(minZoom, maxZoom),
     hoverTilt: Math.max(0, hoverTilt),
     float: Math.max(0, float),
-    shadow,
-    shadowOpacity,
     intro,
     startAngle,
     tilt,
@@ -535,7 +679,7 @@ const ModelViewer = ({
     offsetY,
     fit,
     resetOnDoubleClick,
-    reducedMotion: typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    reducedMotion: reduced
   };
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -550,23 +694,35 @@ const ModelViewer = ({
 
   useEffect(() => {
     setReady(false);
-  }, [url]);
+  }, [url, skinUrl]);
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return undefined;
+    if (!container || !supported) return undefined;
     const observer = new IntersectionObserver(entries => {
       visibleRef.current = entries.some(entry => entry.isIntersecting);
       if (visibleRef.current) invalidateRef.current?.();
     });
     observer.observe(container);
     return () => observer.disconnect();
-  }, []);
+  }, [supported]);
 
   const handleReady = useCallback(() => {
     setReady(true);
     onModelLoaded?.();
   }, [onModelLoaded]);
+
+  if (!supported) {
+    return (
+      <div
+        ref={containerRef}
+        className={`relative ${className}`.trim()}
+        style={{ width, height, ...style }}
+      >
+        {fallback}
+      </div>
+    );
+  }
 
   return (
     <div ref={containerRef} className={`relative ${className}`.trim()} style={{ width, height, ...style }}>
@@ -583,20 +739,27 @@ const ModelViewer = ({
           touchAction: 'pan-y',
           cursor: dragRotate ? 'grab' : 'default',
           opacity: ready || intro === 'none' ? 1 : 0,
-          transition: intro === 'none' ? 'none' : 'opacity 0.6s ease'
+          transition: intro === 'none' ? 'none' : 'opacity 200ms ease-out'
         }}
       >
         <Exposure value={exposure} />
-        <directionalLight position={[3, 5, 4]} intensity={0.6} />
-        <Lighting environment={environment} intensity={environmentIntensity} />
+        <ambientLight intensity={1.4} />
+        <directionalLight position={[3, 5, 4]} intensity={1.2} />
+        <Refresh />
         <Suspense fallback={null}>
-          {url && (
+          {skinUrl ? (
+            <SkinObject url={skinUrl} model={skinModel}>
+              {object => (
+                <Stage object={object} settingsRef={settingsRef} visibleRef={visibleRef} onReady={handleReady} />
+              )}
+            </SkinObject>
+          ) : url ? (
             <Model url={url}>
               {object => (
                 <Stage object={object} settingsRef={settingsRef} visibleRef={visibleRef} onReady={handleReady} />
               )}
             </Model>
-          )}
+          ) : null}
         </Suspense>
       </Canvas>
     </div>

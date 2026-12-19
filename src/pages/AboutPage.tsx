@@ -19,6 +19,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { UpdateDialog, type UpdateDialogPhase } from "@/components/about/UpdateDialog";
 import DecryptedText from "@/components/reactbits/DecryptedText";
 import LatticeLoader from "@/components/reactbits/LatticeLoader";
+import ShinyText from "@/components/reactbits/ShinyText";
 import { AppLogoMark } from "@/components/shell/AppLogo";
 import { Button } from "@/components/ui/button";
 import { useDelayedLoading } from "@/hooks/useDelayedLoading";
@@ -235,7 +236,14 @@ export default function AboutPage() {
       return (
         <>
           <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
-          <span>Version {update.version} is available</span>
+          {/* React Bits ShinyText: the update notice catches the light once. */}
+          <ShinyText
+            text={`Version ${update.version} is available`}
+            trigger="view"
+            speed={1.4}
+            color="var(--foreground)"
+            shineColor="var(--primary)"
+          />
         </>
       );
     }

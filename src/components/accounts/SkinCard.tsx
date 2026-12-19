@@ -1,8 +1,10 @@
-// One card in the Skins grid: a flat front view of the skin drawn on a canvas
-// from its PNG (pixelated), the name and model, the "Use for" select listing
-// the offline accounts and the card menu (Rename, Change model, Delete).
+// One card in the Skins grid: a flip card whose front shows the skin as a
+// small 3D player (or the flat canvas drawing when WebGL is unavailable) and
+// whose back lists the skin's details. Below it are the name and model, the
+// "Use for" select listing the offline accounts and the card menu (Rename,
+// Change model, Delete).
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   EllipsisVertical,
   LoaderCircle,
@@ -11,6 +13,8 @@ import {
   Trash2,
 } from "lucide-react";
 
+import FlipCard from "@/components/reactbits/FlipCard";
+import ModelViewer from "@/components/reactbits/ModelViewer";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -83,16 +87,55 @@ export function SkinCard({
     usedBy.find((uuid) => accounts.some((account) => account.uuid === uuid)) ??
     null;
   const selectValue = currentAccount ?? NONE;
+  const modelLabel = t(
+    skin.model === "slim" ? "skins.model.slim" : "skins.model.classic",
+  );
+  const userNames = usedBy
+    .map((uuid) => accounts.find((account) => account.uuid === uuid)?.username)
+    .filter((name): name is string => name !== undefined);
+  const usedByLabel =
+    userNames.length === 0
+      ? t("skins.notUsed")
+      : `Used by ${userNames.join(", ")}`;
+  const addedLabel = new Date(skin.addedMs).toLocaleDateString();
 
   return (
     <article className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4">
-      <div className="relative flex h-36 items-center justify-center rounded-lg bg-muted">
-        <SkinPreview
-          skinId={skin.id}
-          model={skin.model}
-          label={t("skins.previewAlt", { name: skin.name })}
+      <div className="relative">
+        {/* React Bits FlipCard: the preview flips over to the skin details. */}
+        <FlipCard
+          axis="y"
+          width="100%"
+          height={160}
+          radius={8}
+          background="var(--card)"
+          color="var(--foreground)"
+          draggable={false}
+          flipOnClick
+          ariaLabel={t("skins.previewAlt", { name: skin.name })}
+          front={
+            <SkinModelPreview
+              skinId={skin.id}
+              model={skin.model}
+              label={t("skins.previewAlt", { name: skin.name })}
+            />
+          }
+          back={
+            <div className="flex h-full w-full flex-col justify-center gap-1.5 bg-card p-3 text-left">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <h3 className="truncate text-body font-medium text-foreground">
+                  {skin.name}
+                </h3>
+                <p className="text-meta text-muted-foreground">{modelLabel}</p>
+              </div>
+              <p className="text-meta text-muted-foreground">
+                Added {addedLabel}
+              </p>
+              <p className="text-meta text-muted-foreground">{usedByLabel}</p>
+            </div>
+          }
         />
-        <div className="absolute top-1.5 right-1.5">
+        <div className="absolute top-1.5 right-1.5 z-[1]">
           <DropdownMenu>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -159,13 +202,7 @@ export function SkinCard({
         <h3 className="truncate text-body font-medium text-foreground">
           {skin.name}
         </h3>
-        <p className="text-meta text-muted-foreground">
-          {t(
-            skin.model === "slim"
-              ? "skins.model.slim"
-              : "skins.model.classic",
-          )}
-        </p>
+        <p className="text-meta text-muted-foreground">{modelLabel}</p>
       </div>
 
       <div className="flex min-w-0 flex-col gap-1.5">
@@ -202,6 +239,74 @@ export function SkinCard({
         )}
       </div>
     </article>
+  );
+}
+
+/**
+ * The front of the flip card: React Bits ModelViewer rendering the skin PNG
+ * as a blocky 3D player, with the flat canvas drawing as its static fallback
+ * when WebGL is unavailable.
+ */
+function SkinModelPreview({
+  skinId,
+  model,
+  label,
+}: {
+  skinId: string;
+  model: SkinModel;
+  label: string;
+}) {
+  const [skinUrl, setSkinUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let url: string | null = null;
+
+    async function load() {
+      try {
+        const bytes = await readSkinPng(skinId);
+        if (cancelled) return;
+        url = URL.createObjectURL(
+          new Blob([new Uint8Array(bytes)], { type: "image/png" }),
+        );
+        setSkinUrl(url);
+      } catch (err: unknown) {
+        console.error("Could not load the skin preview", err);
+      }
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+      if (url !== null) URL.revokeObjectURL(url);
+    };
+  }, [skinId]);
+
+  return (
+    <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-lg bg-muted">
+      {skinUrl !== null && (
+        <ModelViewer
+          skinUrl={skinUrl}
+          skinModel={model}
+          width="100%"
+          height="100%"
+          autoRotate
+          autoRotateSpeed={0.45}
+          autoRotateDelay={1.2}
+          dragRotate={false}
+          zoom={false}
+          fit={0.82}
+          startAngle={-24}
+          tilt={8}
+          resetOnDoubleClick={false}
+          fallback={
+            <div className="flex h-full w-full items-center justify-center">
+              <SkinPreview skinId={skinId} model={model} label={label} />
+            </div>
+          }
+        />
+      )}
+    </div>
   );
 }
 

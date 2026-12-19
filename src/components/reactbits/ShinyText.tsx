@@ -1,7 +1,16 @@
 ﻿'use client';
 
-import { useEffect, useRef } from 'react';
+// Vendored from React Bits (https://reactbits.dev/r/ShinyText-TS-TW).
+// Local changes for AtomicMC:
+// - token defaults (`--foreground`, `--primary`); colour inputs accept
+//   `var(--token)` values resolved through the computed style; no glow
+//   (the blurred copy is removed)
+// - honours the in-app Reduce animations switch alongside
+//   `prefers-reduced-motion` (the text is static when animations are reduced)
+
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { isReducedMotion, REDUCE_MOTION_CHANGED_EVENT } from '@/lib/motion';
 
 type Easing = 'smooth' | 'linear' | 'snappy';
 type Trigger = 'loop' | 'hover' | 'view';
@@ -17,7 +26,6 @@ export interface ShinyTextProps {
   shineWidth?: number;
   softness?: number;
   bands?: number;
-  glow?: number;
   direction?: 'left' | 'right';
   easing?: Easing;
   trigger?: Trigger;
@@ -38,7 +46,6 @@ interface Settings {
   shineWidth: number;
   softness: number;
   bands: number;
-  glow: number;
   sign: number;
   ease: (t: number) => number;
   trigger: Trigger;
@@ -60,12 +67,21 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 
 let paint: CanvasRenderingContext2D | null = null;
 
+/** Reads a token colour (`var(--x)`) from the document, or returns it as is. */
+const resolveColor = (value: string): string => {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return value;
+  const match = /^var\(\s*(--[\w-]+)\s*\)$/.exec(value.trim());
+  if (!match) return value;
+  const resolved = window.getComputedStyle(document.documentElement).getPropertyValue(match[1]).trim();
+  return resolved || value;
+};
+
 const parseColor = (value: string): number[] | null => {
   if (typeof document === 'undefined') return null;
   if (!paint) paint = document.createElement('canvas').getContext('2d');
   if (!paint) return null;
   paint.fillStyle = '#000000';
-  paint.fillStyle = value;
+  paint.fillStyle = resolveColor(value);
   const resolved = String(paint.fillStyle);
   if (resolved.startsWith('#')) {
     return [1, 3, 5].map(i => parseInt(resolved.slice(i, i + 2), 16)).concat(1);
@@ -90,15 +106,14 @@ const blend = (from: number[], to: number[], amount: number) => {
 const ShinyText = ({
   text,
   children,
-  color = '#b5b5b5',
-  shineColor = '#ffffff',
+  color = 'var(--foreground)',
+  shineColor = 'var(--primary)',
   speed = 2,
   delay = 0,
   angle = 120,
   shineWidth = 40,
   softness = 0.8,
   bands = 1,
-  glow = 0,
   direction = 'left',
   easing = 'smooth',
   trigger = 'loop',
@@ -110,9 +125,9 @@ const ShinyText = ({
   style
 }: ShinyTextProps) => {
   const rootRef = useRef<HTMLSpanElement>(null);
-  const glowRef = useRef<HTMLSpanElement>(null);
   const settingsRef = useRef<Settings | null>(null);
   const syncRef = useRef<(() => void) | null>(null);
+  const [reduced, setReduced] = useState(() => isReducedMotion());
   const content = children ?? text;
 
   settingsRef.current = {
@@ -124,7 +139,6 @@ const ShinyText = ({
     shineWidth: clamp(shineWidth, 2, 200),
     softness: clamp(softness, 0, 1),
     bands: clamp(Math.round(bands), 1, 3),
-    glow: clamp(glow, 0, 1),
     sign: direction === 'right' ? 1 : -1,
     ease: EASINGS[easing as Easing] ?? EASINGS.smooth,
     trigger: TRIGGERS.includes(trigger as Trigger) ? (trigger as Trigger) : 'loop',
@@ -134,6 +148,19 @@ const ShinyText = ({
     disabled
   };
 
+  // Follow the OS setting and the in-app Reduce animations switch.
+  useEffect(() => {
+    const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const update = () => setReduced(Boolean(media?.matches) || isReducedMotion());
+    update();
+    media?.addEventListener?.('change', update);
+    window.addEventListener(REDUCE_MOTION_CHANGED_EVENT, update);
+    return () => {
+      media?.removeEventListener?.('change', update);
+      window.removeEventListener(REDUCE_MOTION_CHANGED_EVENT, update);
+    };
+  }, []);
+
   useEffect(() => {
     syncRef.current?.();
   });
@@ -142,7 +169,7 @@ const ShinyText = ({
     const root = rootRef.current;
     if (!root) return undefined;
 
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const reduce = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) || reduced;
     const state = {
       pos: null as number | null,
       vel: 0,
@@ -161,7 +188,6 @@ const ShinyText = ({
     };
     let base: number[] | null = null;
     let shine: number[] | null = null;
-    let clear: number[] | null = null;
     let raf = 0;
     let timer = 0;
     let last = 0;
@@ -204,22 +230,12 @@ const ShinyText = ({
         state.colors = key;
         base = parseColor(s.color);
         shine = parseColor(s.shineColor);
-        clear = shine ? [shine[0], shine[1], shine[2], 0] : null;
       }
-      if (!base || !shine) {
-        root.style.backgroundImage = `linear-gradient(${s.color}, ${s.color})`;
+      if (!base || !shine || state.pos === null || s.disabled || reduce) {
+        root.style.backgroundImage = `linear-gradient(${resolveColor(s.color)}, ${resolveColor(s.color)})`;
         return;
       }
-      if (state.pos === null || s.disabled) {
-        root.style.backgroundImage = `linear-gradient(${s.color}, ${s.color})`;
-        if (glowRef.current) glowRef.current.style.backgroundImage = 'none';
-        return;
-      }
-      root.style.backgroundImage = gradient(state.pos, base!);
-      if (glowRef.current) {
-        glowRef.current.style.backgroundImage = gradient(state.pos, clear!);
-        glowRef.current.style.opacity = String(s.glow);
-      }
+      root.style.backgroundImage = gradient(state.pos, base);
     };
 
     const sweep = (from: number, to: number, now: number) => {
@@ -246,7 +262,7 @@ const ShinyText = ({
       const s = settingsRef.current!;
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
-      if (s.disabled) {
+      if (s.disabled || reduce) {
         state.pos = null;
         state.phase = 'idle';
         draw();
@@ -280,7 +296,7 @@ const ShinyText = ({
           raf = requestAnimationFrame(tick);
           return;
         }
-        if (s.trigger !== 'loop' || reduce) {
+        if (s.trigger !== 'loop') {
           state.phase = 'idle';
           state.pos = null;
           draw();
@@ -305,7 +321,7 @@ const ShinyText = ({
         raf = requestAnimationFrame(tick);
         return;
       }
-      if (state.phase === 'idle' && s.trigger === 'loop' && !reduce && state.visible) {
+      if (state.phase === 'idle' && s.trigger === 'loop' && state.visible) {
         state.flip = false;
         sweep(entry(), exit(), now);
         raf = requestAnimationFrame(tick);
@@ -364,7 +380,7 @@ const ShinyText = ({
 
     syncRef.current = () => {
       const s = settingsRef.current!;
-      if (s.disabled) {
+      if (s.disabled || reduce) {
         state.pos = null;
         state.phase = 'idle';
       } else if (s.trigger !== 'loop' && state.phase === 'wait') {
@@ -387,7 +403,7 @@ const ShinyText = ({
       root.removeEventListener('pointerleave', onLeave);
       syncRef.current = null;
     };
-  }, []);
+  }, [reduced]);
 
   return (
     <span
@@ -396,15 +412,6 @@ const ShinyText = ({
       style={{ backgroundImage: `linear-gradient(${color}, ${color})`, ...style }}
     >
       {content}
-      {glow > 0 ? (
-        <span
-          ref={glowRef}
-          className="absolute inset-0 bg-no-repeat [background-size:100%_100%] bg-clip-text [-webkit-background-clip:text] [filter:blur(0.14em)] pointer-events-none select-none"
-          aria-hidden="true"
-        >
-          {content}
-        </span>
-      ) : null}
     </span>
   );
 };
