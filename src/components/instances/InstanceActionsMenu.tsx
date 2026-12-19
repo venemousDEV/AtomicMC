@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   ArrowUpRight,
   Check,
@@ -7,6 +8,7 @@ import {
   Folder,
   FolderInput,
   LoaderCircle,
+  MonitorUp,
   MoreHorizontal,
   PackageOpen,
   Pencil,
@@ -15,6 +17,7 @@ import {
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -32,7 +35,11 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { Instance } from "@/lib/instances";
+import { useI18n } from "@/i18n";
+import {
+  createInstanceShortcut,
+  type Instance,
+} from "@/lib/instances";
 
 interface InstanceActionsMenuProps {
   /** The instance the menu acts on. */
@@ -87,6 +94,25 @@ export function InstanceActionsMenu({
   hasLog = false,
   triggerSize = "icon-sm",
 }: InstanceActionsMenuProps) {
+  const { t } = useI18n();
+  const [creatingShortcut, setCreatingShortcut] = useState(false);
+
+  /** Writes a shortcut for this instance to the desktop. */
+  async function handleCreateShortcut() {
+    if (creatingShortcut) return;
+    setCreatingShortcut(true);
+    try {
+      await createInstanceShortcut(instance.id);
+      toast.success(t("instances.shortcutAdded"));
+    } catch (error: unknown) {
+      toast.error(t("instances.shortcutFailed"), {
+        description: String(error),
+      });
+    } finally {
+      setCreatingShortcut(false);
+    }
+  }
+
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <Tooltip>
@@ -190,6 +216,18 @@ export function InstanceActionsMenu({
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
+
+        <DropdownMenuItem
+          onSelect={() => void handleCreateShortcut()}
+          disabled={busy || creatingShortcut}
+        >
+          {creatingShortcut ? (
+            <LoaderCircle className="animate-spin" />
+          ) : (
+            <MonitorUp />
+          )}
+          {t("instances.createShortcut")}
+        </DropdownMenuItem>
 
         <DropdownMenuItem onSelect={() => onSettings(instance)} disabled={busy}>
           <SlidersHorizontal />

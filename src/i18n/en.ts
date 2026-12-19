@@ -40,6 +40,9 @@ export const en = {
   "instances.empty": "No instances yet",
   "instances.couldNotLoad": "Could not load instances",
   "instances.emptyGroup": "Empty group — drag instance cards here",
+  "instances.createShortcut": "Create desktop shortcut",
+  "instances.shortcutAdded": "Shortcut added to your desktop",
+  "instances.shortcutFailed": "Could not create the desktop shortcut",
 
   // Settings page.
   "settings.title": "Settings",

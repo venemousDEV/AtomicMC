@@ -154,6 +154,17 @@ pub async fn duplicate_instance(id: String, new_name: String) -> Result<Instance
     instance::duplicate(&dir, &id, &new_name).await
 }
 
+/// Creates a shortcut on the desktop that launches one instance directly.
+#[tauri::command]
+pub async fn create_instance_shortcut(instance_id: String) -> Result<String, AppError> {
+    let dir = paths::instances_dir()?;
+    let instance = instance::get(&dir, &instance_id).await?;
+    let desktop = dirs::desktop_dir()
+        .ok_or_else(|| AppError::message("Could not find the desktop folder"))?;
+    let path = crate::shortcut::create(&instance, &desktop).await?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 // Instance icon commands: thin wrappers around `instance::icons::`.
 
 /// Copies a picked image file into the instance folder and uses it as the

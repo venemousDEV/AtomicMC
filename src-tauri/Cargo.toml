@@ -67,6 +67,7 @@ regex = "1.13.2"
 tauri-plugin-single-instance = "2.5.5"
 # Stores account tokens in Windows Credential Manager (never in accounts.json)
 keyring = { version = "4.2.0", features = ["windows-native-keyring-store"] }
+mslnk = "0.1.8"
 
 # Windows registry access: installed Java runtimes advertise their folder under
 # HKLM\SOFTWARE\JavaSoft, \Eclipse Adoptium, ... Without this we would have to

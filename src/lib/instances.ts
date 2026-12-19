@@ -84,6 +84,11 @@ export function duplicateInstance(id: string, newName: string): Promise<Instance
   return invoke<Instance>("duplicate_instance", { id, newName });
 }
 
+/** Creates a desktop shortcut that launches one instance directly. */
+export function createInstanceShortcut(id: string): Promise<string> {
+  return invoke<string>("create_instance_shortcut", { instanceId: id });
+}
+
 /**
  * Opens a folder or file inside the instance's folder with the OS file
  * manager / default viewer, e.g. "minecraft/saves" or "minecraft/backups".
