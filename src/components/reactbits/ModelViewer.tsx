@@ -32,7 +32,7 @@ import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import { useFBX, useGLTF } from '@react-three/drei';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import * as THREE from 'three';
-import { isReducedMotion, REDUCE_MOTION_CHANGED_EVENT } from '@/lib/motion';
+import { useAppReducedMotion } from '@/hooks/useAppReducedMotion';
 
 export type ModelViewerIntro = 'rise' | 'spin' | 'fade' | 'none';
 export type SkinModelKind = 'classic' | 'slim';
@@ -667,20 +667,7 @@ const ModelViewer = ({
   const visibleRef = useRef(true);
   const [ready, setReady] = useState(false);
   const [supported] = useState(() => supportsWebGL2());
-  const [reduced, setReduced] = useState(() => isReducedMotion());
-
-  // Follow the OS setting and the in-app Reduce animations switch.
-  useEffect(() => {
-    const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    const update = () => setReduced(Boolean(media?.matches) || isReducedMotion());
-    update();
-    media?.addEventListener?.('change', update);
-    window.addEventListener(REDUCE_MOTION_CHANGED_EVENT, update);
-    return () => {
-      media?.removeEventListener?.('change', update);
-      window.removeEventListener(REDUCE_MOTION_CHANGED_EVENT, update);
-    };
-  }, []);
+  const reduced = useAppReducedMotion();
 
   const settings: Settings = {
     autoRotate,

@@ -19,8 +19,8 @@ import React, {
   type PointerEvent,
   type ReactNode
 } from 'react';
-import { animate, motion, useMotionValue, useReducedMotion } from 'motion/react';
-import { isReducedMotion, REDUCE_MOTION_CHANGED_EVENT } from '@/lib/motion';
+import { animate, motion, useMotionValue } from 'motion/react';
+import { useAppReducedMotion } from '@/hooks/useAppReducedMotion';
 
 export type FlipCardAxis = 'x' | 'y';
 
@@ -82,9 +82,7 @@ const FlipCard: React.FC<FlipCardProps> = ({
   ariaLabel = 'Flip card',
   className = ''
 }) => {
-  const osReduce = useReducedMotion();
-  const [appReduce, setAppReduce] = useState(() => isReducedMotion());
-  const reduce = Boolean(osReduce) || appReduce;
+  const reduce = useAppReducedMotion();
   const controlled = flipped !== undefined;
   const [inner, setInner] = useState(defaultFlipped);
   const [dragging, setDragging] = useState(false);
@@ -98,14 +96,6 @@ const FlipCard: React.FC<FlipCardProps> = ({
   reduceRef.current = reduce;
 
   const turn = useMotionValue(shown ? 180 : 0);
-
-  // Follow the in-app Reduce animations switch while the card is mounted.
-  useEffect(() => {
-    const update = () => setAppReduce(isReducedMotion());
-    update();
-    window.addEventListener(REDUCE_MOTION_CHANGED_EVENT, update);
-    return () => window.removeEventListener(REDUCE_MOTION_CHANGED_EVENT, update);
-  }, []);
 
   const settle = (to: number, instant: boolean) => {
     target.current = to;

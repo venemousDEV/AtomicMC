@@ -13,13 +13,12 @@ import {
   motion,
   motionValue,
   useMotionValue,
-  useReducedMotion,
   useTransform,
   type MotionStyle,
   type MotionValue
 } from 'motion/react';
 import { Check } from 'lucide-react';
-import { isReducedMotion } from '@/lib/motion';
+import { useAppReducedMotion } from '@/hooks/useAppReducedMotion';
 
 const STYLE = '@keyframes code-slots-blink{0%,42%,100%{opacity:1}56%,86%{opacity:0}}';
 
@@ -112,7 +111,7 @@ const CodeSlots: React.FC<CodeSlotsProps> = ({
   className = ''
 }) => {
   const uid = useId();
-  const reduce = useReducedMotion() || isReducedMotion();
+  const reduce = useAppReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const [slots, setSlots] = useState(() => toSlots(value ?? defaultValue, length));

@@ -121,9 +121,7 @@ const mod = (value: number, base: number) => ((value % base) + base) % base;
 
 const wrap = (offset: number) => mod(offset + 5, 10) - 5;
 
-const prefersReduced = () =>
-  typeof window !== 'undefined' &&
-  ((window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion());
+const prefersReduced = () => isReducedMotion();
 
 const stepBetween = (from: number, to: number, direction: string) => {
   const up = mod(to - from, 10);

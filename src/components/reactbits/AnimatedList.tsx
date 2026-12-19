@@ -24,6 +24,7 @@ import {
   type LucideIcon
 } from 'lucide-react';
 import { isReducedMotion } from '@/lib/motion';
+import { onReducedMotionChange } from '@/hooks/useAppReducedMotion';
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -242,8 +243,11 @@ const AnimatedList = ({
     const ring = ringRef.current;
     if (!root || !viewport || !track || !indicator || !ring) return;
 
-    const reduced =
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches || isReducedMotion();
+    let reduced = isReducedMotion();
+    const stopWatching = onReducedMotionChange(() => {
+      reduced = isReducedMotion();
+      engineRef.current?.sync();
+    });
     const transition =
       'transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms cubic-bezier(0.22, 1, 0.36, 1)';
     const motion = { y: 0, h: 0, vy: 0, vh: 0, ty: 0, th: 0, ready: false };
@@ -498,6 +502,7 @@ const AnimatedList = ({
     engineRef.current = { place, syncRing, updateFades, sync };
 
     return () => {
+      stopWatching();
       cancelAnimationFrame(raf);
       gate?.disconnect();
       resizeObserver.disconnect();

@@ -413,9 +413,7 @@ const Masonry = ({
     if (items.every(item => !needsMeasure(item) || measured[keyOf(item)])) setReady(true);
   }, [measured, ready, items]);
 
-  const reduced = () =>
-    typeof window !== 'undefined' &&
-    ((window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion());
+  const reduced = () => isReducedMotion();
 
   const paint = (id: string, spring: Spring) => {
     const node = nodes.current.get(id);

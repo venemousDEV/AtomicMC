@@ -510,8 +510,7 @@ export default function PixelSnow({
     const up = [createTarget(gl.LINEAR), createTarget(gl.LINEAR)];
 
     const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-    const reduce =
-      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion();
+    const reduce = () => isReducedMotion();
     const colorCache = new Map<string, number[]>();
     const toRgb = (value: string): number[] => {
       const cached = colorCache.get(value);
@@ -536,7 +535,7 @@ export default function PixelSnow({
     const flakes: Flake[] = [];
     const view = { width: 1, height: 1, ratio: 1, pixel: 1, gridWidth: 1, gridHeight: 1 };
     const pointer = { x: 0, y: 0, vx: 0, vy: 0, inside: false, time: 0 };
-    const state = { time: 0, intro: settingsRef.current.intro && !reduce ? 0 : 1, push: 0 };
+    const state = { time: 0, intro: settingsRef.current.intro && !reduce() ? 0 : 1, push: 0 };
     const instances = new Float32Array(MAX_FLAKES * 4);
     let raf = 0;
     let last = 0;
@@ -793,10 +792,10 @@ export default function PixelSnow({
       const s = settingsRef.current;
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
       last = now;
-      const moving = !s.paused && !reduce;
-      if (!s.intro || reduce) state.intro = 1;
+      const moving = !s.paused && !reduce();
+      if (!s.intro || reduce()) state.intro = 1;
       else if (state.intro < 1) state.intro = Math.min(1, state.intro + dt / INTRO_SECONDS);
-      const goal = s.mouseInteraction && pointer.inside && !reduce ? 1 : 0;
+      const goal = s.mouseInteraction && pointer.inside && !reduce() ? 1 : 0;
       state.push += (goal - state.push) * (1 - Math.exp(-dt * (goal ? 6 : 3)));
       pointer.vx *= Math.exp(-dt * 6);
       pointer.vy *= Math.exp(-dt * 6);

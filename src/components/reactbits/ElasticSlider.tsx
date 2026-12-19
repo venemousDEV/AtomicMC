@@ -10,8 +10,8 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode
 } from 'react';
-import { HugeiconsIcon } from '@hugeicons/react';
-import { VolumeHighIcon, VolumeLowIcon } from '@hugeicons/core-free-icons';
+import { isReducedMotion } from '@/lib/motion';
+import { Volume1, Volume2 } from 'lucide-react';
 
 export interface ElasticSliderProps {
   value?: number;
@@ -122,8 +122,7 @@ const decimalsOf = (step: number) => {
 const rubber = (distance: number, limit: number) =>
   limit > 0 ? 2 * (1 / (1 + Math.exp(-distance / limit)) - 0.5) * limit : 0;
 
-const prefersReduced = () =>
-  typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+const prefersReduced = () => isReducedMotion();
 
 let probe: CanvasRenderingContext2D | null = null;
 
@@ -157,8 +156,8 @@ function ElasticSlider({
   onChange,
   onChangeEnd,
   orientation = 'horizontal',
-  leftIcon = <HugeiconsIcon icon={VolumeLowIcon} size={20} strokeWidth={1.75} />,
-  rightIcon = <HugeiconsIcon icon={VolumeHighIcon} size={20} strokeWidth={1.75} />,
+  leftIcon = <Volume1 size={20} strokeWidth={1.75} aria-hidden />,
+  rightIcon = <Volume2 size={20} strokeWidth={1.75} aria-hidden />,
   iconPlacement = 'outside',
   valuePosition = 'top',
   formatValue,

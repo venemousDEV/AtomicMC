@@ -19,6 +19,7 @@ import React, {
   type PointerEvent
 } from 'react';
 import { isReducedMotion } from '@/lib/motion';
+import { onReducedMotionChange } from '@/hooks/useAppReducedMotion';
 export interface SloshGaugeProps {
   value?: number;
   defaultValue?: number;
@@ -363,7 +364,7 @@ const SloshGauge: React.FC<SloshGaugeProps> = ({
       s.last = 0;
     };
     const sync = () => {
-      reduce.current = mq.matches || isReducedMotion();
+      reduce.current = isReducedMotion();
       const { width, height, liquidColor } = live.current;
       water.current?.configure(width, height, liquidColor);
       fill.hidden = !!water.current;
@@ -389,6 +390,7 @@ const SloshGauge: React.FC<SloshGaugeProps> = ({
     el.addEventListener('webglcontextlost', lost);
     el.addEventListener('webglcontextrestored', restore);
     mq.addEventListener('change', sync);
+    const stopWatching = onReducedMotionChange(sync);
     restore();
     say();
     return () => {
@@ -397,6 +399,7 @@ const SloshGauge: React.FC<SloshGaugeProps> = ({
       el.removeEventListener('webglcontextlost', lost);
       el.removeEventListener('webglcontextrestored', restore);
       mq.removeEventListener('change', sync);
+      stopWatching();
       water.current?.dispose();
       water.current = null;
     };

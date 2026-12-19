@@ -11,8 +11,8 @@
 //   position readout and the slider value (e.g. snapshot 3 of 7)
 
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import { AnimatePresence, motion, useReducedMotion, useSpring, useTransform } from 'motion/react';
-import { isReducedMotion } from '@/lib/motion';
+import { AnimatePresence, motion, useSpring, useTransform } from 'motion/react';
+import { useAppReducedMotion } from '@/hooks/useAppReducedMotion';
 
 export interface Chapter {
   title: string;
@@ -97,7 +97,7 @@ export default function ChapterRail({
   const [hover, setHover] = useState<number | null>(null);
   const [focus, setFocus] = useState(false);
   const drag = useRef<number | null>(null);
-  const reduced = useReducedMotion() || isReducedMotion();
+  const reduced = useAppReducedMotion();
   const time = clamp(value ?? local, 0, total);
   const at = (s: number) => parts.reduce((current, c, i) => (c.start <= s ? i : current), 0);
   const index = at(time);

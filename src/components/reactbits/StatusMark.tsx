@@ -7,8 +7,8 @@
 //   `prefers-reduced-motion`
 
 import React, { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
-import { animate, useMotionValue, useReducedMotion } from 'motion/react';
-import { isReducedMotion } from '@/lib/motion';
+import { animate, useMotionValue } from 'motion/react';
+import { useAppReducedMotion } from '@/hooks/useAppReducedMotion';
 
 export type StatusMarkStatus = 'pending' | 'running' | 'done' | 'failed' | 'cancelled';
 
@@ -70,7 +70,7 @@ const StatusMark: React.FC<StatusMarkProps> = ({
   className = '',
   style
 }) => {
-  const reduce = useReducedMotion() || isReducedMotion();
+  const reduce = useAppReducedMotion();
   const r = 10 - strokeWidth / 2;
   const C = 2 * Math.PI * r;
   const P = C / Math.max(1, dashes);

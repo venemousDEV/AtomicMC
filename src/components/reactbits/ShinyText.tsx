@@ -8,9 +8,9 @@
 // - honours the in-app Reduce animations switch alongside
 //   `prefers-reduced-motion` (the text is static when animations are reduced)
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { isReducedMotion, REDUCE_MOTION_CHANGED_EVENT } from '@/lib/motion';
+import { useAppReducedMotion } from '@/hooks/useAppReducedMotion';
 
 type Easing = 'smooth' | 'linear' | 'snappy';
 type Trigger = 'loop' | 'hover' | 'view';
@@ -127,7 +127,7 @@ const ShinyText = ({
   const rootRef = useRef<HTMLSpanElement>(null);
   const settingsRef = useRef<Settings | null>(null);
   const syncRef = useRef<(() => void) | null>(null);
-  const [reduced, setReduced] = useState(() => isReducedMotion());
+  const reduced = useAppReducedMotion();
   const content = children ?? text;
 
   settingsRef.current = {
@@ -148,19 +148,6 @@ const ShinyText = ({
     disabled
   };
 
-  // Follow the OS setting and the in-app Reduce animations switch.
-  useEffect(() => {
-    const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    const update = () => setReduced(Boolean(media?.matches) || isReducedMotion());
-    update();
-    media?.addEventListener?.('change', update);
-    window.addEventListener(REDUCE_MOTION_CHANGED_EVENT, update);
-    return () => {
-      media?.removeEventListener?.('change', update);
-      window.removeEventListener(REDUCE_MOTION_CHANGED_EVENT, update);
-    };
-  }, []);
-
   useEffect(() => {
     syncRef.current?.();
   });
@@ -169,7 +156,7 @@ const ShinyText = ({
     const root = rootRef.current;
     if (!root) return undefined;
 
-    const reduce = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) || reduced;
+    const reduce = reduced;
     const state = {
       pos: null as number | null,
       vel: 0,

@@ -8,8 +8,8 @@
 //   alongside `prefers-reduced-motion`
 
 import React, { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { animate, motion, useMotionValue, useReducedMotion, useTransform, type MotionValue } from 'motion/react';
-import { isReducedMotion } from '@/lib/motion';
+import { animate, motion, useMotionValue, useTransform, type MotionValue } from 'motion/react';
+import { useAppReducedMotion } from '@/hooks/useAppReducedMotion';
 
 export type RubberSegmentSize = 'sm' | 'md' | 'lg';
 export type RubberSegmentItem = string | { value: string; label: ReactNode; icon?: ReactNode };
@@ -117,7 +117,7 @@ const RubberSegment: React.FC<RubberSegmentProps> = ({
     0,
     list.findIndex(item => item.value === current)
   );
-  const reduce = useReducedMotion() || isReducedMotion();
+  const reduce = useAppReducedMotion();
 
   const trackRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);

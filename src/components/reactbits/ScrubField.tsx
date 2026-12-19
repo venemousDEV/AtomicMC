@@ -14,11 +14,10 @@ import {
   useMotionTemplate,
   useMotionValue,
   useMotionValueEvent,
-  useReducedMotion,
   useTransform,
   type MotionStyle
 } from 'motion/react';
-import { isReducedMotion } from '@/lib/motion';
+import { useAppReducedMotion } from '@/hooks/useAppReducedMotion';
 
 export type ScrubFieldSize = 'sm' | 'md' | 'lg';
 
@@ -115,7 +114,7 @@ const ScrubField: React.FC<ScrubFieldProps> = ({
   className = ''
 }) => {
   const id = useId();
-  const reduce = useReducedMotion() || isReducedMotion();
+  const reduce = useAppReducedMotion();
   const controlled = valueProp !== undefined;
   const [value, setValue] = useState<number>(controlled ? (valueProp as number) : defaultValue);
   const [dragging, setDragging] = useState(false);

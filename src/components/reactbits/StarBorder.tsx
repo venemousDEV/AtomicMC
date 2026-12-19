@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import React, { useEffect, useRef } from 'react';
+import { isReducedMotion } from '@/lib/motion';
 
 export type StarBorderTheme = 'dark' | 'light';
 
@@ -248,7 +249,7 @@ const StarBorder = <T extends React.ElementType = 'button'>({
     const ctx = canvas?.getContext('2d');
     if (!root || !canvas || !ctx) return undefined;
 
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const reduce = () => isReducedMotion();
     const point: Point = { x: 0, y: 0, nx: 0, ny: -1 };
     const state = {
       width: 0,
@@ -494,7 +495,7 @@ const StarBorder = <T extends React.ElementType = 'button'>({
       const total = shape.total;
       const spacing = total / s.stars;
       const engaged = state.hovered || state.focused;
-      const cruise = reduce ? 0 : (s.direction * total) / s.duration;
+      const cruise = reduce() ? 0 : (s.direction * total) / s.duration;
 
       const revealTarget = s.hover === 'reveal' && !engaged ? 0 : 1;
       state.reveal += (revealTarget - state.reveal) * (1 - Math.exp(-dt / (revealTarget > state.reveal ? 0.16 : 0.45)));
@@ -514,7 +515,7 @@ const StarBorder = <T extends React.ElementType = 'button'>({
       state.phase = wrap(state.phase + state.velocity * dt + extra, total);
 
       const pace = Math.abs(state.motion) / Math.max(1, Math.abs(total / s.duration));
-      if (s.sparkle && !reduce && state.reveal > 0.05) {
+      if (s.sparkle && !reduce() && state.reveal > 0.05) {
         state.emit += dt * (2 + 6 * Math.min(2, pace)) * s.stars;
         while (state.emit > 1) {
           state.emit -= 1;
@@ -564,7 +565,7 @@ const StarBorder = <T extends React.ElementType = 'button'>({
         state.phase = project(shapeFor(s), state.pointerX - s.thickness / 2, state.pointerY - s.thickness / 2);
         state.velocity = 0;
       }
-      if (s.hover === 'lap' && state.lap < 0 && !reduce) state.lap = 0;
+      if (s.hover === 'lap' && state.lap < 0 && !reduce()) state.lap = 0;
       wake();
     };
     const onLeave = () => {
@@ -589,7 +590,7 @@ const StarBorder = <T extends React.ElementType = 'button'>({
     };
     const onFocus = () => {
       state.focused = root.matches(':focus-visible');
-      if (state.focused && settingsRef.current.hover === 'lap' && state.lap < 0 && !reduce) state.lap = 0;
+      if (state.focused && settingsRef.current.hover === 'lap' && state.lap < 0 && !reduce()) state.lap = 0;
       wake();
     };
     const onBlur = () => {

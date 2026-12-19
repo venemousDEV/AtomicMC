@@ -31,26 +31,12 @@ import {
   animate,
   motion,
   useMotionValue,
-  useReducedMotion,
   useSpring,
   useTransform,
   type MotionStyle,
   type Variants
 } from 'motion/react';
-import { REDUCE_MOTION_CHANGED_EVENT, isReducedMotion } from '@/lib/motion';
-
-/** OS preference plus the launcher's own Reduce animations switch. */
-const useAppReducedMotion = (): boolean => {
-  const system = useReducedMotion();
-  const [app, setApp] = useState(() => (typeof window === 'undefined' ? false : isReducedMotion()));
-  useEffect(() => {
-    const sync = () => setApp(isReducedMotion());
-    sync();
-    window.addEventListener(REDUCE_MOTION_CHANGED_EVENT, sync);
-    return () => window.removeEventListener(REDUCE_MOTION_CHANGED_EVENT, sync);
-  }, []);
-  return Boolean(system) || app;
-};
+import { useAppReducedMotion } from '@/hooks/useAppReducedMotion';
 
 export type WarmTooltipSide = 'top' | 'bottom' | 'left' | 'right';
 export type WarmTooltipSize = 'sm' | 'md' | 'lg';

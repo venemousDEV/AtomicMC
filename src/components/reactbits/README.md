@@ -24,10 +24,12 @@ the real UI and the second is a demo in `src/pages/DevComponentsPage.tsx`.
 New dependencies used by this wave: `motion` (WarmTooltip, JellyRadio,
 RubberSegment, WakeSlider, ScrubField, StatusMark, SwipeToast, DecryptedText,
 ChapterRail, TimeWheel, FlipCard), `three` +
-`@react-three/fiber` + `@react-three/drei` (ModelViewer) and, for the
-dev-only gallery component only, `@hugeicons/react` +
-`@hugeicons/core-free-icons` (ElasticSlider). Everything in the real UI uses
-Lucide icons; `gsap` is not used.
+`@react-three/fiber` + `@react-three/drei` (ModelViewer). Every component,
+live or dev-only, uses Lucide icons; `@hugeicons/*` and `gsap` are not used.
+Reduced motion is read through `useAppReducedMotion` / `onReducedMotionChange`
+(`src/hooks/useAppReducedMotion.ts`), so the in-app "Reduce animations"
+switch (which also overrides the Windows setting) and live changes to either
+are respected while a component stays mounted.
 
 ### Phase 1 — Shell and navigation
 
@@ -65,7 +67,7 @@ Lucide icons; `gsap` is not used.
 | `RubberSegment.tsx` | https://reactbits.dev/r/RubberSegment-TS-TW | Token defaults for track, thumb and ink; no inset shadow, letter spacing or press scale; no momentum overshoot; honours the in-app Reduce animations switch. | The From scratch / Import source switch at the top of the New instance page (`NewInstanceSourceList.tsx`). |
 | `LogoLoop.tsx` | https://reactbits.dev/r/LogoLoop-TS-TW | No letter spacing, `will-change` or native title tooltips on logo images; fade-out mask is off in usage (`fadeOut={false}`); honours the in-app Reduce animations switch (the loop holds still). | The supported mod loader names on the Welcome step (`SetupWelcomeStep.tsx`). |
 | `PixelSnow.tsx` | https://reactbits.dev/r/PixelSnow-TS-TW | `color` accepts `var(--token)` values resolved before going to WebGL; honours the in-app Reduce animations switch alongside `prefers-reduced-motion`; a `paused` prop holds the simulation still without restarting it. | The Welcome step backdrop only (`SetupWelcomeStep.tsx`); paused when Reduce animations is on. |
-| `ElasticSlider.tsx` | https://reactbits.dev/r/ElasticSlider-TS-TW | None (gallery demo only). | Dev gallery alternate for WakeSlider; not used in the launcher UI. |
+| `ElasticSlider.tsx` | https://reactbits.dev/r/ElasticSlider-TS-TW | Lucide volume icons instead of Hugeicons; honours the in-app Reduce animations switch. Gallery demo only. | Dev gallery alternate for WakeSlider; not used in the launcher UI. |
 | `DotGrid.tsx` | https://reactbits.dev/r/DotGrid-TS-TW | None (gallery demo only). | Dev gallery alternate for PixelSnow; not used in the launcher UI. |
 
 ### Phase 4 — Mods, downloads and notifications
@@ -96,7 +98,7 @@ Lucide icons; `gsap` is not used.
 
 | File | Source | Local changes | Used by |
 | --- | --- | --- | --- |
-| `ModelViewer.tsx` | https://reactbits.dev/r/ModelViewer-TS-TW | `environment` HDRI presets (remote downloads) and `ContactShadows` blur plane removed; flat lights only; `hoverTilt`, `float` and `intro` default to off; honours the in-app Reduce animations switch alongside `prefers-reduced-motion` (no auto-rotation or intro, instant reset/zoom); new `skinUrl`/`skinModel` mode builds a blocky 3D player from a Minecraft skin PNG (lit Lambert materials with a key and fill light so faces shade, nearest-neighbour pixels, cutout overlay layers, legacy 64x32 mirroring); new `fallback` node shown when WebGL2 is unavailable. | The front of each Skins card (`SkinCard.tsx`), rendering the skin PNG read from the library as a slowly turning 3D player; the flat canvas drawing is its fallback. |
+| `ModelViewer.tsx` | https://reactbits.dev/r/ModelViewer-TS-TW | `environment` HDRI presets (remote downloads) and `ContactShadows` blur plane removed; flat lights only; `hoverTilt`, `float` and `intro` default to off; honours the in-app Reduce animations switch alongside `prefers-reduced-motion` (no auto-rotation or intro, instant reset/zoom); new `skinUrl`/`skinModel` mode builds a blocky 3D player from a Minecraft skin PNG (lit Lambert materials with a key and fill light so faces shade, nearest-neighbour pixels, cutout overlay layers, legacy 64x32 mirroring); new `fallback` node shown when WebGL2 is unavailable. | The Skins card (`SkinCard.tsx`) mounts it lazily (its own 1 MB chunk) only while the card is hovered or focused and not flipped, rendering the skin PNG as a slowly turning 3D player; the flat canvas drawing is shown otherwise and is its fallback. |
 | `FlipCard.tsx` | https://reactbits.dev/r/FlipCard-TS-TW | Token defaults (`--card`, `--foreground`) and hairline borders instead of inset shadows; no drop shadow, blur, glare, tilt or hover scale; springs replaced by a 300ms ease-out tween; honours the in-app Reduce animations switch (instant opacity swap, no dragging); `width`/`height` accept CSS lengths. | Each Skins card in `SkinCard.tsx`: clicking the preview flips it to show the skin name, model, date added and which accounts use it. |
 | `ProfileCard.tsx` | https://reactbits.dev/r/ProfileCard-TS-TW | Rebuilt as a compact horizontal account card: pixel-art player head tile on the left, name / kind / details on the right, optional Lucide action button; flat token surfaces (`--card`, `--foreground`, `--border`, `--muted`); foil, glare, grain, gradient scrim, card tilt/parallax springs, shadows and blur removed, and letter spacing dropped. | The live account preview in the "Add offline account" slide-over (`AddOfflineAccountSlideOver.tsx`), showing the token-coloured pixel face as the username is typed. (The account rows and sidebar show the assigned skin's head through `AccountAvatar`.) |
 | `ShinyText.tsx` | https://reactbits.dev/r/ShinyText-TS-TW | Token defaults (`--foreground`, `--primary`); colour inputs accept `var(--token)` values resolved through the computed style; the blurred glow copy is removed; honours the in-app Reduce animations switch alongside `prefers-reduced-motion` (static text). | The "Version X is available" notice on the About page (`AboutPage.tsx`), sweeping once when it appears. |

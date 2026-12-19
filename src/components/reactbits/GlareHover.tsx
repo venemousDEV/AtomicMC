@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { isReducedMotion } from '@/lib/motion';
 
 type Variant = 'streak' | 'twin' | 'sheen';
 type Mode = 'hover' | 'follow' | 'loop' | 'click';
@@ -114,7 +115,7 @@ const GlareHover = ({
     const glare = glareRef.current;
     if (!root || !glare) return;
 
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = () => isReducedMotion();
     const geometry = { band: 0, reach: 0, ux: 0, uy: -1, angle: 0 };
     const state = {
       pos: 0,
@@ -193,7 +194,7 @@ const GlareHover = ({
     };
 
     const sweep = (sign: number) => {
-      if (reduced || !geometry.reach) return;
+      if (reduced() || !geometry.reach) return;
       const end = sign * geometry.reach;
       const from = state.sweep || Math.abs(state.pos) < geometry.reach ? state.pos : -end;
       if (from === end) return;
@@ -226,7 +227,7 @@ const GlareHover = ({
           state.pos = Math.max(-geometry.reach, Math.min(geometry.reach, along(event)));
           state.velocity = 0;
         }
-        state.presenceTarget = reduced ? 0 : 1;
+        state.presenceTarget = reduced() ? 0 : 1;
         follow(event);
       }
     };
@@ -253,7 +254,7 @@ const GlareHover = ({
 
     const schedule = () => {
       window.clearTimeout(timer);
-      if (mode !== 'loop' || reduced) return;
+      if (mode !== 'loop' || reduced()) return;
       timer = window.setTimeout(
         () => {
           if (state.visible && !document.hidden) sweep(1);

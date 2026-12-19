@@ -24,11 +24,10 @@ import {
   motion,
   useMotionValue,
   useMotionValueEvent,
-  useReducedMotion,
   useTransform,
   type MotionValue
 } from 'motion/react';
-import { isReducedMotion } from '@/lib/motion';
+import { useAppReducedMotion } from '@/hooks/useAppReducedMotion';
 
 export interface TimeWheelProps {
   value?: string;
@@ -190,7 +189,7 @@ function Wheel({
   disabled,
   bounded = false
 }: WheelProps) {
-  const reduced = useReducedMotion() || isReducedMotion();
+  const reduced = useAppReducedMotion();
   const root = useRef<HTMLDivElement>(null);
   const position = useMotionValue(index);
   const [center, setCenter] = useState(index);

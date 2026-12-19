@@ -87,9 +87,7 @@ const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffec
 
 const isSpace = (char: string) => /\s/.test(char);
 
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' &&
-  ((window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion());
+const prefersReducedMotion = () => isReducedMotion();
 
 const glyphWidths = new Map<string, Map<string, number>>();
 let measureContext: CanvasRenderingContext2D | null = null;

@@ -309,8 +309,7 @@ const SpecularButton = ({
     gl.bindVertexArray(null);
 
     const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-    const reduce =
-      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion();
+    const reduce = () => isReducedMotion();
     const colors = new Map<string, number[]>();
     const view = { width: 1, height: 1, ratio: 1 };
     const pointer = { x: 0, y: 0, known: false };
@@ -397,7 +396,7 @@ const SpecularButton = ({
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
       last = now;
       const target = aim(s);
-      const spinning = s.autoAnimate && !reduce;
+      const spinning = s.autoAnimate && !reduce();
       const steering = !!target && target.near > 0;
       if (!state.ready) {
         state.spot = restSpot(s);

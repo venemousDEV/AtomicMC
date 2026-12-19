@@ -217,8 +217,7 @@ const TiltedCard = ({
     const body = bodyRef.current;
     if (!figure || !body) return;
 
-    const reduced =
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches || isReducedMotion();
+    const reduced = () => isReducedMotion();
     const coarse = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
     const state = {
       rx: 0,
@@ -252,7 +251,7 @@ const TiltedCard = ({
     let last = 0;
     let visible = true;
 
-    if (settingsRef.current.intro && !reduced) {
+    if (settingsRef.current.intro && !reduced()) {
       entered = false;
       opacity = 0;
       state.rx = 16;
@@ -268,7 +267,7 @@ const TiltedCard = ({
       time += dt;
       let busy = false;
 
-      const amplitude = s.amplitude * (reduced ? 0.3 : 1);
+      const amplitude = s.amplitude * (reduced() ? 0.3 : 1);
       const hovering = pointer.inside && pointer.mouse;
       const touching = press.active && !pointer.mouse;
       const following = hovering || touching || (s.trackWindow && pointer.seen && !coarse);
@@ -283,7 +282,7 @@ const TiltedCard = ({
         tilt.baseGamma += (tilt.gamma - tilt.baseGamma) * (1 - Math.exp(-dt / 4));
         tilt.baseBeta += (tilt.beta - tilt.baseBeta) * (1 - Math.exp(-dt / 4));
         busy = true;
-      } else if (s.floating && !reduced && visible) {
+      } else if (s.floating && !reduced() && visible) {
         inputX = 0.32 * Math.sin(time * 0.62) + 0.12 * Math.sin(time * 1.31 + 0.7);
         inputY = 0.26 * Math.sin(time * 0.83 + 1.9) + 0.1 * Math.sin(time * 1.57);
         busy = true;
@@ -297,20 +296,20 @@ const TiltedCard = ({
       const lifted = hovering || touching || focused ? 1 : 0;
 
       if (!entered && introAt >= 0 && now >= introAt) entered = true;
-      const settle = entered || !s.intro || reduced;
+      const settle = entered || !s.intro || reduced();
       busy = step(state, 'rx', settle ? -inputY * amplitude * sign : state.rx, omega, zeta, dt) || busy;
       busy = step(state, 'ry', settle ? inputX * amplitude * sign : state.ry, omega, zeta, dt) || busy;
       busy =
         step(
           state,
           'ty',
-          settle ? (s.floating && !following && !reduced ? -4 * Math.sin(time * 0.9) : 0) : state.ty,
+          settle ? (s.floating && !following && !reduced() ? -4 * Math.sin(time * 0.9) : 0) : state.ty,
           omega * 0.8,
           0.9,
           dt
         ) || busy;
       busy = step(state, 'lift', lifted, omega, Math.max(zeta, 0.85), dt) || busy;
-      busy = step(state, 'flip', s.flipped ? 180 : 0, reduced ? 18 : 9.5, 0.72, dt) || busy;
+      busy = step(state, 'flip', s.flipped ? 180 : 0, reduced() ? 18 : 9.5, 0.72, dt) || busy;
       busy = step(state, 'press', press.active && !press.moved && s.interactive ? 1 : 0, 26, 0.8, dt) || busy;
       if (settle && opacity < 1) {
         opacity = Math.min(1, opacity + dt / 0.45);
@@ -346,7 +345,7 @@ const TiltedCard = ({
         state.tyy += (pointer.y - state.tyy) * follow;
         if (Math.abs(pointer.x - state.tx) + Math.abs(pointer.y - state.tyy) > 0.2) busy = true;
         pointer.vx *= Math.exp(-dt / 0.08);
-        busy = step(state, 'tip', reduced ? 0 : clamp(-pointer.vx * 0.012, -14, 14), 18, 0.62, dt) || busy;
+        busy = step(state, 'tip', reduced() ? 0 : clamp(-pointer.vx * 0.012, -14, 14), 18, 0.62, dt) || busy;
         caption.style.transform = `translate3d(${state.tx.toFixed(1)}px, ${state.tyy.toFixed(1)}px, 0) rotate(${state.tip.toFixed(2)}deg)`;
         caption.style.opacity = Math.max(0, state.shown).toFixed(3);
       }

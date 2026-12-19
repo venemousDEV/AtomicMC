@@ -231,8 +231,7 @@ export default function PixelCard({
     if (!container || !canvas) return undefined;
     const ctx = canvas.getContext('2d');
     if (!ctx) return undefined;
-    const reduce =
-      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion();
+    const reduce = () => isReducedMotion();
 
     const state = {
       alive: true,
@@ -381,9 +380,9 @@ export default function PixelCard({
       const exitStep = state.dt / EXIT;
       for (let i = 0; i < state.count; i++) {
         const current = state.presence[i];
-        const ready = elapsed >= state.delay[i] || reduce;
+        const ready = elapsed >= state.delay[i] || reduce();
         const target = state.active ? (ready ? 1 : 0) : ready ? 0 : current;
-        if (reduce) state.presence[i] = target;
+        if (reduce()) state.presence[i] = target;
         else if (target > current) state.presence[i] = Math.min(1, current + appearStep);
         else if (target < current) state.presence[i] = Math.max(0, current - exitStep);
         presenceSum += state.presence[i];
@@ -407,7 +406,7 @@ export default function PixelCard({
       const spotRadius = Math.min(width, height) * 0.38 + 30;
       const spotStrength = s.spotlight * state.spotPower;
       const pulses = state.pulses;
-      const twinkle = reduce ? 0 : smoothstep(0, 100, s.speed) > 0 ? 1 : 0;
+      const twinkle = reduce() ? 0 : smoothstep(0, 100, s.speed) > 0 ? 1 : 0;
       const frequency = (s.speed / 35) * 1.35;
 
       for (let color = 0; color < s.colors.length; color++) {
@@ -490,7 +489,7 @@ export default function PixelCard({
         setActiveState(false);
       }
 
-      const want = state.hovering && !reduce ? 1 : 0;
+      const want = state.hovering && !reduce() ? 1 : 0;
       state.spotPower += (want - state.spotPower) * (1 - Math.exp(-(want ? 6 : 3) * dt));
       const stiffness = 120;
       const damping = 2 * Math.sqrt(stiffness) * 0.9;
@@ -571,7 +570,7 @@ export default function PixelCard({
       } else if (!state.active) {
         setActiveState(true, x, y);
       }
-      if (settingsRef.current.clickPulse && !reduce && state.active) {
+      if (settingsRef.current.clickPulse && !reduce() && state.active) {
         state.pulses.push({ x, y, radius: 0, power: 1 });
       }
       wake();
@@ -629,7 +628,7 @@ export default function PixelCard({
     const visibility = new IntersectionObserver(entries => {
       state.visible = entries.some(entry => entry.isIntersecting);
       const s = settingsRef.current;
-      if (state.visible && !introStarted && (s.trigger === 'always' || (s.intro && !reduce))) {
+      if (state.visible && !introStarted && (s.trigger === 'always' || (s.intro && !reduce()))) {
         introStarted = true;
         build();
         state.introAt = state.time + s.introDelay / 1000;

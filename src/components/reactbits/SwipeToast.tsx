@@ -10,9 +10,9 @@
 //   puts a countdown FuseButton there for Undo toasts)
 
 import React, { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
+import { animate, motion, useMotionValue, useTransform } from 'motion/react';
 import { X } from 'lucide-react';
-import { isReducedMotion } from '@/lib/motion';
+import { useAppReducedMotion } from '@/hooks/useAppReducedMotion';
 
 export type SwipeToastCloseReason = 'timeout' | 'swipe' | 'action' | 'close' | 'escape' | 'programmatic';
 export type SwipeToastFuse = 'bottom' | 'top' | 'none';
@@ -104,7 +104,7 @@ const SwipeToast: React.FC<SwipeToastProps> = ({
   dismissible = true,
   className = ''
 }) => {
-  const reduce = useReducedMotion() || isReducedMotion();
+  const reduce = useAppReducedMotion();
   const [phase, setPhase] = useState<SwipeToastPhase>('open');
   const [instant, setInstant] = useState(false);
   const [mounted, setMounted] = useState(HAS_STARTING_STYLE);

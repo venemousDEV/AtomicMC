@@ -331,7 +331,7 @@ const PillNav = ({
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
-    const reduce = (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion();
+    const reduce = () => isReducedMotion();
     const state = {
       x0: 0,
       x1: 0,
@@ -348,7 +348,7 @@ const PillNav = ({
       focus: false,
       sliding: false,
       pressing: false,
-      waiting: slideRef.current && !reduce
+      waiting: slideRef.current && !reduce()
     };
     slideRef.current = false;
     const rects: { left: number; width: number }[] = [];
@@ -440,7 +440,7 @@ const PillNav = ({
           state.v1 = 0;
           state.pop = 0.9;
         }
-        if (reduce) {
+        if (reduce()) {
           state.x0 = t0;
           state.x1 = t1;
           state.v0 = 0;
@@ -460,7 +460,7 @@ const PillNav = ({
             state.x1 += state.v1 * h;
           }
         }
-        state.alpha += (1 - state.alpha) * (reduce ? 1 : 1 - Math.exp(-dt / 0.06));
+        state.alpha += (1 - state.alpha) * (reduce() ? 1 : 1 - Math.exp(-dt / 0.06));
         busy =
           Math.abs(state.x0 - t0) > 0.05 ||
           Math.abs(state.x1 - t1) > 0.05 ||
@@ -469,16 +469,16 @@ const PillNav = ({
           state.alpha < 0.999;
         if (!busy) state.sliding = false;
       } else {
-        state.alpha += (0 - state.alpha) * (reduce ? 1 : 1 - Math.exp(-dt / 0.07));
+        state.alpha += (0 - state.alpha) * (reduce() ? 1 : 1 - Math.exp(-dt / 0.07));
         if (state.alpha > 0.002) busy = true;
         else state.alpha = 0;
       }
 
-      state.pop += (1 - state.pop) * (reduce ? 1 : 1 - Math.exp(-dt / 0.09));
+      state.pop += (1 - state.pop) * (reduce() ? 1 : 1 - Math.exp(-dt / 0.09));
       if (Math.abs(1 - state.pop) > 0.001) busy = true;
 
       const pressTarget = state.pressing ? 0.95 : 1;
-      if (reduce) {
+      if (reduce()) {
         state.press = pressTarget;
         state.pressVelocity = 0;
       } else {
@@ -494,7 +494,7 @@ const PillNav = ({
           state.dotX = center;
           state.dotVelocity = 0;
         }
-        if (reduce) {
+        if (reduce()) {
           state.dotX = center;
           state.dotVelocity = 0;
         } else {
@@ -507,11 +507,11 @@ const PillNav = ({
             state.dotX += state.dotVelocity * h;
           }
         }
-        state.dotAlpha += (1 - state.dotAlpha) * (reduce ? 1 : 1 - Math.exp(-dt / 0.1));
+        state.dotAlpha += (1 - state.dotAlpha) * (reduce() ? 1 : 1 - Math.exp(-dt / 0.1));
         if (Math.abs(state.dotX - center) > 0.05 || Math.abs(state.dotVelocity) > 0.5 || state.dotAlpha < 0.999)
           busy = true;
       } else {
-        state.dotAlpha += (0 - state.dotAlpha) * (reduce ? 1 : 1 - Math.exp(-dt / 0.1));
+        state.dotAlpha += (0 - state.dotAlpha) * (reduce() ? 1 : 1 - Math.exp(-dt / 0.1));
         if (state.dotAlpha > 0.002) busy = true;
         else state.dotAlpha = 0;
       }
@@ -656,7 +656,7 @@ const PillNav = ({
     if (pendingRef.current !== null && pendingRef.current !== collapsed) return;
     pendingRef.current = null;
     introRef.current = false;
-    if ((window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion()) return;
+    if (isReducedMotion()) return;
     const pop = (element: HTMLElement | null, delay: number) =>
       element?.animate(
         [
@@ -703,7 +703,7 @@ const PillNav = ({
     const panel = panelRef.current;
     const root = rootRef.current;
     if (!panel || !root) return undefined;
-    const reduce = (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion();
+    const reduce = () => isReducedMotion();
     const width = panel.offsetWidth;
     const height = panel.offsetHeight;
     const header = joined ? root.offsetHeight : (toggleRef.current?.offsetHeight ?? 44);
@@ -714,7 +714,7 @@ const PillNav = ({
     const rows = panel.querySelectorAll('li');
     const running: Animation[] = [];
     if (open) {
-      if (reduce) return undefined;
+      if (reduce()) return undefined;
       running.push(panel.animate([{ clipPath: start }, { clipPath: end }], { duration: 560, easing: EASE_OUT }));
       rows.forEach((row, index) => {
         running.push(
@@ -728,7 +728,7 @@ const PillNav = ({
         );
       });
     } else {
-      if (reduce) {
+      if (reduce()) {
         setPanelShown(false);
         return undefined;
       }
@@ -774,7 +774,7 @@ const PillNav = ({
   const spin = (event: ReactPointerEvent) => {
     const mark = markRef.current;
     if (!mark || event.pointerType === 'touch' || mark.getAnimations().length) return;
-    if ((window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion()) return;
+    if (isReducedMotion()) return;
     mark.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], {
       duration: 900,
       easing: 'cubic-bezier(0.65, 0, 0.25, 1)'

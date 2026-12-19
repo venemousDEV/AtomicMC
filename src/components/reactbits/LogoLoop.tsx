@@ -8,6 +8,7 @@
 
 import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isReducedMotion } from '@/lib/motion';
+import { onReducedMotionChange } from '@/hooks/useAppReducedMotion';
 
 export type LogoItem =
   | {
@@ -265,7 +266,6 @@ const createEngine = (
   config: React.MutableRefObject<LoopConfig>,
   setLayout: (layout: LoopLayout) => void
 ) => {
-  const query = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const st: EngineState = {
     offset: 0,
     velocity: 0,
@@ -304,7 +304,7 @@ const createEngine = (
     active: null,
     raf: 0,
     last: 0,
-    reduced: !!query?.matches || isReducedMotion(),
+    reduced: isReducedMotion(),
     destroyed: false
   };
 
@@ -983,7 +983,7 @@ const createEngine = (
   };
 
   const onMotion = () => {
-    st.reduced = !!query?.matches || isReducedMotion();
+    st.reduced = isReducedMotion();
     wake();
   };
 
@@ -1000,7 +1000,7 @@ const createEngine = (
   root.addEventListener('focusout', onFocusOut);
   root.addEventListener('scroll', onRootScroll);
   window.addEventListener('scroll', onScroll, { passive: true });
-  query?.addEventListener?.('change', onMotion);
+  const stopWatching = onReducedMotionChange(onMotion);
 
   let resizeObserver: ResizeObserver | null = null;
   const observed = new Set<Element>();
@@ -1068,7 +1068,7 @@ const createEngine = (
     window.removeEventListener('scroll', onScroll);
     window.removeEventListener('resize', refresh);
     document.removeEventListener('visibilitychange', onVisibility);
-    query?.removeEventListener?.('change', onMotion);
+    stopWatching();
     resizeObserver?.disconnect();
     intersection?.disconnect();
   };

@@ -124,8 +124,7 @@ function PixelTransition({
     probe.width = 1;
     probe.height = 1;
     const probeCtx = probe.getContext('2d', { willReadFrequently: true });
-    const reduce =
-      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion();
+    const reduce = () => isReducedMotion();
     const state = {
       progress: 0,
       base: initialRef.current,
@@ -274,7 +273,7 @@ function PixelTransition({
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
       last = now;
       const aim = state.goal === state.base ? 0 : 1;
-      const step = reduce ? 1 : dt / (2 * s.duration);
+      const step = reduce() ? 1 : dt / (2 * s.duration);
       state.progress =
         aim > state.progress ? Math.min(aim, state.progress + step) : Math.max(aim, state.progress - step);
       const settled = state.progress === aim;

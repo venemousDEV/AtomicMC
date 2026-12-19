@@ -8,8 +8,8 @@
 //   `prefers-reduced-motion`
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { frame, useMotionValue, useMotionValueEvent, useReducedMotion, useSpring, useVelocity } from 'motion/react';
-import { isReducedMotion } from '@/lib/motion';
+import { frame, useMotionValue, useMotionValueEvent, useSpring, useVelocity } from 'motion/react';
+import { useAppReducedMotion } from '@/hooks/useAppReducedMotion';
 
 const SETTLE = 9.23;
 const FULL_SPEED = 320;
@@ -81,7 +81,7 @@ const WakeSlider: React.FC<WakeSliderProps> = ({
   const [inner, setInner] = useState(defaultValue);
   const value = clamp(valueProp ?? inner, min, max);
   const pct = toPct(value, min, max);
-  const reduce = useReducedMotion() || isReducedMotion();
+  const reduce = useAppReducedMotion();
   const format = formatValue ?? String;
   const rest = clamp(restHeight, 1, height);
 

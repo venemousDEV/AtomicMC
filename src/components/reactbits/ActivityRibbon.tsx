@@ -17,6 +17,7 @@ import {
   type PointerEvent
 } from 'react';
 import { isReducedMotion } from '@/lib/motion';
+import { onReducedMotionChange } from '@/hooks/useAppReducedMotion';
 
 export type ActivityPoint = { label: string; value: number };
 export interface ActivityRibbonProps {
@@ -56,7 +57,6 @@ function Readout({ text, index, measure }: { text: string; index: number; measur
   const start = useRef(() => {});
 
   useLayoutEffect(() => {
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     const wheel = { from: target.current, to: target.current, direction: 1, position: 0, velocity: 0 };
     let frame = 0;
     let last = 0;
@@ -97,7 +97,7 @@ function Readout({ text, index, measure }: { text: string; index: number; measur
     }
     start.current = () => {
       const next = target.current;
-      if (reduced.matches || isReducedMotion()) {
+      if (isReducedMotion()) {
         settle();
         return;
       }
@@ -114,10 +114,10 @@ function Readout({ text, index, measure }: { text: string; index: number; measur
       last = performance.now();
       frame = requestAnimationFrame(tick);
     };
-    reduced.addEventListener('change', settle);
+    const stopWatching = onReducedMotionChange(() => settle());
     return () => {
       cancelAnimationFrame(frame);
-      reduced.removeEventListener('change', settle);
+      stopWatching();
     };
   }, []);
   useLayoutEffect(() => {
@@ -269,7 +269,7 @@ export default function ActivityRibbon({
   useEffect(() => {
     const el = plot.current;
     if (!el) return;
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches || isReducedMotion();
+    const still = isReducedMotion();
     const from = progress.current;
     const duration = still ? 0 : Math.min(200, 100 + Math.abs(from - fraction) * 300);
     let frame = 0;

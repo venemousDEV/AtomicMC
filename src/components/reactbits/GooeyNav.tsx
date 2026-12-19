@@ -9,6 +9,7 @@ import {
   type MouseEvent,
   type ReactNode
 } from 'react';
+import { isReducedMotion } from '@/lib/motion';
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -378,7 +379,7 @@ const GooeyNav = ({
     const fallback = fallbackRef.current;
     if (!stage || !canvas || !list || !overlay || !fallback) return;
 
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = () => isReducedMotion();
     const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
     const pipeline = gl ? build(gl) : null;
     fallback.style.display = pipeline ? 'none' : 'block';
@@ -700,7 +701,7 @@ const GooeyNav = ({
         }
       }
 
-      const zeta = reduced ? 1 : 1 - 0.72 * clamp01(s.wobble);
+      const zeta = reduced() ? 1 : 1 - 0.72 * clamp01(s.wobble);
       const omega = 26;
       const steps = Math.max(1, Math.ceil(dt / (1 / 240)));
       const h = dt / steps;
@@ -767,7 +768,7 @@ const GooeyNav = ({
 
     const go = (index: number, animate: boolean) => {
       if (index === target) return;
-      if (!rects[index] || !animate || reduced || target < 0) {
+      if (!rects[index] || !animate || reduced() || target < 0) {
         settle(index);
         return;
       }

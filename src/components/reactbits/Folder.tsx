@@ -730,8 +730,8 @@ const Folder = ({
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
-    const reduce =
-      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion();
+    const reduce = () => isReducedMotion();
+      
 
     const spring = (value: number): Spring => ({ value, velocity: 0 });
     const state: EngineState = {
@@ -812,7 +812,7 @@ const Folder = ({
     };
 
     const integrate = (item: Spring, target: number, omega: number, zeta: number, dt: number) => {
-      if (reduce) {
+      if (reduce()) {
         item.value = target;
         item.velocity = 0;
         return false;
@@ -941,7 +941,7 @@ const Folder = ({
       const time = now / 1000;
       const dt = state.last ? Math.min(0.05, (now - state.last) / 1000) : 1 / 60;
       state.last = now;
-      const zeta = reduce ? 1 : 1 - 0.72 * s.bounce;
+      const zeta = reduce() ? 1 : 1 - 0.72 * s.bounce;
       const frontOmega = TAU * (geometry.book ? 1.55 : 2) * s.speed;
       const itemOmega = TAU * 2.1 * s.speed;
       const soft = TAU * 1.6 * s.speed;
@@ -988,7 +988,7 @@ const Folder = ({
       state.appear = 1 - (1 - appear) ** 3;
 
       const closing = state.previous === 'open' && phase !== 'open';
-      const frontDelay = closing && !reduce ? ((geometry.book ? 0.1 : 0.06) + 0.035 * inside) / s.speed : 0;
+      const frontDelay = closing && !reduce() ? ((geometry.book ? 0.1 : 0.06) + 0.035 * inside) / s.speed : 0;
       const frontPhase = elapsed < frontDelay ? state.previous : phase;
       const frontTarget = holding
         ? geometry.book
@@ -1038,7 +1038,7 @@ const Folder = ({
       if (elapsed < frontDelay) busy = true;
       busy = integrate(state.anchor, staged ? 1 : 0, frontOmega, 1, dt) || busy;
 
-      const engaged = state.hovered && !reduce;
+      const engaged = state.hovered && !reduce();
       busy = integrate(state.rx, engaged ? -state.pointerY * 8 * s.tilt : 0, soft, 1, dt) || busy;
       busy = integrate(state.ry, engaged ? state.pointerX * 10 * s.tilt : 0, soft, 1, dt) || busy;
       busy = integrate(state.lift, state.hovered && phase !== 'open' ? 1 : 0, soft, 1, dt) || busy;
@@ -1093,7 +1093,7 @@ const Folder = ({
           item.layer = 'out';
         } else {
           const order = opening ? (geometry.book ? inside - 1 - item.rank : item.rank) : item.rank;
-          const delay = reduce
+          const delay = reduce()
             ? 0
             : opening
               ? ((geometry.book ? 0.16 : 0.05) + order * (geometry.book ? 0.055 : 0.045)) / s.speed
@@ -1289,7 +1289,7 @@ const Folder = ({
       if (overFolder(state.deskX, state.deskY)) {
         const entering = item.place === 'out' || item.elevated;
         item.place = 'inside';
-        if (entering && !reduce) {
+        if (entering && !reduce()) {
           item.insertUntil = time + 0.24 / s.speed;
           item.insertFrom = s.g.book ? (state.front.value < -90 ? null : 'side') : 'top';
           if (!item.insertFrom) item.insertUntil = 0;
@@ -1440,7 +1440,7 @@ const Folder = ({
     document.addEventListener('keydown', onKey);
 
     let observer: IntersectionObserver | null = null;
-    if (settingsRef.current.intro && !reduce) {
+    if (settingsRef.current.intro && !reduce()) {
       state.intro.phase = 'wait';
       root.style.opacity = '0';
       if (typeof IntersectionObserver === 'undefined') {

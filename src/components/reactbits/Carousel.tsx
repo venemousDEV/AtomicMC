@@ -21,7 +21,7 @@ import {
   type ReactNode
 } from 'react';
 import { ArrowLeft, ArrowRight, Command, Image as ImageIcon, Layers, MoveHorizontal, Timer } from 'lucide-react';
-import { isReducedMotion, subscribeReducedMotion } from '@/lib/motion';
+import { useAppReducedMotion } from '@/hooks/useAppReducedMotion';
 
 export interface CarouselItem {
   id?: string | number;
@@ -406,10 +406,9 @@ export default function Carousel({
   // Motion preference: the OS setting (or saved choice) and the in-app Reduce
   // animations switch. Subscribing re-renders when either one changes so the
   // slides snap to the instant pose and autoplay stops.
-  const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && isReducedMotion());
+  const reduced = useAppReducedMotion();
   const reducedRef = useRef(reduced);
   reducedRef.current = reduced;
-  useEffect(() => subscribeReducedMotion(setReduced), []);
 
   const side = stacked || (round && frame) ? 0 : clamp(peek, 0, width * 0.2);
   const slot = Math.max(40, width - side * 2);
@@ -446,10 +445,7 @@ export default function Carousel({
 
     // True when slides should jump instead of animating: the Windows motion
     // setting, the saved choice in motion.ts, or the in-app switch.
-    const prefersReduce = () =>
-      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) ||
-      isReducedMotion() ||
-      reducedRef.current;
+    const prefersReduce = () => reducedRef.current;
 
     // The slide tween replaces the upstream spring: `p` eases from `from` to
     // `target` over `duration` ms with the design ease-out curve (no overshoot).
@@ -824,12 +820,7 @@ export default function Carousel({
     const counter = counterRef.current;
     if (!counter?.animate || previous === active) return;
     // Reduced motion: the number swaps without sliding.
-    if (
-      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) ||
-      isReducedMotion() ||
-      reducedRef.current
-    )
-      return;
+    if (reducedRef.current) return;
     const delta = loop && count > 1 ? nearest(active - previous, count) : active - previous;
     counter.animate(
       [

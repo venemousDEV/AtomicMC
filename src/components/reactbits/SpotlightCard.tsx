@@ -142,8 +142,7 @@ const SpotlightCard = ({
     const edge = edgeRef.current;
     if (!root || !light || !noise || !edge) return undefined;
 
-    const reduce =
-      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion();
+    const reduce = () => isReducedMotion();
     const state = { x: 0, y: 0, presence: 0, flare: 0, time: Math.random() * 60, pressed: false, visible: true };
     const pointer = { x: 0, y: 0, active: false };
     const drawn = { light: '', edge: '', noise: '' };
@@ -207,7 +206,7 @@ const SpotlightCard = ({
         else if (s.proximity > 0) target = Math.max(0, 1 - gap / s.proximity) ** 2;
       }
       if (target < 0.6 && s.ambient && state.visible) {
-        if (!reduce) state.time += dt;
+        if (!reduce()) state.time += dt;
         const drift = 0.6 - target;
         tx += (rect.width * (0.5 + 0.34 * Math.sin(state.time * 0.43)) - tx) * (drift / 0.6);
         ty += (rect.height * (0.5 + 0.3 * Math.sin(state.time * 0.61 + 1.3)) - ty) * (drift / 0.6);
@@ -217,19 +216,19 @@ const SpotlightCard = ({
         state.x = tx;
         state.y = ty;
       }
-      const follow = reduce || s.smoothing === 0 ? 1 : 1 - Math.exp(-dt / (0.015 + s.smoothing * 0.22));
+      const follow = reduce() || s.smoothing === 0 ? 1 : 1 - Math.exp(-dt / (0.015 + s.smoothing * 0.22));
       state.x += (tx - state.x) * follow;
       state.y += (ty - state.y) * follow;
-      const fade = reduce ? 1 : 1 - Math.exp(-dt / (target > state.presence ? 0.1 : 0.32));
+      const fade = reduce() ? 1 : 1 - Math.exp(-dt / (target > state.presence ? 0.1 : 0.32));
       state.presence += (target - state.presence) * fade;
       if (Math.abs(target - state.presence) < 0.002) state.presence = target;
-      const press = state.pressed && s.flare && !reduce ? 1 : 0;
+      const press = state.pressed && s.flare && !reduce() ? 1 : 0;
       state.flare += (press - state.flare) * (1 - Math.exp(-dt / (press ? 0.05 : 0.28)));
       if (Math.abs(press - state.flare) < 0.002) state.flare = press;
       paint(s);
       const moving = Math.abs(tx - state.x) > 0.1 || Math.abs(ty - state.y) > 0.1;
       const settled = !moving && state.presence === target && state.flare === press;
-      if (!settled || (s.ambient && state.visible && !reduce)) raf = requestAnimationFrame(tick);
+      if (!settled || (s.ambient && state.visible && !reduce())) raf = requestAnimationFrame(tick);
     };
 
     const wake = () => {

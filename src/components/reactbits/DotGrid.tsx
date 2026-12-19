@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import { useEffect, useRef, type CSSProperties } from 'react';
+import { isReducedMotion } from '@/lib/motion';
 
 const VERTEX = `#version 300 es
 precision highp float;
@@ -251,7 +252,7 @@ const DotGrid = ({
     gl.vertexAttribDivisor(2, 1);
     gl.bindVertexArray(null);
 
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = () => isReducedMotion();
     const view = { width: 0, height: 0, left: 0, top: 0, ratio: 1 };
     const grid = { count: 0, cols: 1, rows: 1, cell: 1, centerX: 0, centerY: 0, reach: 1 };
     let rest = new Float32Array(0);
@@ -264,7 +265,7 @@ const DotGrid = ({
     let instances = new Float32Array(0);
     const pointer = { x: 0, y: 0, vx: 0, vy: 0, time: 0, inside: false, presence: 0 };
     const shocks: Shock[] = [];
-    let introStart: number | null = settingsRef.current.intro && !reduced ? -1 : null;
+    let introStart: number | null = settingsRef.current.intro && !reduced() ? -1 : null;
     let visible = true;
     let raf = 0;
     let last = 0;
@@ -319,7 +320,7 @@ const DotGrid = ({
 
     const step = (dt: number, now: number) => {
       const s = settingsRef.current;
-      const motion = reduced ? 0 : 1;
+      const motion = reduced() ? 0 : 1;
       const zeta = 1 - 0.85 * Math.min(1, Math.max(0, s.bounce));
       const omega = 4 / (zeta * Math.max(0.2, s.returnDuration));
       const stiffness = omega * omega;
@@ -501,8 +502,8 @@ const DotGrid = ({
       gl.useProgram(program);
       gl.uniform2f(uniforms.uResolution, view.width, view.height);
       gl.uniform1f(uniforms.uSize, Math.max(0.5, s.dotSize));
-      gl.uniform1f(uniforms.uSwell, reduced ? 0 : Math.max(0, s.swell));
-      gl.uniform1f(uniforms.uStretch, reduced ? 0 : Math.max(0, s.stretch));
+      gl.uniform1f(uniforms.uSwell, reduced() ? 0 : Math.max(0, s.swell));
+      gl.uniform1f(uniforms.uStretch, reduced() ? 0 : Math.max(0, s.stretch));
       gl.uniform1f(uniforms.uGlow, Math.max(0, s.glow));
       gl.uniform3f(uniforms.uBase, base[0], base[1], base[2]);
       gl.uniform3f(uniforms.uActive, accent[0], accent[1], accent[2]);
@@ -590,7 +591,7 @@ const DotGrid = ({
     };
 
     const onDown = (event: PointerEvent) => {
-      if (!settingsRef.current.clickShock || reduced) return;
+      if (!settingsRef.current.clickShock || reduced()) return;
       const [x, y] = locate(event);
       if (x < 0 || y < 0 || x > view.width || y > view.height) return;
       shocks.push({ x, y, start: performance.now() });

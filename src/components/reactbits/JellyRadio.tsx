@@ -20,12 +20,11 @@ import {
   animate,
   motion,
   motionValue,
-  useReducedMotion,
   useTransform,
   type HTMLMotionProps,
   type MotionValue
 } from 'motion/react';
-import { isReducedMotion } from '@/lib/motion';
+import { useAppReducedMotion } from '@/hooks/useAppReducedMotion';
 
 export type JellyRadioItem = string | { value: string; label: ReactNode; icon?: ReactNode; disabled?: boolean };
 
@@ -125,7 +124,7 @@ const JellyRadio: React.FC<JellyRadioProps> = ({
     list.findIndex(it => it.value === current)
   );
   const tabStop = list[at]?.disabled ? list.findIndex(it => !it.disabled) : at;
-  const reduce = useReducedMotion() || isReducedMotion();
+  const reduce = useAppReducedMotion();
   const groupRef = useRef<HTMLDivElement>(null);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const widths = useRef<number[]>([]);

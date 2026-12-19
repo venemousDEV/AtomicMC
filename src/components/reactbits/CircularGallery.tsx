@@ -197,8 +197,7 @@ const getSampleItems = (): GalleryItem[] => {
 };
 
 /** True when either the OS or the in-app Reduce animations switch asks for less motion. */
-const prefersReduced = (): boolean =>
-  (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isReducedMotion();
+const prefersReduced = (): boolean => isReducedMotion();
 
 const VERTEX = `#version 300 es
 in vec2 aPosition;
