@@ -2,15 +2,21 @@
 // A hash data router is used instead of BrowserRouter because Tauri serves the
 // frontend from a custom protocol where `#/route` style URLs are safest.
 
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import {
   createHashRouter,
   Navigate,
   RouterProvider,
   useParams,
 } from "react-router";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
-import { Toaster } from "@/components/ui/toaster";
+import {
+  flushPendingUndo,
+  hasPendingUndo,
+  Toaster,
+} from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { WarmTooltipGroup } from "@/components/reactbits/WarmTooltip";
 import { I18nProvider } from "@/i18n";
@@ -76,6 +82,47 @@ const router = createHashRouter([
 export default function App() {
   // First-run setup replaces the main shell until it is finished or skipped.
   const [needsSetup, setNeedsSetup] = useState(() => !isSetupComplete());
+
+  // A pending undo toast (a "Remove mod" waiting for its fuse, for example)
+  // may be the only record of work that still has to happen on disk. When the
+  // window closes, hold the close briefly, run those commits and then close.
+  useEffect(() => {
+    let flushing = false;
+    const flush = () => {
+      if (!hasPendingUndo()) return;
+      flushing = true;
+      void flushPendingUndo();
+    };
+    window.addEventListener("pagehide", flush);
+    if (!isTauri()) {
+      return () => window.removeEventListener("pagehide", flush);
+    }
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void getCurrentWindow()
+      .onCloseRequested((event) => {
+        if (flushing) return;
+        if (!hasPendingUndo()) return;
+        event.preventDefault();
+        flushing = true;
+        void flushPendingUndo().finally(() => {
+          flushing = false;
+          if (!disposed) void getCurrentWindow().close();
+        });
+      })
+      .then((stop) => {
+        if (disposed) stop();
+        else unlisten = stop;
+      })
+      .catch((error: unknown) => {
+        console.error("Could not watch the window close event", error);
+      });
+    return () => {
+      disposed = true;
+      unlisten?.();
+      window.removeEventListener("pagehide", flush);
+    };
+  }, []);
 
   function handleSetupFinish(destination: SetupDestination) {
     markSetupComplete();

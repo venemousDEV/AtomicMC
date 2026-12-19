@@ -376,7 +376,7 @@ export function ModsPanel({ instance, onCountChange }: ModsPanelProps) {
           undo: {
             window: 6000,
             onUndo: () => void undoParked(parked),
-            onCommit: () => void commitParked(parked),
+            onCommit: () => commitParked(parked),
           },
         },
       );

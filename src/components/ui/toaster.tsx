@@ -34,7 +34,7 @@ export interface ToastUndo {
   /** Calls the undo when the countdown button is pressed. */
   onUndo: () => void;
   /** Runs the pending change when the undo window ends or the toast closes. */
-  onCommit?: () => void;
+  onCommit?: () => void | Promise<void>;
   /** Window length in milliseconds (default 5000). */
   window?: number;
 }
@@ -74,6 +74,42 @@ function emit() {
   for (const listener of listeners) listener();
 }
 
+/** Drops old settled ids once the set grows, keeping recent ones for dedupe. */
+function pruneSettled() {
+  if (settled.size <= 200) return;
+  const ids = [...settled].sort((a, b) => a - b);
+  for (const id of ids.slice(0, settled.size - 100)) settled.delete(id);
+}
+
+/**
+ * Runs a pending undo's commit exactly once. Used when a toast is evicted or
+ * replaced, when the window closes, and when the FuseButton's fuse ends.
+ */
+function commitNow(item: ToastItem): void | Promise<void> {
+  if (settled.has(item.id)) return;
+  settled.add(item.id);
+  pruneSettled();
+  return item.undo?.onCommit?.();
+}
+
+/** True while an undo toast is still waiting for its fuse or the user. */
+export function hasPendingUndo(): boolean {
+  return items.some((item) => item.undo && !settled.has(item.id));
+}
+
+/**
+ * Commits every pending undo right away and waits for the commits to finish.
+ * Called when the window is closing, so a pending delete is not left parked.
+ */
+export async function flushPendingUndo(): Promise<void> {
+  const open = items;
+  const pending = open.filter((item) => item.undo && !settled.has(item.id));
+  if (pending.length === 0) return;
+  items = open.filter((item) => !item.undo || settled.has(item.id));
+  emit();
+  await Promise.all(pending.map((item) => commitNow(item)));
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => {
@@ -109,6 +145,8 @@ function push(
       ? undefined
       : items.find((entry) => entry.key === options.id);
   if (existing) {
+    // Replacing a pending undo with a different (or no) undo must not lose it.
+    if (existing.undo && existing.undo !== options.undo) commitNow(existing);
     items = items.map((entry) =>
       entry.id === existing.id
         ? {
@@ -135,7 +173,18 @@ function push(
     undo: options.undo,
     duration,
   };
-  items = [...items, item].slice(-MAX_VISIBLE);
+  // Undo toasts are never evicted: their FuseButton settles them, and a burst
+  // of unrelated toasts must not strand a pending change. Only plain toasts
+  // count against the visible cap.
+  let next = [...items, item];
+  const plain = next.filter((entry) => !entry.undo);
+  if (plain.length > MAX_VISIBLE) {
+    const evict = new Set(
+      plain.slice(0, plain.length - MAX_VISIBLE).map((entry) => entry.id),
+    );
+    next = next.filter((entry) => !evict.has(entry.id));
+  }
+  items = next;
   emit();
   return id;
 }
@@ -166,10 +215,7 @@ function dismiss(id?: number) {
     items = [];
     emit();
     for (const item of open) {
-      if (item.undo && !settled.has(item.id)) {
-        settled.add(item.id);
-        item.undo.onCommit?.();
-      }
+      if (item.undo) commitNow(item);
     }
     return;
   }
@@ -225,6 +271,7 @@ export function Toaster() {
   return (
     <div
       className="pointer-events-none fixed inset-x-0 bottom-[calc(24px+env(safe-area-inset-bottom,0px))] z-[9999] flex flex-col items-center px-4"
+      role="region"
       aria-label="Notifications"
     >
       {list.map((item) => (
