@@ -26,7 +26,7 @@ serde_json = "1"
 # Async runtime: used for all background work (downloads, launches, ...)
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "process", "io-util", "sync", "time"] }
 # HTTP client: downloads from Mojang, Modrinth, CurseForge (rustls = TLS without OpenSSL)
-reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls", "socks"] }
 # Typed error handling: lets us define AppError with clean messages
 thiserror = "2"
 # Logging: structured log messages, written to console + log file
@@ -61,11 +61,19 @@ tauri-plugin-dialog = "2"
 # Auto-update: checks a JSON feed (GitHub releases) and downloads/verifies/
 # installs signed update packages, then restarts the launcher
 tauri-plugin-updater = "2"
+# Pattern matching for the Crash Doctor crash-log rules
+regex = "1.13.2"
+# Keeps a second launch (a desktop shortcut) from opening another launcher
+tauri-plugin-single-instance = "2.5.5"
+# Stores account tokens in Windows Credential Manager (never in accounts.json)
+keyring = { version = "4.2.0", features = ["windows-native-keyring-store"] }
 
 # Windows registry access: installed Java runtimes advertise their folder under
 # HKLM\SOFTWARE\JavaSoft, \Eclipse Adoptium, ... Without this we would have to
 # parse `reg.exe` output. Only compiled on Windows (the launcher targets it).
 [target.'cfg(windows)'.dependencies]
+# NTFS junctions let instances share a folder without copying its files
+junction = "2.1.0"
 winreg = "0.55"
 
 

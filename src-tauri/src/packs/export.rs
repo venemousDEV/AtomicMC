@@ -505,6 +505,7 @@ mod tests {
             created: 0,
             last_played: None,
             play_time: 0,
+            time_machine_scope: None,
         };
         let index = build_pack_index(&instance, Vec::new());
         assert_eq!(index.format_version, 1);

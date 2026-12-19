@@ -19,6 +19,8 @@ mod mods;
 pub mod packs;
 pub mod paths;
 pub mod progress;
+pub mod skins;
+pub mod time_machine;
 
 // The file logger runs on its own background thread. Rust shuts that thread
 // down when this guard is dropped, so we keep it alive for the whole app runs.

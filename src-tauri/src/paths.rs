@@ -24,6 +24,10 @@ const FOLDER_NAMES: &[&str] = &[
     "versions",
     "runtimes",
     "instances",
+    "timemachine",
+    "skins",
+    "shared",
+    "tools",
 ];
 
 /// Returns the launcher root folder (`%APPDATA%/AtomicMC` on Windows).
@@ -99,6 +103,36 @@ pub fn logs_dir() -> Result<PathBuf, AppError> {
     sub_dir("logs")
 }
 
+/// Returns the `timemachine/` folder (snapshots of every instance).
+pub fn time_machine_dir() -> Result<PathBuf, AppError> {
+    sub_dir("timemachine")
+}
+
+/// Returns the `skins/` folder (the local skin library).
+pub fn skins_dir() -> Result<PathBuf, AppError> {
+    sub_dir("skins")
+}
+
+/// Returns the `shared/` folder (folders shared between instances).
+pub fn shared_dir() -> Result<PathBuf, AppError> {
+    sub_dir("shared")
+}
+
+/// Returns the `tools/` folder (small helper programs like authlib-injector).
+pub fn tools_dir() -> Result<PathBuf, AppError> {
+    sub_dir("tools")
+}
+
+/// Returns the path of `sync.json` (the cross-instance sharing groups).
+pub fn sync_file() -> Result<PathBuf, AppError> {
+    Ok(root_dir()?.join("sync.json"))
+}
+
+/// Returns the path of `skin_assignments.json` (which skin each account uses).
+pub fn skin_assignments_file() -> Result<PathBuf, AppError> {
+    Ok(root_dir()?.join("skin_assignments.json"))
+}
+
 /// Returns the path of `accounts.json` (the file itself; root is created).
 pub fn accounts_file() -> Result<PathBuf, AppError> {
     Ok(root_dir()?.join("accounts.json"))
@@ -129,6 +163,35 @@ mod tests {
                 folder.file_name().and_then(|name| name.to_str()),
                 Some(*name)
             );
+        }
+    }
+
+    #[test]
+    fn new_folders_live_inside_the_root() {
+        // The features added later keep their data in the same root folder,
+        // so a backup of the launcher folder still contains everything.
+        let root = root_dir().expect("root dir should resolve in tests");
+        let folders: [(&str, Result<PathBuf, AppError>); 4] = [
+            ("timemachine", time_machine_dir()),
+            ("skins", skins_dir()),
+            ("shared", shared_dir()),
+            ("tools", tools_dir()),
+        ];
+        for (name, path) in folders {
+            let path = path.expect("folder should resolve in tests");
+            assert_eq!(path.parent(), Some(root.as_path()));
+            assert_eq!(path.file_name().and_then(|part| part.to_str()), Some(name));
+        }
+
+        // The two files sit directly in the root folder as well.
+        let files: [(&str, Result<PathBuf, AppError>); 2] = [
+            ("sync.json", sync_file()),
+            ("skin_assignments.json", skin_assignments_file()),
+        ];
+        for (name, path) in files {
+            let path = path.expect("file should resolve in tests");
+            assert_eq!(path.parent(), Some(root.as_path()));
+            assert_eq!(path.file_name().and_then(|part| part.to_str()), Some(name));
         }
     }
 }

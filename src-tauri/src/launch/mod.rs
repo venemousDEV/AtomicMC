@@ -871,6 +871,7 @@ mod tests {
             created: 0,
             last_played: None,
             play_time: 0,
+            time_machine_scope: None,
         }
     }
 

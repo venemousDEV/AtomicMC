@@ -600,6 +600,7 @@ mod tests {
             memory_min: 1024,
             memory_max: DEFAULT_MEMORY_MAX_MB * 2,
             jvm_args: "-XX:+UseG1GC".to_string(),
+            ..Default::default()
         };
         // The fields are copied 1:1 by `import`; this pins their types/names.
         let instance_defaults = (config.memory_min, config.memory_max, &config.jvm_args);

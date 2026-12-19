@@ -118,6 +118,10 @@ pub struct Instance {
     /// game session ends; `0` = never played).
     #[serde(default)]
     pub play_time: i64,
+    /// Optional Time Machine level just for this instance. `None` follows
+    /// the launcher-wide default in `config.json`.
+    #[serde(default)]
+    pub time_machine_scope: Option<crate::time_machine::Scope>,
 }
 
 /// Returns the current time as milliseconds since the Unix epoch, or 0 if
@@ -211,6 +215,7 @@ pub async fn create(
         created: now_millis(),
         last_played: None,
         play_time: 0,
+        time_machine_scope: None,
     };
     save(instances_dir, &instance).await?;
     tracing::info!("Created instance '{}' ({})", instance.name, instance.id);
@@ -445,6 +450,21 @@ mod tests {
         // The play-time fields are newer still; they default for old files.
         assert_eq!(instance.play_time, 0);
         assert_eq!(instance.notes, "");
+    }
+
+    #[test]
+    fn old_instance_json_without_time_machine_scope_loads() {
+        // The per-instance Time Machine override is optional: an instance
+        // that never chose one follows the launcher default.
+        let old = r#"{
+            "id": "abc", "name": "Old", "icon": "", "group": null,
+            "mcVersion": "1.21.4", "loader": "none",
+            "javaPath": null, "memoryMin": 512, "memoryMax": 4096,
+            "jvmArgs": "", "envVars": "", "preLaunchCommand": "",
+            "postExitCommand": "", "created": 0, "lastPlayed": null
+        }"#;
+        let instance: Instance = serde_json::from_str(old).expect("old json should parse");
+        assert_eq!(instance.time_machine_scope, None);
     }
 
     #[tokio::test]
