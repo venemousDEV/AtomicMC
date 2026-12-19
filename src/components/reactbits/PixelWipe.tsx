@@ -22,13 +22,14 @@ export function PixelWipe({ signal, className }: PixelWipeProps) {
   // layers every toggle is the same cover-then-reveal wipe, so just flip the
   // controlled `active` state on each change.
   const [active, setActive] = useState(false);
-  const first = useRef(true);
+  // Remember the signal this wipe was mounted with rather than just "have we
+  // run before", so StrictMode's double effect run on mount does not play a
+  // wipe until the signal really changes.
+  const seen = useRef(signal);
 
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    if (seen.current === signal) return;
+    seen.current = signal;
     setActive((current) => !current);
   }, [signal]);
 
@@ -45,7 +46,7 @@ export function PixelWipe({ signal, className }: PixelWipeProps) {
         pattern="dither"
         pixelAnimation="fade"
         pixelShape="square"
-        animationStepDuration={0.32}
+        animationStepDuration={0.15}
         pixelColor="var(--background)"
         aspectRatio="auto"
         className="absolute inset-0 h-full w-full"
