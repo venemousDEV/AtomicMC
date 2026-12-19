@@ -209,6 +209,78 @@ export const en = {
   "crashDoctor.fix.disableMod": "Disable {file}",
   "crashDoctor.fix.openJavaSettings": "Open Java settings",
 
+  // Time Machine: snapshots, restore, scope.
+  "timeMachine.title": "Time Machine",
+  "timeMachine.subtitle":
+    "Snapshots of this instance, so you can undo a bad change.",
+  "timeMachine.create": "Create snapshot now",
+  "timeMachine.creating": "Saving…",
+  "timeMachine.loading": "Loading snapshots",
+  "timeMachine.loadFailed": "Could not load the snapshots for this instance.",
+  "timeMachine.emptyTitle": "No snapshots yet",
+  "timeMachine.emptyDescription":
+    "Snapshots are saved automatically before you install, remove or toggle a mod and before you change the Minecraft version or loader. With the Plus worlds or Everything scope they are also saved after you play. You can create one yourself at any time.",
+  "timeMachine.timeline": "Snapshot timeline",
+  "timeMachine.timelineValue": "Snapshot {index} of {count}: {label}, {when}",
+  "timeMachine.oldest": "Oldest",
+  "timeMachine.newest": "Newest",
+  "timeMachine.selected": "Selected snapshot",
+  "timeMachine.fieldWhy": "Why it was taken",
+  "timeMachine.fieldSize": "Size",
+  "timeMachine.fieldWorlds": "Worlds included",
+  "timeMachine.noWorlds": "No worlds",
+  "timeMachine.fileCountOne": "1 file",
+  "timeMachine.fileCountMany": "{count} files",
+  "timeMachine.reason.manual": "You created it",
+  "timeMachine.reason.beforeChange": "Saved automatically before a change",
+  "timeMachine.reason.gameExit": "Saved automatically after you played",
+  "timeMachine.reason.beforeRestore": "Saved automatically before a restore",
+  "timeMachine.allSnapshots": "All snapshots",
+  "timeMachine.today": "Today",
+  "timeMachine.yesterday": "Yesterday",
+  "timeMachine.restore": "Restore",
+  "timeMachine.restoring": "Restoring…",
+  "timeMachine.restoreDialogTitle": "Restore “{label}”?",
+  "timeMachine.restoreDialogBody":
+    "This puts the files in this snapshot back into the instance. A safety snapshot of the current files is made first, so you can undo the restore.",
+  "timeMachine.restoreWhileRunning":
+    "Close the game first. Snapshots cannot be restored while this instance is running.",
+  "timeMachine.restored": "Restored “{label}”",
+  "timeMachine.restoredSafety":
+    "A safety snapshot of the previous files was saved first.",
+  "timeMachine.restoreFailed": "Could not restore the snapshot",
+  "timeMachine.delete": "Delete snapshot",
+  "timeMachine.deleteLabel": "Delete snapshot “{label}”",
+  "timeMachine.deleteDialogTitle": "Delete snapshot “{label}”?",
+  "timeMachine.deleteDialogBody":
+    "This removes the snapshot and any saved files only it uses. It cannot be undone.",
+  "timeMachine.deleting": "Deleting…",
+  "timeMachine.deleted": "Deleted snapshot “{label}”",
+  "timeMachine.deleteFailed": "Could not delete the snapshot",
+  "timeMachine.created": "Saved snapshot “{label}”",
+  "timeMachine.createFailed": "Could not create the snapshot",
+  "timeMachine.manualLabel": "Manual snapshot",
+  "timeMachine.scopeTitle": "What Time Machine saves",
+  "timeMachine.scope.default": "Launcher default",
+  "timeMachine.scope.modsAndConfigs": "Mods and configs",
+  "timeMachine.scope.plusWorlds": "Plus worlds",
+  "timeMachine.scope.everything": "Everything",
+  "timeMachine.scopeHelp.modsAndConfigs":
+    "Saves mods, config and options.txt before risky changes.",
+  "timeMachine.scopeHelp.plusWorlds":
+    "Also saves each world that changed since its last snapshot, after you play. Keeps the last 5 snapshots of each world.",
+  "timeMachine.scopeHelp.everything":
+    "Also saves every world each time, including after you play.",
+  "timeMachine.scopeFollowingDefault":
+    "Following the launcher default ({scope}).",
+  "timeMachine.scopeSaved": "Saved the Time Machine scope for this instance",
+  "timeMachine.scopeFailed": "Could not save the Time Machine scope",
+  "timeMachine.settingsHelp":
+    "How much of this instance the Time Machine saves. Overrides the launcher default.",
+  "timeMachine.using": "Using {size}",
+  "timeMachine.warningTitle": "A backup snapshot could not be saved",
+  "timeMachine.undoRecentChanges": "Undo recent changes in Time Machine",
+
   // Ely.by and authlib-injector accounts.
   "accounts.authlib.open": "Add Ely.by account",
   "accounts.authlib.title": "Add Ely.by account",

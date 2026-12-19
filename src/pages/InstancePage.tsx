@@ -25,6 +25,7 @@ import { ModsPanel } from "@/components/instances/ModsPanel";
 import { PacksPanel } from "@/components/instances/PacksPanel";
 import { ScreenshotsPanel } from "@/components/instances/ScreenshotsPanel";
 import { ServersPanel } from "@/components/instances/ServersPanel";
+import { TimeMachinePanel } from "@/components/instances/TimeMachinePanel";
 import { WorldsPanel } from "@/components/instances/WorldsPanel";
 import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import { useI18n } from "@/i18n";
@@ -448,6 +449,13 @@ export default function InstancePage() {
               />
             )}
             {activeTab === "screenshots" && <ScreenshotsPanel instance={instance} />}
+            {activeTab === "time-machine" && (
+              <TimeMachinePanel
+                instance={instance}
+                running={running}
+                onInstanceUpdated={setInstance}
+              />
+            )}
             {activeTab === "servers" && <ServersPanel instance={instance} />}
             {activeTab === "logs" && (
               <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -461,6 +469,9 @@ export default function InstancePage() {
                   }
                   onOpenJavaSettings={() =>
                     navigate(`/instances/${encodeURIComponent(instance.id)}/settings`)
+                  }
+                  onOpenTimeMachine={() =>
+                    navigate(`/instances/${encodeURIComponent(instance.id)}/time-machine`)
                   }
                 />
                 <GameLogPanel
@@ -505,7 +516,7 @@ function InstancePageSkeleton() {
 
       <div className="instance-body flex min-h-0 min-w-0 flex-1" aria-hidden>
         <div className="instance-rail">
-          {Array.from({ length: 7 }).map((_, index) => (
+          {Array.from({ length: 8 }).map((_, index) => (
             <div key={index} className="skeleton h-10 rounded-md" />
           ))}
         </div>

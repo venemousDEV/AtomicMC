@@ -9,6 +9,7 @@ import {
   CircleAlert,
   CircleCheck,
   Copy,
+  History,
   LoaderCircle,
   RefreshCw,
   Stethoscope,
@@ -35,6 +36,8 @@ interface CrashDoctorPanelProps {
   onOpenMods: (query: string) => void;
   /** Opens the instance's Java settings. */
   onOpenJavaSettings: () => void;
+  /** Opens the instance's Time Machine tab to undo a recent change. */
+  onOpenTimeMachine: () => void;
 }
 
 /** Reads the last run's logs and shows plain-English findings with fixes. */
@@ -43,6 +46,7 @@ export function CrashDoctorPanel({
   onInstanceUpdated,
   onOpenMods,
   onOpenJavaSettings,
+  onOpenTimeMachine,
 }: CrashDoctorPanelProps) {
   const { t } = useI18n();
   const [findings, setFindings] = useState<Finding[] | null>(null);
@@ -181,7 +185,7 @@ export function CrashDoctorPanel({
       aria-labelledby="crash-doctor-title"
       className="flex shrink-0 flex-col gap-3 rounded-xl border border-border bg-card p-4"
     >
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3
           id="crash-doctor-title"
           className="flex items-center gap-2 text-body font-medium text-foreground"
@@ -193,21 +197,33 @@ export function CrashDoctorPanel({
           />
           {t("crashDoctor.title")}
         </h3>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="px-3"
-          onClick={() => void runDiagnosis()}
-          disabled={loading || busyFix !== null}
-        >
-          {loading ? (
-            <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden />
-          ) : (
-            <RefreshCw strokeWidth={1.75} aria-hidden />
-          )}
-          {t("crashDoctor.checkAgain")}
-        </Button>
+        <div className="flex flex-wrap items-center justify-end gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="px-3"
+            onClick={onOpenTimeMachine}
+          >
+            <History strokeWidth={1.75} aria-hidden />
+            {t("timeMachine.undoRecentChanges")}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="px-3"
+            onClick={() => void runDiagnosis()}
+            disabled={loading || busyFix !== null}
+          >
+            {loading ? (
+              <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden />
+            ) : (
+              <RefreshCw strokeWidth={1.75} aria-hidden />
+            )}
+            {t("crashDoctor.checkAgain")}
+          </Button>
+        </div>
       </div>
 
       {showSkeleton ? (

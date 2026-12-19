@@ -6,6 +6,7 @@ import { useRef, type KeyboardEvent } from "react";
 import {
   FileText,
   Globe,
+  History,
   Image,
   LayoutDashboard,
   Palette,
@@ -32,6 +33,7 @@ export const INSTANCE_TABS = [
   { slug: "shader-packs", label: "Shader packs", Icon: Palette },
   { slug: "worlds", label: "Worlds", Icon: Globe },
   { slug: "screenshots", label: "Screenshots", Icon: Image },
+  { slug: "time-machine", label: "Time Machine", Icon: History },
   { slug: "servers", label: "Servers", Icon: Globe },
   { slug: "logs", label: "Logs", Icon: FileText },
   { slug: "settings", label: "Settings", Icon: SlidersHorizontal },
@@ -49,7 +51,7 @@ interface RailEntry {
   Icon: LucideIcon;
 }
 
-/** The seven entries shown in the instance rail. */
+/** The eight entries shown in the instance rail. */
 export const INSTANCE_RAIL: readonly RailEntry[] = [
   {
     key: "overview",
@@ -85,6 +87,13 @@ export const INSTANCE_RAIL: readonly RailEntry[] = [
     route: "screenshots",
     matches: ["screenshots"],
     Icon: Image,
+  },
+  {
+    key: "time-machine",
+    label: "Time Machine",
+    route: "time-machine",
+    matches: ["time-machine"],
+    Icon: History,
   },
   {
     key: "logs",

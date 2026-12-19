@@ -4,6 +4,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
+import type { TimeMachineScope } from "@/lib/config";
 import type { Loader } from "@/lib/loaders";
 
 /** One game instance, as stored in `instances/<id>/instance.json` by Rust. */
@@ -36,6 +37,8 @@ export interface Instance {
   lastPlayed: number | null;
   /** Total time played, in seconds (0 = never played). */
   playTime: number;
+  /** Time Machine level for this instance; null follows the launcher default. */
+  timeMachineScope?: TimeMachineScope | null;
 }
 
 /** Creates a new instance and returns the stored version from the backend. */

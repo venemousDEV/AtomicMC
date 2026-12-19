@@ -1,6 +1,7 @@
 // Shared draft shape for the Instance settings tab. Keeping the conversion
 // helpers here makes the save and dirty-state checks use the same rules.
 
+import type { TimeMachineScope } from "@/lib/config";
 import { CUSTOM_ICON, type Instance } from "@/lib/instances";
 import { LOADERS, type Loader } from "@/lib/loaders";
 
@@ -22,6 +23,8 @@ export interface InstanceSettingsDraft {
   envVars: string;
   preLaunchCommand: string;
   postExitCommand: string;
+  /** "default" follows the launcher-wide Time Machine scope. */
+  timeMachineScope: TimeMachineScope | "default";
 }
 
 /** Updates one field in the settings draft. */
@@ -50,6 +53,7 @@ export function toInstanceSettingsDraft(instance: Instance): InstanceSettingsDra
     envVars: instance.envVars,
     preLaunchCommand: instance.preLaunchCommand,
     postExitCommand: instance.postExitCommand,
+    timeMachineScope: instance.timeMachineScope ?? "default",
   };
 }
 
@@ -76,6 +80,8 @@ export function toStoredInstance(instance: Instance, draft: InstanceSettingsDraf
     envVars: draft.envVars,
     preLaunchCommand: draft.preLaunchCommand.trim(),
     postExitCommand: draft.postExitCommand.trim(),
+    timeMachineScope:
+      draft.timeMachineScope === "default" ? null : draft.timeMachineScope,
   };
 }
 
@@ -94,6 +100,7 @@ export function hasInstanceSettingsChanges(
   const originalJvmArgs = instance.jvmArgs.trim();
   const originalPreLaunchCommand = instance.preLaunchCommand.trim();
   const originalPostExitCommand = instance.postExitCommand.trim();
+  const originalTimeMachineScope = instance.timeMachineScope ?? null;
 
   return (
     draft.autoJava !== original.autoJava ||
@@ -110,6 +117,7 @@ export function hasInstanceSettingsChanges(
     next.jvmArgs !== originalJvmArgs ||
     next.envVars !== instance.envVars ||
     next.preLaunchCommand !== originalPreLaunchCommand ||
-    next.postExitCommand !== originalPostExitCommand
+    next.postExitCommand !== originalPostExitCommand ||
+    (next.timeMachineScope ?? null) !== originalTimeMachineScope
   );
 }

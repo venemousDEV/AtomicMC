@@ -19,6 +19,7 @@ import { InstanceGeneralSettings } from "@/components/instances/InstanceGeneralS
 import { InstanceJavaSettings } from "@/components/instances/InstanceJavaSettings";
 import { InstanceLaunchSettings } from "@/components/instances/InstanceLaunchSettings";
 import { InstanceSharingSettings } from "@/components/instances/InstanceSharingSettings";
+import { SettingsRow } from "@/components/instances/SettingsRow";
 import {
   hasInstanceSettingsChanges,
   toInstanceSettingsDraft,
@@ -36,7 +37,15 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { invalidateCustomIconCache } from "@/components/instances/InstanceIcon";
+import { useI18n } from "@/i18n";
 import {
   CUSTOM_ICON,
   clearInstanceIcon,
@@ -89,6 +98,7 @@ export function InstanceSettingsPanel({
   onSharedChange,
 }: InstanceSettingsPanelProps) {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const [draft, setDraft] = useState<InstanceSettingsDraft>(() =>
     toInstanceSettingsDraft(instance),
   );
@@ -131,6 +141,7 @@ export function InstanceSettingsPanel({
         envVars: keep("envVars"),
         preLaunchCommand: keep("preLaunchCommand"),
         postExitCommand: keep("postExitCommand"),
+        timeMachineScope: keep("timeMachineScope"),
       };
     });
   }, [instance]);
@@ -314,6 +325,40 @@ export function InstanceSettingsPanel({
               instance={instance}
               onSharedChange={onSharedChange}
             />
+
+            <SettingsRow
+              label={t("timeMachine.scopeTitle")}
+              help={t("timeMachine.settingsHelp")}
+              htmlFor="settings-time-machine-scope"
+            >
+              <Select
+                value={draft.timeMachineScope}
+                onValueChange={(value) =>
+                  update(
+                    "timeMachineScope",
+                    value as InstanceSettingsDraft["timeMachineScope"],
+                  )
+                }
+              >
+                <SelectTrigger id="settings-time-machine-scope">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="default">
+                    {t("timeMachine.scope.default")}
+                  </SelectItem>
+                  <SelectItem value="modsAndConfigs">
+                    {t("timeMachine.scope.modsAndConfigs")}
+                  </SelectItem>
+                  <SelectItem value="plusWorlds">
+                    {t("timeMachine.scope.plusWorlds")}
+                  </SelectItem>
+                  <SelectItem value="everything">
+                    {t("timeMachine.scope.everything")}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </SettingsRow>
 
             <div className="flex flex-col gap-4 border-t border-danger pt-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 flex-1">

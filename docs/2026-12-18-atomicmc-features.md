@@ -483,11 +483,11 @@ pub async fn ensure_injector(client: &reqwest::Client, tools_dir: &Path) -> Resu
 **Interfaces:**
 - Consumes: the A9 commands. Produces: typed wrappers `listSnapshots`, `createSnapshot`, `restoreSnapshot`, `deleteSnapshot`, `timeMachineUsage`, and the `SnapshotInfo` type.
 
-- [ ] **Step 1: Screen.** Top: a horizontal scrubber (the existing slider, one stop per snapshot, oldest on the left) with the selected snapshot's details card under it: label, when, why it was taken (in words), size, worlds included, and a primary "Restore" button (the only primary on the view). Below: the full list of snapshots grouped by day, each with delete. A "Create snapshot now" secondary button. A scope control (segmented, three levels plus "Use launcher default") with the disk use shown beside it ("Using 1.2 GB"). All states per `DESIGN.md`; the empty state explains what gets saved automatically.
-- [ ] **Step 2: Restore dialog.** Title names the snapshot; body says a safety snapshot is made first so the restore can be undone; Cancel has focus; disabled with a message while the instance is running.
-- [ ] **Step 3: Listen for `time-machine-warning`** and show a calm toast.
-- [ ] **Step 4: Verify.** `npm run build` passes. Manual checklist: install a mod (a snapshot appears), remove a mod, restore the earlier snapshot and see the mod return; change the scope; try to restore while the game runs.
-- [ ] **Step 5: Commit** `A10: time machine screen`.
+- [x] **Step 1: Screen.** Top: a horizontal scrubber (the existing slider, one stop per snapshot, oldest on the left) with the selected snapshot's details card under it: label, when, why it was taken (in words), size, worlds included, and a primary "Restore" button (the only primary on the view). Below: the full list of snapshots grouped by day, each with delete. A "Create snapshot now" secondary button. A scope control (segmented, three levels plus "Use launcher default") with the disk use shown beside it ("Using 1.2 GB"). All states per `DESIGN.md`; the empty state explains what gets saved automatically.
+- [x] **Step 2: Restore dialog.** Title names the snapshot; body says a safety snapshot is made first so the restore can be undone; Cancel has focus; disabled with a message while the instance is running.
+- [x] **Step 3: Listen for `time-machine-warning`** and show a calm toast.
+- [x] **Step 4: Verify.** `npm run build` passes. Manual checklist: install a mod (a snapshot appears), remove a mod, restore the earlier snapshot and see the mod return; change the scope; try to restore while the game runs.
+- [x] **Step 5: Commit** `A10: time machine screen`.
 
 ### Task A11: Skin library screen and applying skins to offline accounts
 
