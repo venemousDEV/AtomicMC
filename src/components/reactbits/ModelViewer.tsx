@@ -292,7 +292,26 @@ const SkinObject = ({
   children: (object: THREE.Object3D) => ReactNode;
 }) => {
   const texture = useLoader(THREE.TextureLoader, url);
-  const object = useMemo(() => buildSkin(texture, model), [texture, model]);
+  // Built in an effect (not useMemo) so the cleanup below always pairs with a
+  // fresh object, even under StrictMode's mount-cleanup-mount.
+  const [object, setObject] = useState<THREE.Group | null>(null);
+  useEffect(() => {
+    const next = buildSkin(texture, model);
+    setObject(next);
+    return () => {
+      next.traverse(child => {
+        const mesh = child as THREE.Mesh;
+        mesh.geometry?.dispose();
+        const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+        const materials = Array.isArray(material) ? material : material ? [material] : [];
+        for (const entry of materials) entry.dispose();
+      });
+      texture.dispose();
+      useLoader.clear(THREE.TextureLoader, url);
+      setObject(null);
+    };
+  }, [texture, model, url]);
+  if (object === null) return null;
   return children(object);
 };
 
@@ -732,7 +751,7 @@ const ModelViewer = ({
         frameloop="demand"
         dpr={[1, 2]}
         camera={{ fov: FOV, position: [0, 0, 6], near: 0.01, far: 100 }}
-        gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true }}
+        gl={{ antialias: true, alpha: true }}
         onCreated={state => {
           glRef.current = state.gl;
           invalidateRef.current = state.invalidate;

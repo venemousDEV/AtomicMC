@@ -2,7 +2,7 @@
 // active page. Only the page area scrolls; the title bar and sidebar stay put.
 // Navigation uses react-router.
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { cn } from "cn";
 
@@ -79,7 +79,20 @@ export default function AppLayout() {
                 isWorkspacePage && "flex h-full min-h-0 flex-col",
               )}
             >
-              <Outlet />
+              {/* Pages other than Instances are lazy chunks; this shows for
+                  the moment the chunk takes to arrive. */}
+              <Suspense
+                fallback={
+                  <div
+                    aria-busy="true"
+                    className="flex flex-1 items-center justify-center p-6"
+                  >
+                    <span className="skeleton h-6 w-40 rounded-md" />
+                  </div>
+                }
+              >
+                <Outlet />
+              </Suspense>
             </div>
           </main>
         </div>

@@ -22,18 +22,26 @@ import { WarmTooltipGroup } from "@/components/reactbits/WarmTooltip";
 import { I18nProvider } from "@/i18n";
 import AppLayout from "@/components/AppLayout";
 import InstancesPage from "@/pages/InstancesPage";
-import AccountsPage from "@/pages/AccountsPage";
-import SettingsPage from "@/pages/SettingsPage";
-import AboutPage from "@/pages/AboutPage";
-import InstancePage from "@/pages/InstancePage";
-import NewInstancePage from "@/pages/NewInstancePage";
-import BrowseModsPage from "@/pages/BrowseModsPage";
-import { FirstRunSetup } from "@/components/setup/FirstRunSetup";
 import {
   isSetupComplete,
   markSetupComplete,
   type SetupDestination,
 } from "@/components/setup/setupState";
+
+// Only the Instances landing page ships in the startup chunk. The other
+// pages (and the 3D stack behind Accounts) are fetched the first time they
+// are opened; AppLayout shows a fallback while a lazy page loads.
+const AccountsPage = lazy(() => import("@/pages/AccountsPage"));
+const SettingsPage = lazy(() => import("@/pages/SettingsPage"));
+const AboutPage = lazy(() => import("@/pages/AboutPage"));
+const InstancePage = lazy(() => import("@/pages/InstancePage"));
+const NewInstancePage = lazy(() => import("@/pages/NewInstancePage"));
+const BrowseModsPage = lazy(() => import("@/pages/BrowseModsPage"));
+const FirstRunSetup = lazy(() =>
+  import("@/components/setup/FirstRunSetup").then((module) => ({
+    default: module.FirstRunSetup,
+  })),
+);
 
 // Development-only component gallery. The dynamic import is folded away in
 // production builds, and the route is never added there.
@@ -141,7 +149,9 @@ export default function App() {
       <TooltipProvider>
         <WarmTooltipGroup delay={400} warmWindow={300} travel={0} lean={0}>
           {needsSetup ? (
-            <FirstRunSetup onFinish={handleSetupFinish} />
+            <Suspense fallback={null}>
+              <FirstRunSetup onFinish={handleSetupFinish} />
+            </Suspense>
           ) : (
             <>
               <RouterProvider router={router} />

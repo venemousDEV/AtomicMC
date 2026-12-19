@@ -1,10 +1,11 @@
-// One card in the Skins grid: a flip card whose front shows the skin as a
-// small 3D player (or the flat canvas drawing when WebGL is unavailable) and
-// whose back lists the skin's details. Below it are the name and model, the
-// "Use for" select listing the offline accounts and the card menu (Rename,
-// Change model, Delete).
+// One card in the Skins grid: a flip card whose front shows the skin as the
+// flat front view, and swaps in a small rotating 3D player while the card is
+// hovered or focused (loaded on demand, so the grid never holds more than a
+// context or two of WebGL). The back lists the skin's details. Below it are
+// the name and model, the "Use for" select listing the offline accounts and
+// the card menu (Rename, Change model, Delete).
 
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   EllipsisVertical,
   LoaderCircle,
@@ -14,7 +15,6 @@ import {
 } from "lucide-react";
 
 import FlipCard from "@/components/reactbits/FlipCard";
-import ModelViewer from "@/components/reactbits/ModelViewer";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -43,6 +43,10 @@ import {
   type SkinEntry,
   type SkinModel,
 } from "@/lib/skins";
+
+// The 3D viewer pulls in three.js and its loaders, so it is a separate chunk
+// fetched the first time a card is hovered or focused.
+const ModelViewer = lazy(() => import("@/components/reactbits/ModelViewer"));
 
 /** Logical size of the flat front view: 16 x 32 skin pixels. */
 const VIEW_WIDTH = 16;
@@ -79,6 +83,10 @@ export function SkinCard({
   const { t } = useI18n();
   const otherModel: SkinModel = skin.model === "classic" ? "slim" : "classic";
   const selectId = `skin-use-${skin.id}`;
+  // The 3D preview only runs for the card the pointer or keyboard is on, and
+  // stops while the card shows its back.
+  const [engaged, setEngaged] = useState(false);
+  const [flipped, setFlipped] = useState(false);
 
   // Radix Select does not allow an empty string value, so "no account" gets
   // a sentinel that is mapped to null when picked.
@@ -101,7 +109,17 @@ export function SkinCard({
 
   return (
     <article className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4">
-      <div className="relative">
+      <div
+        className="relative"
+        onPointerEnter={() => setEngaged(true)}
+        onPointerLeave={() => setEngaged(false)}
+        onFocus={() => setEngaged(true)}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            setEngaged(false);
+          }
+        }}
+      >
         {/* React Bits FlipCard: the preview flips over to the skin details. */}
         <FlipCard
           axis="y"
@@ -112,12 +130,14 @@ export function SkinCard({
           color="var(--foreground)"
           draggable={false}
           flipOnClick
+          onFlipChange={setFlipped}
           ariaLabel={t("skins.previewAlt", { name: skin.name })}
           front={
             <SkinModelPreview
               skinId={skin.id}
               model={skin.model}
               label={t("skins.previewAlt", { name: skin.name })}
+              active={engaged && !flipped}
             />
           }
           back={
@@ -243,22 +263,26 @@ export function SkinCard({
 }
 
 /**
- * The front of the flip card: React Bits ModelViewer rendering the skin PNG
- * as a blocky 3D player, with the flat canvas drawing as its static fallback
- * when WebGL is unavailable.
+ * The front of the flip card: the flat front view by default; while `active`
+ * (the card is hovered or focused) the skin PNG is loaded and handed to the
+ * lazily imported React Bits ModelViewer, which renders it as a rotating
+ * blocky 3D player. If WebGL is unavailable the viewer shows the flat view.
  */
 function SkinModelPreview({
   skinId,
   model,
   label,
+  active,
 }: {
   skinId: string;
   model: SkinModel;
   label: string;
+  active: boolean;
 }) {
   const [skinUrl, setSkinUrl] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!active) return;
     let cancelled = false;
     let url: string | null = null;
 
@@ -279,33 +303,36 @@ function SkinModelPreview({
     return () => {
       cancelled = true;
       if (url !== null) URL.revokeObjectURL(url);
+      setSkinUrl(null);
     };
-  }, [skinId]);
+  }, [skinId, active]);
 
   return (
     <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-lg bg-muted">
-      {skinUrl !== null && (
-        <ModelViewer
-          skinUrl={skinUrl}
-          skinModel={model}
-          width="100%"
-          height="100%"
-          autoRotate
-          autoRotateSpeed={0.4}
-          autoRotateDelay={1.5}
-          dragRotate={false}
-          zoom={false}
-          fit={0.95}
-          startAngle={-26}
-          tilt={10}
-          exposure={1.15}
-          resetOnDoubleClick={false}
-          fallback={
-            <div className="flex h-full w-full items-center justify-center">
-              <SkinPreview skinId={skinId} model={model} label={label} />
-            </div>
-          }
-        />
+      {active && skinUrl !== null ? (
+        <Suspense
+          fallback={<SkinPreview skinId={skinId} model={model} label={label} />}
+        >
+          <ModelViewer
+            skinUrl={skinUrl}
+            skinModel={model}
+            width="100%"
+            height="100%"
+            autoRotate
+            autoRotateSpeed={0.4}
+            autoRotateDelay={1.5}
+            dragRotate={false}
+            zoom={false}
+            fit={0.95}
+            startAngle={-26}
+            tilt={10}
+            exposure={1.15}
+            resetOnDoubleClick={false}
+            fallback={<SkinPreview skinId={skinId} model={model} label={label} />}
+          />
+        </Suspense>
+      ) : (
+        <SkinPreview skinId={skinId} model={model} label={label} />
       )}
     </div>
   );
