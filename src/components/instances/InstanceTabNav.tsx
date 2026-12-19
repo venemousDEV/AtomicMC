@@ -1,8 +1,8 @@
 // Vertical navigation for one instance page. The links use real router URLs
 // so browser back/forward and direct links work. The items are rendered by the
 // vendored React Bits LineSidebar: labels warm toward the text colour near the
-// pointer, while one selected element slides behind the items with translateY.
-// Text and icons themselves never move.
+// pointer, while a static selected highlight sits behind the active item (it
+// jumps straight there, no slide). Text and icons themselves never move.
 
 import { useRef, type KeyboardEvent } from "react";
 import {

@@ -1,7 +1,8 @@
 // The 176px section rail on the Settings page (48px icons only when the page
 // is narrow). Items come from the vendored React Bits LineSidebar, so labels
-// near the pointer warm toward the text colour; one highlight element slides
-// behind the sections with translateY over 200ms. Labels and icons never move.
+// near the pointer warm toward the text colour; one static highlight sits
+// behind the active section (it jumps straight there, no slide). Labels and
+// icons never move.
 
 import {
   Cpu,

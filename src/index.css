@@ -653,7 +653,6 @@ html.vt-running .page-enter {
   border-radius: 8px;
   background-color: var(--muted);
   pointer-events: none;
-  transition: transform var(--motion-200) var(--ease-out) 0ms;
 }
 
 .sidebar-item-icon {
@@ -1288,7 +1287,6 @@ html.vt-running .page-enter {
   border-radius: 8px;
   background-color: var(--muted);
   pointer-events: none;
-  transition: transform var(--motion-200) var(--ease-out) 0ms;
 }
 
 .instance-rail-item {
@@ -1627,7 +1625,6 @@ html.vt-running .page-enter {
   border-radius: 8px;
   background-color: var(--muted);
   pointer-events: none;
-  transition: transform var(--motion-200) var(--ease-out) 0ms;
 }
 
 .settings-rail-item {

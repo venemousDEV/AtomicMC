@@ -3,9 +3,9 @@
 // the sidebar starts directly with navigation.
 //
 // The items are rendered by the vendored React Bits LineSidebar: moving the
-// pointer along the list warms nearby labels toward the text colour, while one
-// sliding highlight marks the active item (translateY over 200ms). Text and
-// icons themselves never move or resize.
+// pointer along the list warms nearby labels toward the text colour, while a
+// static highlight marks the active item (it jumps straight to the active row,
+// no slide). Text and icons themselves never move or resize.
 
 import { Boxes, Info, Settings, Users } from "lucide-react";
 import { Link, useLocation } from "react-router";
