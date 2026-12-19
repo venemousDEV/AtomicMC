@@ -514,11 +514,11 @@ How applying works (**this is the riskiest step in the plan; see the manual chec
 - Create: `scripts/release-hash.ps1`, `docs/signing.md`
 - Modify: `README.md`
 
-- [ ] **Step 1: `scripts/release-hash.ps1`.** Takes the installer path, writes `SHA256SUMS.txt` next to it using `Get-FileHash -Algorithm SHA256`, in the format `<hash>  <file name>`. Verify on any sample file and compare with `certutil -hashfile <file> SHA256`.
-- [ ] **Step 2: README section "Official download".** One URL (the GitHub Releases page), how to check the hash (`Get-FileHash`), and the sentence that AtomicMC is only distributed there.
-- [ ] **Step 3: `docs/signing.md`.** Explains why Windows SmartScreen warns about new unsigned apps, that the first releases are unsigned on purpose, and exactly where a certificate would plug in later (`bundle.windows` signing settings in `tauri.conf.json`). No prices claimed; the owner checks current options before buying.
+- [x] **Step 1: `scripts/release-hash.ps1`.** Takes the installer path, writes `SHA256SUMS.txt` next to it using `Get-FileHash -Algorithm SHA256`, in the format `<hash>  <file name>`. Verify on any sample file and compare with `certutil -hashfile <file> SHA256`.
+- [x] **Step 2: README section "Official download".** One URL (the GitHub Releases page), how to check the hash (`Get-FileHash`), and the sentence that AtomicMC is only distributed there.
+- [x] **Step 3: `docs/signing.md`.** Explains why Windows SmartScreen warns about new unsigned apps, that the first releases are unsigned on purpose, and exactly where a certificate would plug in later (`bundle.windows` signing settings in `tauri.conf.json`). No prices claimed; the owner checks current options before buying.
 - [ ] **Step 4 (owner, not the agent): the updater key.** `tauri.conf.json` still contains `REPLACE_WITH_YOUR_UPDATER_PUBLIC_KEY`. Run `npx tauri signer generate -w <path outside the repo>` and paste the **public** key into `plugins.updater.pubkey`. Never commit the private key. Without this, auto-update cannot work.
-- [ ] **Step 5: Commit** `A12: release trust`.
+- [x] **Step 5: Commit** `A12: release trust`.
 
 ---
 

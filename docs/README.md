@@ -127,6 +127,30 @@ The NSIS installer is created under:
 src-tauri/target/release/bundle/nsis/
 ```
 
+To write a `SHA256SUMS.txt` next to an installer before publishing it:
+
+```powershell
+.\scripts\release-hash.ps1 .\src-tauri\target\release\bundle\nsis\atomicmc_0.1.0_x64-setup.exe
+```
+
+### Official download
+
+AtomicMC is only distributed on the official GitHub Releases page:
+
+https://github.com/venemousDEV/AtomicMC/releases
+
+Download the installer from that page, not from anywhere else. To check the
+file was not changed after it was published, compare its SHA-256 hash with
+the one in the `SHA256SUMS.txt` published with the same release:
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\atomicmc_0.1.0_x64-setup.exe
+```
+
+The hash printed by `Get-FileHash` must match the hash in `SHA256SUMS.txt`.
+Windows may show a SmartScreen warning the first time you run the installer;
+see [`docs/signing.md`](signing.md) for why.
+
 ## Local data
 
 Launcher data is stored under `%APPDATA%\AtomicMC` by default:
