@@ -148,9 +148,65 @@ async fn sha256_of_file(path: &Path) -> Result<String, AppError> {
     Ok(format!("{:x}", Sha256::digest(bytes)))
 }
 
+/// The newest already downloaded authlib-injector jar in `tools_dir`, if any.
+/// Used when the official download list cannot be reached (for example when
+/// launching offline with a skin the jar was already fetched for earlier).
+pub fn cached_injector(tools_dir: &Path) -> Option<PathBuf> {
+    let entries = std::fs::read_dir(tools_dir).ok()?;
+    let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        if !(name.starts_with("authlib-injector") && name.ends_with(".jar")) {
+            continue;
+        }
+        let modified = entry
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .unwrap_or(std::time::UNIX_EPOCH);
+        if best.as_ref().is_none_or(|(newest, _)| modified > *newest) {
+            best = Some((modified, entry.path()));
+        }
+    }
+    best.map(|(_, path)| path)
+}
+
 /// Makes sure the authlib-injector jar is present in `tools_dir` (downloading
 /// and checksum-verifying it when needed) and returns its path.
 pub async fn ensure_injector(client: &reqwest::Client, tools_dir: &Path) -> Result<PathBuf, AppError> {
+    // Offline mode never asks GitHub for the download list: a jar saved by an
+    // earlier session is used straight away, so launches do not wait on a
+    // network timeout that is going to fail anyway.
+    if crate::http::is_offline() {
+        return cached_injector(tools_dir).ok_or_else(|| {
+            AppError::message(
+                "Offline mode is on: authlib-injector has not been downloaded yet",
+            )
+        });
+    }
+    match download_list_injector(client, tools_dir).await {
+        Ok(path) => Ok(path),
+        Err(error) => {
+            // The network may be unavailable (offline launch, offline mode):
+            // a jar we downloaded before is still good to use.
+            match cached_injector(tools_dir) {
+                Some(cached) => {
+                    tracing::warn!(
+                        "could not check the authlib-injector download list ({error}); using {}",
+                        cached.display()
+                    );
+                    Ok(cached)
+                }
+                None => Err(error),
+            }
+        }
+    }
+}
+
+/// Reads the official artifact list and downloads the injector when needed.
+async fn download_list_injector(
+    client: &reqwest::Client,
+    tools_dir: &Path,
+) -> Result<PathBuf, AppError> {
     let response = client
         .get(INJECTOR_ARTIFACT_URL)
         .send()
@@ -510,5 +566,43 @@ mod tests {
 
         assert_eq!(path, dest);
         assert_eq!(std::fs::read(&dest).expect("jar saved"), jar_body);
+    }
+
+    #[tokio::test]
+    async fn offline_mode_uses_the_saved_injector_without_the_network() {
+        let _settings = crate::http::lock_settings_for_test().await;
+        crate::http::configure(&crate::config::LauncherConfig {
+            offline_mode: true,
+            ..Default::default()
+        });
+        let dir = tempfile::tempdir().expect("temp dir");
+        let jar = dir.path().join("authlib-injector-1.2.0.jar");
+        std::fs::write(&jar, b"jar bytes").expect("write jar");
+
+        // A client that could never reach anything: the offline path must not
+        // use the network at all.
+        let client = reqwest::Client::new();
+        let path = ensure_injector(&client, dir.path())
+            .await
+            .expect("the saved jar should be used offline");
+        assert_eq!(path, jar);
+    }
+
+    #[tokio::test]
+    async fn offline_mode_without_a_saved_injector_says_so() {
+        let _settings = crate::http::lock_settings_for_test().await;
+        crate::http::configure(&crate::config::LauncherConfig {
+            offline_mode: true,
+            ..Default::default()
+        });
+        let dir = tempfile::tempdir().expect("temp dir");
+        let client = reqwest::Client::new();
+
+        let error = ensure_injector(&client, dir.path())
+            .await
+            .expect_err("no jar is saved, so offline mode must fail");
+        let message = error.to_string();
+        assert!(message.contains("Offline mode"), "{message}");
+        assert!(message.contains("authlib-injector"), "{message}");
     }
 }

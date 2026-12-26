@@ -145,6 +145,15 @@ pub async fn ensure_runtime(
         return Ok(PathBuf::from(&found.path));
     }
 
+    // Offline mode: a JRE that is not on this computer yet cannot be fetched.
+    // Fail at once with a plain message instead of waiting for a timeout.
+    if crate::http::is_offline() {
+        return Err(AppError::message(format!(
+            "Offline mode is on: Java {major} has not been installed yet \
+             (install Java {major} or turn off Work offline in Settings)"
+        )));
+    }
+
     // Nothing usable: download Adoptium's JRE. The claim refuses a second
     // concurrent download of the same major (two Play clicks racing).
     let name = format!("java-{major}");
@@ -559,6 +568,25 @@ mod tests {
         extract_runtime_zip(&zip_path, &dest, None).expect("extraction should succeed");
         assert!(dest.join("bin/java.exe").is_file());
         assert!(dest.join("release").is_file());
+    }
+
+    #[tokio::test]
+    async fn offline_mode_without_a_runtime_reports_it_without_downloading() {
+        let _settings = crate::http::lock_settings_for_test().await;
+        crate::http::configure(&crate::config::LauncherConfig {
+            offline_mode: true,
+            ..Default::default()
+        });
+        let root = tempfile::tempdir().expect("temp dir");
+
+        // Major 99 is never installed anywhere, so the search finds nothing
+        // and the offline check must stop the launch before any download.
+        let error = ensure_runtime(99, root.path(), &CancelToken::new(), None)
+            .await
+            .expect_err("no Java 99 exists, so offline mode must fail");
+        let message = error.to_string();
+        assert!(message.contains("Offline mode"), "{message}");
+        assert!(message.contains("Java 99"), "{message}");
     }
 
     /// Downloads a real JRE 21 from Adoptium into a temp folder and checks

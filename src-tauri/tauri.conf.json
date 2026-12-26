@@ -13,7 +13,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "atomicmc",
+        "title": "AtomicMC",
         "width": 1100,
         "height": 700,
         "minWidth": 900,

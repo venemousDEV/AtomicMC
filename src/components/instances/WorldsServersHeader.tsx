@@ -24,17 +24,21 @@ export function WorldsServersHeader({
   return (
     <div className="flex shrink-0 flex-col gap-4">
       <h2 className="text-title font-medium text-foreground">Worlds and servers</h2>
-      <SegmentedControl<WorldsOrServers>
-        value={active}
-        ariaLabel="Worlds or servers"
-        onValueChange={(next) => {
-          navigate(`/instances/${encodeURIComponent(instanceId)}/${next}`);
-        }}
-        options={[
-          { value: "worlds", label: "Worlds" },
-          { value: "servers", label: "Servers" },
-        ]}
-      />
+      {/* Wrapped so the inline-flex switch hugs its labels instead of being
+          stretched to the full column width (same as PacksPanel). */}
+      <div className="shrink-0 self-start">
+        <SegmentedControl<WorldsOrServers>
+          value={active}
+          ariaLabel="Worlds or servers"
+          onValueChange={(next) => {
+            navigate(`/instances/${encodeURIComponent(instanceId)}/${next}`);
+          }}
+          options={[
+            { value: "worlds", label: "Worlds" },
+            { value: "servers", label: "Servers" },
+          ]}
+        />
+      </div>
     </div>
   );
 }

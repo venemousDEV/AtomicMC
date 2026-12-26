@@ -29,6 +29,7 @@ pub mod progress;
 pub mod shortcut;
 pub mod sharing;
 pub mod skin_apply;
+pub mod skin_server;
 pub mod snapshots;
 pub mod skins;
 pub mod time_machine;

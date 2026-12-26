@@ -93,7 +93,7 @@ export function SetupNameStep({ onBack, onNext }: SetupNameStepProps) {
           Add your player name
         </h1>
         <p className="mt-1 text-secondary text-muted-foreground">
-          atomicmc uses offline accounts. Other players see this name. You can
+          AtomicMC uses offline accounts. Other players see this name. You can
           add more accounts later.
         </p>
       </header>

@@ -22,7 +22,9 @@
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use serde::Deserialize;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
 
 use crate::error::AppError;
 use crate::instance::Loader;
@@ -66,7 +68,7 @@ struct LoaderListVersion {
 /// The profile JSON of one loader version (both APIs share this shape).
 /// Fields the launch flow never uses (id, releaseTime, ...) are ignored by
 /// serde.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LoaderProfile {
     /// The class the loader launches instead of vanilla's, e.g.
@@ -107,6 +109,10 @@ pub async fn list_versions(loader: Loader, mc_version: &str) -> Result<Vec<Strin
 }
 
 /// Fetches the profile JSON of one loader version.
+///
+/// A profile that was downloaded once is also saved in `meta/loaders/`, so
+/// an installed Fabric or Quilt instance starts again without the internet
+/// (and offline mode never waits for a timeout).
 pub async fn fetch_profile(
     loader: Loader,
     mc_version: &str,
@@ -131,10 +137,96 @@ pub async fn fetch_profile(
             format!("{QUILT_META}/versions/loader/{mc_version}/{loader_version}/profile/json")
         }
     };
-    let text = http_get_text(&url).await?;
-    let profile: LoaderProfile = serde_json::from_str(&text)?;
+    let cache_file = profile_cache_file(loader, &mc_version, &loader_version)?;
+    let profile =
+        fetch_profile_from(loader, &mc_version, &loader_version, &url, &cache_file).await?;
     profile_cache().insert(cache_key, profile.clone());
     Ok(profile)
+}
+
+/// The file a loader profile is saved in inside `meta/loaders/`. The name
+/// is made from already-checked ids, so it cannot leave that folder.
+fn profile_cache_file(
+    loader: Loader,
+    mc_version: &str,
+    loader_version: &str,
+) -> Result<PathBuf, AppError> {
+    Ok(crate::paths::meta_dir()?.join("loaders").join(format!(
+        "{}-{mc_version}-{loader_version}.json",
+        loader.as_str()
+    )))
+}
+
+/// Does the work of [`fetch_profile`]: returns the saved copy when offline
+/// or when the metadata server cannot be reached, and saves every freshly
+/// downloaded profile to disk. Split out so tests can use a temporary file
+/// and a fake URL instead of the real servers.
+async fn fetch_profile_from(
+    loader: Loader,
+    mc_version: &str,
+    loader_version: &str,
+    url: &str,
+    cache_file: &Path,
+) -> Result<LoaderProfile, AppError> {
+    // Offline mode never touches the network: only the saved copy counts.
+    if crate::http::is_offline() {
+        return read_cached_profile(cache_file).await.ok_or_else(|| {
+            AppError::message(format!(
+                "Offline mode is on: the {} profile {mc_version} ({loader_version}) \
+                 has not been downloaded yet",
+                loader.as_str()
+            ))
+        });
+    }
+
+    match http_get_text(url).await {
+        Ok(text) => {
+            let profile: LoaderProfile = serde_json::from_str(&text)?;
+            write_cached_profile(cache_file, &text).await;
+            Ok(profile)
+        }
+        // The server may be down while the rest of the internet works: a
+        // profile saved by an earlier launch is still good to start with.
+        Err(error) => match read_cached_profile(cache_file).await {
+            Some(profile) => {
+                tracing::warn!(
+                    "could not refresh the {} profile ({error}); using the saved copy",
+                    loader.as_str()
+                );
+                Ok(profile)
+            }
+            None => Err(error),
+        },
+    }
+}
+
+/// Reads a saved loader profile, or `None` when it is missing or damaged.
+async fn read_cached_profile(cache_file: &Path) -> Option<LoaderProfile> {
+    let text = tokio::fs::read_to_string(cache_file).await.ok()?;
+    match serde_json::from_str(&text) {
+        Ok(profile) => Some(profile),
+        Err(error) => {
+            tracing::warn!(
+                "could not read the saved loader profile {}: {error}",
+                cache_file.display()
+            );
+            None
+        }
+    }
+}
+
+/// Saves the downloaded profile text for later offline launches. A cache
+/// that cannot be written only logs a warning; the launch still goes on.
+async fn write_cached_profile(cache_file: &Path, text: &str) {
+    if let Some(folder) = cache_file.parent()
+        && let Err(error) = tokio::fs::create_dir_all(folder).await
+    {
+        tracing::warn!("could not create the loader profile cache folder: {error}");
+        return;
+    }
+    if let Err(error) = tokio::fs::write(cache_file, text).await {
+        tracing::warn!("could not save the loader profile: {error}");
+    }
 }
 
 /// Merges a loader profile over the vanilla version JSON: the loader's main
@@ -351,6 +443,83 @@ mod tests {
         for bad in ["", "..", "a/b", "a\\b", "a b", "a%b", "a?b"] {
             assert!(safe_segment(bad).is_err(), "'{bad}' must be refused");
         }
+    }
+
+    /// A minimal profile in the shape Fabric and Quilt both return.
+    const SAMPLE_PROFILE: &str = r#"{
+        "id": "fabric-loader-0.16.0-1.21.4",
+        "mainClass": "net.fabricmc.loader.impl.launch.knot.KnotClient",
+        "libraries": []
+    }"#;
+
+    #[tokio::test]
+    async fn offline_mode_uses_the_saved_loader_profile_without_the_network() {
+        let _settings = crate::http::lock_settings_for_test().await;
+        crate::http::configure(&crate::config::LauncherConfig {
+            offline_mode: true,
+            ..Default::default()
+        });
+        let dir = tempfile::tempdir().expect("temp dir");
+        let cache_file = dir.path().join("loaders").join("fabric-1.21.4-0.16.0.json");
+        write_cached_profile(&cache_file, SAMPLE_PROFILE).await;
+
+        // The URL is nonsense on purpose: any request would fail loudly.
+        let profile = fetch_profile_from(
+            Loader::Fabric,
+            "1.21.4",
+            "0.16.0",
+            "not a web address",
+            &cache_file,
+        )
+        .await
+        .expect("the saved profile should be used offline");
+        assert!(profile.main_class.contains("fabricmc"));
+        assert!(profile.libraries.is_empty());
+    }
+
+    #[tokio::test]
+    async fn offline_mode_without_a_saved_loader_profile_says_so() {
+        let _settings = crate::http::lock_settings_for_test().await;
+        crate::http::configure(&crate::config::LauncherConfig {
+            offline_mode: true,
+            ..Default::default()
+        });
+        let dir = tempfile::tempdir().expect("temp dir");
+        let cache_file = dir.path().join("loaders").join("fabric-1.21.4-0.16.0.json");
+
+        let error = fetch_profile_from(
+            Loader::Fabric,
+            "1.21.4",
+            "0.16.0",
+            "not a web address",
+            &cache_file,
+        )
+        .await
+        .expect_err("nothing is saved yet, so offline mode must fail");
+        let message = error.to_string();
+        assert!(message.contains("Offline mode"), "{message}");
+        assert!(message.contains("not been downloaded yet"), "{message}");
+    }
+
+    #[tokio::test]
+    async fn unreachable_loader_server_falls_back_to_the_saved_profile() {
+        let _settings = crate::http::lock_settings_for_test().await;
+        crate::http::configure(&crate::config::LauncherConfig::default());
+        let dir = tempfile::tempdir().expect("temp dir");
+        let cache_file = dir.path().join("loaders").join("fabric-1.21.4-0.16.0.json");
+        write_cached_profile(&cache_file, SAMPLE_PROFILE).await;
+
+        // An invalid URL fails at once, like an unreachable server would.
+        let profile = fetch_profile_from(
+            Loader::Fabric,
+            "1.21.4",
+            "0.16.0",
+            "not a web address",
+            &cache_file,
+        )
+        .await
+        .expect("the saved profile should cover a failed refresh");
+        assert!(profile.main_class.contains("fabricmc"));
     }
 
     /// Fetches the real Fabric profile for 1.21.4 from meta.fabricmc.net and

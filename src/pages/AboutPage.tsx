@@ -345,7 +345,7 @@ export default function AboutPage() {
                   id="about-app-name"
                   className="text-title font-medium text-foreground"
                 >
-                  {APP_NAME.toLowerCase()}
+                  {APP_NAME}
                 </h2>
                 <p className="text-secondary text-muted-foreground">
                   A Minecraft launcher

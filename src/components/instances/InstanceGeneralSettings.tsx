@@ -134,7 +134,7 @@ export function InstanceGeneralSettings({
 
       <SettingsRow
         label="Notes (optional)"
-        help="Shown on the instance card."
+        help="Only you can see them. Shown on the Overview page."
         htmlFor="settings-notes"
         wide
       >

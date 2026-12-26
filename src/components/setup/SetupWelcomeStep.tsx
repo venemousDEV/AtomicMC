@@ -68,13 +68,13 @@ export function SetupWelcomeStep({ onStart, onSkip }: SetupWelcomeStepProps) {
         tabIndex={-1}
         className="text-setup-title font-medium text-foreground outline-none"
       >
-        Welcome to atomicmc
+        Welcome to AtomicMC
       </h1>
       <p className="max-w-md text-body text-muted-foreground">
         A few quick choices and you are ready to play. You can change all of
         them later in Settings.
       </p>
-      {/* React Bits LogoLoop: the mod loaders atomicmc can set up. */}
+      {/* React Bits LogoLoop: the mod loaders AtomicMC can set up. */}
       <LogoLoop
         logos={LOADER_LOGOS}
         speed={22}

@@ -17,7 +17,36 @@ export default defineConfig(() => ({
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
-  //
+  build: {
+    rolldownOptions: {
+      output: {
+        // Keep the big shared libraries in their own files so the startup
+        // chunk stays under the size warning and the libraries can be cached
+        // across app updates.
+        codeSplitting: {
+          groups: [
+            {
+              name: "react-vendor",
+              test: /node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/,
+            },
+            {
+              name: "motion-vendor",
+              test: /node_modules[\\/](motion|framer-motion|motion-dom|motion-utils)[\\/]/,
+            },
+            {
+              name: "radix-vendor",
+              test: /node_modules[\\/](@radix-ui|radix-ui)[\\/]/,
+            },
+            {
+              name: "tauri-vendor",
+              test: /node_modules[\\/]@tauri-apps[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
+
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
   // 2. tauri expects a fixed port, fail if that port is not available

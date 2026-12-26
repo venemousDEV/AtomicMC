@@ -277,3 +277,18 @@ async fn a_broken_index_is_an_error_that_keeps_the_pngs() {
     let index_text = fs::read_to_string(dir.join("skins.json")).unwrap();
     assert_eq!(index_text, "{ this is not valid json");
 }
+
+#[tokio::test]
+async fn get_returns_one_entry_and_plain_errors_for_unknown_ids() {
+    let temp = tempdir().unwrap();
+    let dir = library(&temp);
+    let source = write_source(&temp, "a.png", &fake_png(64, 64));
+    let entry = import(&dir, &source, "Hero", SkinModel::Slim).await.unwrap();
+
+    let found = get(&dir, &entry.id).await.unwrap();
+    assert_eq!(found, entry);
+    assert_eq!(found.model, SkinModel::Slim);
+
+    assert!(get(&dir, "missing-id").await.is_err());
+    assert!(get(&dir, "../escape").await.is_err());
+}

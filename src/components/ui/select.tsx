@@ -36,7 +36,7 @@ function SelectTrigger({
       data-size={size}
       className={cn(
         "flex w-full items-center justify-between gap-2 rounded-md border border-input bg-card px-3 py-2",
-        "text-body text-foreground transition-state outline-none",
+        "text-body text-foreground transition-state outline-none focus-visible:ring-2 focus-visible:ring-ring",
         "data-[size=default]:min-h-10 data-[size=sm]:min-h-10",
         "disabled:cursor-not-allowed disabled:pointer-events-none disabled:opacity-50",
         "aria-invalid:border-danger",

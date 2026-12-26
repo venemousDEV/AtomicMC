@@ -242,6 +242,13 @@ pub async fn fetch_version_by_id(version_id: &str) -> Result<Version, crate::err
                 .iter()
                 .find(|version| version.id == version_id)
                 .cloned();
+        } else if crate::http::is_offline() {
+            // Offline mode: the list on disk does not know this version and
+            // nothing can be fetched, so say plainly what is wrong.
+            return Err(crate::error::AppError::message(format!(
+                "Offline mode is on: version '{version_id}' is not in the saved \
+                 Minecraft version list"
+            )));
         } else {
             return Err(crate::error::AppError::message(format!(
                 "The cached Minecraft version list is stale and Mojang could not be reached, \
@@ -311,6 +318,11 @@ pub async fn fetch_version_by_id(version_id: &str) -> Result<Version, crate::err
         return Ok(cached.version);
     }
 
+    if crate::http::is_offline() {
+        return Err(crate::error::AppError::message(format!(
+            "Offline mode is on: version '{version_id}' has not been downloaded yet"
+        )));
+    }
     Err(crate::error::AppError::message(format!(
         "Could not reach Mojang and no cached JSON exists yet \
          for version '{version_id}' (connect to the internet once)"

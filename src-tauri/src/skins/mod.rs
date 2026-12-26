@@ -94,6 +94,13 @@ pub async fn list(dir: &Path) -> Result<Vec<SkinEntry>, AppError> {
     Ok(ordered.into_iter().map(|(_, entry)| entry).collect())
 }
 
+/// One skin's index entry (name and model) by id.
+pub async fn get(dir: &Path, id: &str) -> Result<SkinEntry, AppError> {
+    let entries = load_index(dir).await?;
+    let index = find_entry(&entries, id)?;
+    Ok(entries[index].clone())
+}
+
 pub async fn rename(dir: &Path, id: &str, name: &str) -> Result<SkinEntry, AppError> {
     let name = clean_name(name)?;
     let mut entries = load_index(dir).await?;

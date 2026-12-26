@@ -99,7 +99,7 @@ export const en = {
   // Settings — Downloads.
   "settings.downloads.offline": "Work offline",
   "settings.downloads.offlineHelp":
-    "Use files already on this computer and never download anything.",
+    "Use only files already on this computer and never download anything. Instances you have already downloaded still launch, with no internet needed.",
   "settings.downloads.proxy": "Proxy",
   "settings.downloads.proxyHelp":
     "Route launcher downloads through a proxy. Leave empty to connect directly.",

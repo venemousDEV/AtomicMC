@@ -170,12 +170,9 @@ pub(crate) async fn fetch_version_manifest_with_freshness()
         return Ok((cached, fresh));
     }
 
-    let text = download_manifest_text().await.ok_or_else(|| {
-        AppError::message(
-            "Could not reach Mojang and no cached version manifest \
-             exists yet (connect to the internet once)",
-        )
-    })?;
+    let text = download_manifest_text()
+        .await
+        .ok_or_else(missing_manifest_error)?;
     let manifest = parse_manifest(&text)?;
     if let Err(err) = cache_manifest_text(&text).await {
         tracing::warn!("could not cache version manifest: {err}");
@@ -222,10 +219,23 @@ pub(crate) async fn refresh_version_manifest_with_status()
         return Ok((cached, false));
     }
 
-    Err(AppError::message(
-        "Could not reach Mojang and no cached version manifest exists yet \
-         (connect to the internet once)",
-    ))
+    Err(missing_manifest_error())
+}
+
+/// The error shown when there is no manifest cache and none can be fetched.
+/// In offline mode it names the setting to change instead of blaming Mojang.
+fn missing_manifest_error() -> AppError {
+    if crate::http::is_offline() {
+        AppError::message(
+            "Offline mode is on: the Minecraft version list has not been downloaded yet \
+             (turn off Work offline in Settings to fetch it)",
+        )
+    } else {
+        AppError::message(
+            "Could not reach Mojang and no cached version manifest exists yet \
+             (connect to the internet once)",
+        )
+    }
 }
 
 /// Reads the manifest kept in memory and whether it is still fresh.
@@ -340,6 +350,11 @@ async fn download_manifest_text() -> Option<String> {
 /// Plain HTTP GET helper shared by the meta modules: returns the response
 /// body, or `None` when the request fails or the server says no.
 pub(crate) async fn http_get_text(url: &str) -> Option<String> {
+    // Offline mode never touches the network: callers fall back to whatever
+    // they saved earlier, so a launch cannot hang waiting for a timeout.
+    if crate::http::is_offline() {
+        return None;
+    }
     let client = match crate::http::builder().build() {
         Ok(client) => client,
         Err(error) => {

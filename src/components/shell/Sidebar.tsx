@@ -119,7 +119,7 @@ export function Sidebar({ defaultAccount }: SidebarProps) {
             to="/accounts"
             aria-label={accountName}
             className={cn(
-              "flex min-h-10 w-full items-center gap-3 rounded-md px-2 py-2 outline-none",
+              "flex min-h-10 w-full items-center gap-3 rounded-md px-2 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring",
               "transition-state hover:bg-sidebar-hover active:bg-sidebar-selected",
               "max-[935px]:justify-center max-[935px]:px-0",
             )}

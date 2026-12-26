@@ -144,7 +144,19 @@ pub fn build_command_with_auth(
 ) -> Result<LaunchCommand, AppError> {
     // Microsoft accounts need real tokens, which this phase does not have.
     let (access_token, user_type, javaagent) = match account.kind {
-        AccountType::Offline => ("0".to_string(), "legacy", None),
+        AccountType::Offline => {
+            // Offline accounts normally launch with accessToken 0 / legacy.
+            // When `auth` is given it is the local skin server: the javaagent
+            // makes the game load the skin assigned to this account only.
+            let javaagent = auth.map(|launch| {
+                format!(
+                    "-javaagent:{}={}",
+                    launch.injector.display(),
+                    launch.api_root
+                )
+            });
+            ("0".to_string(), "legacy", javaagent)
+        }
         AccountType::Authlib => {
             let launch = auth.ok_or_else(|| AppError::message("Sign in to this account again"))?;
             let javaagent = format!(
@@ -657,11 +669,30 @@ async fn start_game(
     // install does not cover them when the instance got its loader later.
     crate::install::install_libraries(&loader_libraries, root, cancel, progress).await?;
 
-    // Offline accounts have no skin of their own, so an assigned one is
-    // applied through a small resource pack made from this version's jar.
-    apply_skin_pack(instances_dir, instance, account, &version, root).await;
+    // An older version wrote an "AtomicMC Skin" pack that replaced the game's
+    // default skin textures (which also changed other players' default skins
+    // in multiplayer). It is never written again; remove any copy left behind.
+    let game_dir = crate::instance::minecraft_dir(instances_dir, &instance.id);
+    if let Err(error) = crate::skin_apply::remove_skin_pack(&game_dir).await {
+        tracing::warn!("could not remove the old offline skin pack: {error}");
+    }
 
-    let command = prepare(instances_dir, instance, account, &java, &version, auth).await?;
+    // Offline accounts with an assigned skin are launched with authlib-injector
+    // pointed at a local skin server, so the skin belongs to this account's
+    // profile and other players keep their own skins. A cosmetic failure must
+    // never stop the game: it only warns and launches without the skin.
+    let local_auth = if account.kind == AccountType::Offline {
+        start_offline_skin(account).await
+    } else {
+        None
+    };
+    let (skin_server, skin_auth) = match local_auth {
+        Some((launch, server)) => (Some(server), Some(launch)),
+        None => (None, None),
+    };
+    let effective_auth = auth.or(skin_auth.as_ref());
+
+    let command = prepare(instances_dir, instance, account, &java, &version, effective_auth).await?;
 
     // The pre-launch command runs before the game; if it fails, the launch
     // is aborted so the user sees why.
@@ -670,60 +701,108 @@ async fn start_game(
         run_side_command(&pre, &command.working_dir, &command.env_vars).await?;
     }
 
-    spawn(&command, &instance.id, app)
+    spawn(&command, &instance.id, app, skin_server)
 }
 
-/// Writes (or removes) the AtomicMC Skin pack before a launch. Only offline
-/// accounts use the local pack; signed-in accounts get their skin from their
-/// account server, so the pack is removed for them and cannot override it.
-/// A failure here is only a warning: a cosmetic pack must not stop the game.
-async fn apply_skin_pack(
-    instances_dir: &Path,
-    instance: &Instance,
+/// Starts the local skin server for an offline account that has a skin
+/// assigned. Returns the authlib-injector launch info and the server handle
+/// (which stops the server when dropped), or `None` when there is no skin or
+/// anything goes wrong. Failures are logged, never returned: a cosmetic skin
+/// must not stop the game from launching.
+async fn start_offline_skin(
     account: &Account,
-    version: &Version,
-    root: &Path,
-) {
-    let game_dir = crate::instance::minecraft_dir(instances_dir, &instance.id);
-    let result = if account.kind == AccountType::Offline {
-        apply_offline_skin(&game_dir, account, version, root).await
-    } else {
-        crate::skin_apply::remove_skin_pack(&game_dir).await
-    };
-    if let Err(error) = result {
-        tracing::warn!("could not update the offline skin pack: {error}");
-    }
-}
-
-/// Applies (or clears) the skin assigned to one offline account.
-async fn apply_offline_skin(
-    game_dir: &Path,
-    account: &Account,
-    version: &Version,
-    root: &Path,
-) -> Result<(), AppError> {
-    let file = crate::paths::skin_assignments_file()?;
-    let Some(skin_id) = crate::skin_apply::assigned(&file, &account.uuid).await? else {
-        return crate::skin_apply::remove_skin_pack(game_dir).await;
-    };
-    let dir = crate::paths::skins_dir()?;
-    let skin_png = match crate::skins::read_png(&dir, &skin_id).await {
-        Ok(bytes) => bytes,
+) -> Option<(crate::auth::AuthlibLaunch, crate::skin_server::LocalSkinServer)> {
+    let file = match crate::paths::skin_assignments_file() {
+        Ok(file) => file,
         Err(error) => {
-            // The skin was deleted or is unreadable: never leave a stale pack
-            // behind that shows a different skin than the one assigned.
+            tracing::warn!("could not find the skin assignments file: {error}");
+            return None;
+        }
+    };
+    let skin_id = match crate::skin_apply::assigned(&file, &account.uuid).await {
+        Ok(Some(id)) => id,
+        Ok(None) => return None,
+        Err(error) => {
+            tracing::warn!("could not read the skin assignments: {error}");
+            return None;
+        }
+    };
+    let skins_dir = match crate::paths::skins_dir() {
+        Ok(dir) => dir,
+        Err(error) => {
+            tracing::warn!("could not find the skin library folder: {error}");
+            return None;
+        }
+    };
+    let entry = match crate::skins::get(&skins_dir, &skin_id).await {
+        Ok(entry) => entry,
+        Err(error) => {
             tracing::warn!(
                 "could not read the skin assigned to {}: {error}",
                 account.username
             );
-            return crate::skin_apply::remove_skin_pack(game_dir).await;
+            return None;
         }
     };
-    let client_jar = root
-        .join("versions")
-        .join(&version.id)
-        .join(format!("{}.jar", version.id));
-    crate::skin_apply::write_skin_pack(game_dir, &client_jar, &skin_png).await
+    let skin_png = match crate::skins::read_png(&skins_dir, &skin_id).await {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            tracing::warn!(
+                "could not read the skin assigned to {}: {error}",
+                account.username
+            );
+            return None;
+        }
+    };
+    let tools_dir = match crate::paths::tools_dir() {
+        Ok(dir) => dir,
+        Err(error) => {
+            tracing::warn!("could not find the tools folder: {error}");
+            return None;
+        }
+    };
+    let client = match crate::http::builder().build() {
+        Ok(client) => client,
+        Err(error) => {
+            tracing::warn!("could not prepare the offline skin: {error}");
+            return None;
+        }
+    };
+    let injector = match crate::auth::authlib::ensure_injector(&client, &tools_dir).await {
+        Ok(path) => path,
+        Err(error) => {
+            tracing::warn!("could not get authlib-injector for the offline skin: {error}");
+            return None;
+        }
+    };
+    let key_file = crate::skin_server::key_file(&tools_dir);
+    let slim = entry.model == crate::skins::SkinModel::Slim;
+    let server = match crate::skin_server::LocalSkinServer::start(
+        &account.uuid,
+        &account.username,
+        &skin_png,
+        slim,
+        &key_file,
+    )
+    .await
+    {
+        Ok(server) => server,
+        Err(error) => {
+            tracing::warn!("could not start the local skin server: {error}");
+            return None;
+        }
+    };
+    let launch = crate::auth::AuthlibLaunch {
+        access_token: "0".to_string(),
+        api_root: server.api_root().to_string(),
+        injector,
+    };
+    tracing::info!(
+        "serving the offline skin of '{}' from {}",
+        account.username,
+        server.api_root()
+    );
+    Some((launch, server))
 }
 
 /// Ids of every instance whose game is running right now.
@@ -771,6 +850,7 @@ pub fn spawn(
     command: &LaunchCommand,
     instance_id: &str,
     app: &tauri::AppHandle,
+    skin_server: Option<crate::skin_server::LocalSkinServer>,
 ) -> Result<u32, AppError> {
     let log_app = app.clone();
     let exit_app = app.clone();
@@ -838,6 +918,9 @@ pub fn spawn(
                 }
             });
         }),
+        // The local skin server lives exactly as long as the game process:
+        // dropping it (on spawn failure or when the game exits) stops it.
+        skin_server,
     )?;
 
     // Mark "last played" right away (duration 0 = no time added yet), so a
@@ -867,6 +950,7 @@ fn spawn_tracked(
     instance_id: &str,
     on_log: LogCallback,
     on_exit: ExitCallback,
+    skin_server: Option<crate::skin_server::LocalSkinServer>,
 ) -> Result<u32, AppError> {
     // Claim the slot before spawning: two Play clicks must not start two
     // games for the same instance.
@@ -925,6 +1009,9 @@ fn spawn_tracked(
     let working_dir = command.working_dir.clone();
     let env_vars = command.env_vars.clone();
     tokio::spawn(async move {
+        // Kept until this task ends (or is dropped), so the skin server runs
+        // for as long as the game is alive and stops when it exits.
+        let _skin_server = skin_server;
         let status = tokio::select! {
             result = child.wait() => match result {
                 Ok(status) => Some(status),
@@ -1356,6 +1443,7 @@ mod tests {
                 *exited_task.lock().expect("exit") = Some(event);
                 notify_task.notify_one();
             }),
+            None,
         )
         .expect("cmd.exe should start");
 
@@ -1430,6 +1518,7 @@ mod tests {
                 *exited_task.lock().expect("exit") = Some(event);
                 notify_task.notify_one();
             }),
+            None,
         )
         .expect("cmd.exe should start");
 
@@ -1527,6 +1616,50 @@ mod tests {
         );
         assert_eq!(value_after(game_args, "--userType"), Some("mojang"));
         assert!(command.args.iter().all(|arg| !arg.contains("${")));
+    }
+
+    #[test]
+    fn offline_account_with_a_skin_keeps_its_identity_and_gets_the_local_skin_agent() {
+        let version = fixture_version("1.8.9");
+        let instance = test_instance("1.8.9");
+        let account = offline_account("Steve");
+        let root = PathBuf::from("C:/data/AtomicMC");
+        let game_dir = root.join("instances").join(&instance.id).join("minecraft");
+        let injector = root.join("tools").join("authlib-injector-1.2.8.jar");
+        let api_root = "http://127.0.0.1:43210".to_string();
+        let launch_auth = crate::auth::AuthlibLaunch {
+            access_token: "0".to_string(),
+            api_root: api_root.clone(),
+            injector: injector.clone(),
+        };
+
+        let command = build_command_with_auth(
+            &version,
+            &instance,
+            &account,
+            "java.exe",
+            &root,
+            &game_dir,
+            Some(&launch_auth),
+        )
+        .expect("offline account with a local skin should build a command");
+
+        assert_eq!(
+            command.args[0],
+            format!("-javaagent:{}={api_root}", injector.display()),
+            "the local skin server is passed to authlib-injector"
+        );
+        let main_index = command
+            .args
+            .iter()
+            .position(|arg| *arg == version.main_class)
+            .expect("main class is present");
+        let game_args = &command.args[main_index..];
+        // The offline identity must not change: servers key players on it.
+        assert_eq!(value_after(game_args, "--username"), Some("Steve"));
+        assert_eq!(value_after(game_args, "--uuid"), Some(account.uuid.as_str()));
+        assert_eq!(value_after(game_args, "--accessToken"), Some("0"));
+        assert_eq!(value_after(game_args, "--userType"), Some("legacy"));
     }
 
     #[test]

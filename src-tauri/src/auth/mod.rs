@@ -311,22 +311,41 @@ pub async fn prepare_authlib_launch(
     let raw = store.get(&key)?.ok_or_else(sign_in_again)?;
     let tokens: StoredAuthlibTokens = serde_json::from_str(&raw).map_err(|_| sign_in_again())?;
 
-    // Always refresh first: access tokens expire while the launcher is closed.
-    let session = authlib::refresh(client, &api_root, &tokens.access_token, &tokens.client_token)
+    // Normally refresh first: access tokens expire while the launcher is
+    // closed. In offline mode the account server cannot be reached anyway,
+    // so the saved token is kept and no request is made.
+    let access_token = if crate::http::is_offline() {
+        tracing::info!(
+            "offline mode: keeping the saved session of account {}",
+            account.uuid
+        );
+        tokens.access_token.clone()
+    } else {
+        let session = authlib::refresh(
+            client,
+            &api_root,
+            &tokens.access_token,
+            &tokens.client_token,
+        )
         .await
         .map_err(|error| {
-            tracing::warn!("could not refresh the session of account {}: {error}", account.uuid);
+            tracing::warn!(
+                "could not refresh the session of account {}: {error}",
+                account.uuid
+            );
             sign_in_again()
         })?;
-    let updated = StoredAuthlibTokens {
-        access_token: session.access_token.clone(),
-        client_token: tokens.client_token,
+        let updated = StoredAuthlibTokens {
+            access_token: session.access_token.clone(),
+            client_token: tokens.client_token,
+        };
+        store.set(&key, &serde_json::to_string(&updated)?)?;
+        session.access_token
     };
-    store.set(&key, &serde_json::to_string(&updated)?)?;
 
     let injector = authlib::ensure_injector(client, tools_dir).await?;
     Ok(AuthlibLaunch {
-        access_token: session.access_token,
+        access_token,
         api_root,
         injector,
     })
@@ -616,5 +635,43 @@ mod tests {
             .expect("token store read")
             .expect("tokens were stored");
         assert!(stored.contains("secret-access-token-xyz"), "{stored}");
+    }
+
+    #[tokio::test]
+    async fn prepare_authlib_launch_in_offline_mode_keeps_the_saved_token() {
+        let _settings = crate::http::lock_settings_for_test().await;
+        crate::http::configure(&crate::config::LauncherConfig {
+            offline_mode: true,
+            ..Default::default()
+        });
+        let store = tokens::MemoryTokenStore::new();
+        let tools = tempfile::tempdir().expect("temp dir");
+        let jar = tools.path().join("authlib-injector-1.2.0.jar");
+        std::fs::write(&jar, b"jar bytes").expect("write jar");
+        let account = Account {
+            kind: AccountType::Authlib,
+            username: "Steve".to_string(),
+            uuid: "01234567-89ab-cdef-0123-456789abcdef".to_string(),
+            data: AccountData::Authlib {
+                // Nothing listens on this port: a refresh attempt would fail.
+                api_root: "http://127.0.0.1:9".to_string(),
+            },
+        };
+        let key = authlib_token_key(&account.uuid);
+        store
+            .set(
+                &key,
+                r#"{"access_token":"saved-token","client_token":"client-token"}"#,
+            )
+            .expect("seed token store");
+
+        let client = reqwest::Client::new();
+        let launch = prepare_authlib_launch(&client, &store, tools.path(), &account)
+            .await
+            .expect("offline mode should keep the saved session");
+
+        assert_eq!(launch.access_token, "saved-token");
+        assert_eq!(launch.api_root, "http://127.0.0.1:9");
+        assert_eq!(launch.injector, jar);
     }
 }

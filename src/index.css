@@ -250,12 +250,14 @@
   [type="reset"]:not(:disabled) {
     cursor: pointer;
   }
-}
 
-/* Visible focus ring on every control. */
-:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  /* Visible focus ring on every control. Lives in the base layer so a
+     component can override it (tighten the offset or opt out with
+     `outline-none`); an unlayered rule would beat every utility class. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
 }
 
 /* Global scrollbar: 12px, transparent track, muted thumb, no arrows. */
@@ -1598,6 +1600,9 @@ html.vt-running .page-enter {
 }
 
 .settings-rail {
+  /* Keeps the active-section highlight inside the rail instead of letting
+     it position against the page and slide across the screen. */
+  position: relative;
   display: flex;
   flex: none;
   flex-direction: column;

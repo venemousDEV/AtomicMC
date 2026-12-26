@@ -165,14 +165,8 @@ export function InstanceActionsMenu({
           <Folder />
           Open folder
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onDuplicate(instance)} disabled={busy}>
-          <Copy />
-          Duplicate
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onRename(instance)} disabled={busy}>
-          <Pencil />
-          Rename
-        </DropdownMenuItem>
+
+        <DropdownMenuSeparator />
 
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
@@ -217,22 +211,38 @@ export function InstanceActionsMenu({
           </DropdownMenuSubContent>
         </DropdownMenuSub>
 
-        <DropdownMenuItem
-          onSelect={() => void handleCreateShortcut()}
-          disabled={busy || creatingShortcut}
-        >
-          {creatingShortcut ? (
-            <LoaderCircle className="animate-spin" />
-          ) : (
-            <MonitorUp />
-          )}
-          {t("instances.createShortcut")}
-        </DropdownMenuItem>
-
-        <DropdownMenuItem onSelect={() => onSettings(instance)} disabled={busy}>
-          <SlidersHorizontal />
-          Settings
-        </DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <MoreHorizontal />
+            More
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="min-w-52">
+            <DropdownMenuItem onSelect={() => onRename(instance)} disabled={busy}>
+              <Pencil />
+              Rename
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onDuplicate(instance)} disabled={busy}>
+              <Copy />
+              Duplicate
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => void handleCreateShortcut()}
+              disabled={busy || creatingShortcut}
+            >
+              {creatingShortcut ? (
+                <LoaderCircle className="animate-spin" />
+              ) : (
+                <MonitorUp />
+              )}
+              {t("instances.createShortcut")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onSettings(instance)} disabled={busy}>
+              <SlidersHorizontal />
+              Settings
+            </DropdownMenuItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
 
         <DropdownMenuSeparator />
         <DropdownMenuItem

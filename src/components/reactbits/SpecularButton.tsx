@@ -20,7 +20,7 @@ const SIZES: Record<SpecularButtonSize, string> = {
 };
 
 const BUTTON =
-  'relative isolate m-0 inline-flex cursor-pointer items-center justify-center gap-[0.5em] border-0 [font-family:inherit] font-medium leading-none [color:var(--sb-text-color)] [border-radius:var(--sb-radius)] [background:color-mix(in_srgb,var(--sb-tint)_calc(var(--sb-tint-opacity)*100%),transparent)] outline-none [-webkit-tap-highlight-color:transparent] transition-colors duration-[var(--motion-150)] ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[color:var(--ring)] disabled:cursor-default disabled:opacity-50';
+  'relative isolate m-0 inline-flex cursor-pointer items-center justify-center gap-[0.5em] border-0 [font-family:inherit] font-medium leading-none [color:var(--sb-text-color)] [border-radius:var(--sb-radius)] [background:color-mix(in_srgb,var(--sb-tint)_calc(var(--sb-tint-opacity)*100%),transparent)] outline-none [-webkit-tap-highlight-color:transparent] transition-colors duration-[var(--motion-150)] ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[color:var(--ring)] disabled:cursor-default disabled:opacity-50';
 
 const PAD = 24;
 

@@ -524,7 +524,8 @@ pub async fn set_default_account(uuid: String) -> Result<(), AppError> {
 }
 
 // Skin library and applying skins to accounts. The library lives in `skins::`;
-// the resource pack and the account assignments live in `skin_apply::`.
+// the account assignments live in `skin_apply::` and the local skin server
+// that serves an offline account's skin lives in `skin_server::`.
 
 /// Every skin in the local library, newest first.
 #[tauri::command]

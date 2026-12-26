@@ -24,7 +24,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 # Async runtime: used for all background work (downloads, launches, ...)
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "process", "io-util", "sync", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "process", "io-util", "sync", "time", "net"] }
 # HTTP client: downloads from Mojang, Modrinth, CurseForge (rustls = TLS without OpenSSL)
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls", "socks"] }
 # Typed error handling: lets us define AppError with clean messages
@@ -43,6 +43,12 @@ uuid = { version = "1", features = ["v4"] }
 md5 = "0.7"
 # SHA-1 hashes: every file Mojang offers carries an expected SHA-1 we verify
 sha1 = "0.10"
+# RSA signing for the local offline skin server's Yggdrasil `textures`
+# property (SHA1withRSA, PKCS#1 v1.5). Pure Rust, no OpenSSL. rsa 0.10 hashes
+# with digest 0.11, so the signing SHA-1 comes from its own version under a
+# different name; file hashing above stays on sha1 0.10.
+rsa = { version = "0.10", features = ["pkcs1v15", "sha1"] }
+sha1_signing = { package = "sha1", version = "0.11", features = ["oid"] }
 # SHA-512 hashes: Modrinth (mods API) reports SHA-512 alongside SHA-1, and the
 # download engine verifies whichever hash a file's metadata carries
 sha2 = "0.10"
