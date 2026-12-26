@@ -26,3 +26,14 @@ export function staggerParent(stagger = 0.07, delayChildren = 0): Variants {
     },
   };
 }
+
+/**
+ * Canvas components (React Bits) cannot use CSS media queries, so they check
+ * the same reduced-motion setting here. Read it at the moment of drawing.
+ */
+export function isReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}

@@ -28,6 +28,8 @@
   --foreground: #12202a;
   --card: #ffffff;
   --primary: #0b7a62;
+  /* Slightly darker accent for small text on the pale background (5:1). */
+  --accent-text: #0a7460;
   --primary-foreground: #ffffff;
   --muted: rgba(0, 0, 0, 0.07);
   --muted-foreground: #52636c;
@@ -40,6 +42,9 @@
   --danger: #b42318;
   --warning: #8a5a00;
   --ring: var(--primary);
+
+  /* Slightly raised canvas band used by the trust strip. */
+  --surface-tint: color-mix(in srgb, var(--foreground) 4%, var(--background));
 
   /* Instance tints (shared by both modes). */
   --tint-1: #4da3ff;
@@ -58,6 +63,7 @@
   --foreground: #e8eef0;
   --card: #171e24;
   --primary: #2fcba4;
+  --accent-text: #2fcba4;
   --primary-foreground: #05241c;
   --muted: rgba(255, 255, 255, 0.08);
   --muted-foreground: #90a1a9;
@@ -83,6 +89,7 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-primary: var(--primary);
+  --color-accent-text: var(--accent-text);
   --color-primary-foreground: var(--primary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
@@ -95,6 +102,7 @@
   --color-danger: var(--danger);
   --color-warning: var(--warning);
   --color-ring: var(--ring);
+  --color-surface-tint: var(--surface-tint);
 
   --color-tint-1: var(--tint-1);
   --color-tint-2: var(--tint-2);
@@ -117,6 +125,8 @@
   --text-h2--line-height: 1.1;
   --text-display: clamp(2.5rem, 5.4vw, 4.5rem);
   --text-display--line-height: 1.03;
+  --text-stat: clamp(4rem, 11vw, 8.5rem);
+  --text-stat--line-height: 0.95;
 
   --container-site: 1180px;
   --container-copy: 620px;
@@ -125,7 +135,13 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
+  }
+
+  /* Avoid a single word stranded on the last line of a paragraph. */
+  p {
+    text-wrap: pretty;
   }
 
   body {
@@ -242,6 +258,59 @@
    (hidden, flex, etc.) can always override it on individual elements. */
 
 @layer components {
+  /* --- Inverted band -----------------------------------------------------
+     "Light by design" flips polarity: dark patina on the light theme, pale
+     patina on the dark theme. Override both the raw tokens (used by .btn-*)
+     and the --color-* tokens (used by Tailwind utilities) so children follow. */
+
+  .band-invert {
+    --background: #101519;
+    --foreground: #e8eef0;
+    --card: #171e24;
+    --muted: rgba(255, 255, 255, 0.08);
+    --muted-foreground: #90a1a9;
+    --border: rgba(255, 255, 255, 0.1);
+    --input: rgba(255, 255, 255, 0.36);
+    --primary: #2fcba4;
+    --primary-foreground: #05241c;
+    --ring: var(--primary);
+    --color-background: #101519;
+    --color-foreground: #e8eef0;
+    --color-card: #171e24;
+    --color-muted: rgba(255, 255, 255, 0.08);
+    --color-muted-foreground: #90a1a9;
+    --color-border: rgba(255, 255, 255, 0.1);
+    --color-input: rgba(255, 255, 255, 0.36);
+    --color-primary: #2fcba4;
+    --color-primary-foreground: #05241c;
+    --color-ring: #2fcba4;
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+
+  [data-theme="dark"] .band-invert {
+    --background: #e8edef;
+    --foreground: #12202a;
+    --card: #ffffff;
+    --muted: rgba(0, 0, 0, 0.07);
+    --muted-foreground: #52636c;
+    --border: rgba(0, 0, 0, 0.12);
+    --input: rgba(0, 0, 0, 0.45);
+    --primary: #0b7a62;
+    --primary-foreground: #ffffff;
+    --ring: var(--primary);
+    --color-background: #e8edef;
+    --color-foreground: #12202a;
+    --color-card: #ffffff;
+    --color-muted: rgba(0, 0, 0, 0.07);
+    --color-muted-foreground: #52636c;
+    --color-border: rgba(0, 0, 0, 0.12);
+    --color-input: rgba(0, 0, 0, 0.45);
+    --color-primary: #0b7a62;
+    --color-primary-foreground: #ffffff;
+    --color-ring: #0b7a62;
+  }
+
   /* --- Buttons -----------------------------------------------------------
      Same look as the launcher's buttons: solid fills, color-only transitions. */
 
@@ -286,6 +355,29 @@
 
   .btn-primary:active {
     background-color: color-mix(in srgb, var(--primary) 86%, var(--foreground));
+  }
+
+  /* React Bits StarBorder primary call to action. The surface stays the solid
+     patina button, while the star trail runs around its edge. */
+  /* StarBorder ships px-6 py-3.5 utilities on its root; restore the .btn-lg
+     metrics (the utilities layer would otherwise beat the components layer). */
+  .btn.btn-star {
+    height: 48px;
+    padding-inline: 20px !important;
+    padding-block: 0 !important;
+  }
+
+  .btn-star:hover {
+    --star-border-surface: var(--primary) !important;
+  }
+
+  .btn-star:active {
+    --star-border-surface: color-mix(in srgb, var(--primary) 86%, var(--foreground)) !important;
+  }
+
+  .btn-star:focus-visible {
+    outline: 2px solid var(--ring) !important;
+    outline-offset: 2px !important;
   }
 
   .btn-secondary {
@@ -469,6 +561,55 @@
 
   .segment-fill[data-filled="true"] {
     transform: scaleX(1);
+  }
+
+  /* AtomicMC mark, painted in the current text colour from the PNG mask. */
+  .logo-mark {
+    display: inline-block;
+    aspect-ratio: 139 / 147;
+    background-color: currentColor;
+    -webkit-mask: url("/atomicmc.png") center / contain no-repeat;
+    mask: url("/atomicmc.png") center / contain no-repeat;
+  }
+
+  /*
+   * Product mockups: a real 3D turn so the window reads like a floating panel:
+   * tilted back at the top, turned so its right side comes forward, and turned
+   * a little on the z axis (clockwise). Keep the angles moderate: bigger
+   * perspective turns soften the text in Chromium.
+   */
+  .mock-3d {
+    transform: perspective(1000px) rotateX(7deg) rotateY(-6deg) rotateZ(1.6deg);
+    transform-origin: center;
+    backface-visibility: hidden;
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--primary) 8%, transparent),
+      0 30px 50px -26px color-mix(in srgb, var(--foreground) 38%, transparent),
+      -8px 14px 22px -18px color-mix(in srgb, var(--primary) 30%, transparent);
+  }
+
+  @media (max-width: 640px) {
+    .mock-3d {
+      transform: perspective(1100px) rotateX(4deg) rotateY(-4deg) rotateZ(1.1deg);
+      box-shadow:
+        0 18px 30px -20px color-mix(in srgb, var(--foreground) 38%, transparent);
+    }
+  }
+
+  /* Slim scrollbars inside the product mockups. */
+  .mock-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent)
+      transparent;
+  }
+
+  .mock-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .mock-scroll::-webkit-scrollbar-thumb {
+    border: 1px solid transparent;
   }
 }
 

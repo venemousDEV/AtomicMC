@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { AnimatePresence, m } from "motion/react";
 import { Download, Menu, X } from "lucide-react";
 import { download, nav, spyIds } from "../data/content";
+import { useDocumentTheme, usePalette } from "../hooks/useDocumentTheme";
+import { useReducedMotion } from "../hooks/useReducedMotion";
 import { useScrollSpy } from "../hooks/useScrollSpy";
 import { useTheme } from "../hooks/useTheme";
 import { EASE_IN, EASE_OUT } from "../lib/motion";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
+import GooeyNav from "./reactbits/GooeyNav";
 
 const MOBILE_LINKS = {
   hidden: {},
@@ -25,8 +28,14 @@ const MOBILE_LINK = {
 export function Header() {
   const { theme, toggleTheme } = useTheme();
   const active = useScrollSpy(spyIds);
+  const reduceMotion = useReducedMotion();
+  const documentTheme = useDocumentTheme();
+  const palette = usePalette();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(
+    () => window.matchMedia("(min-width: 1024px)").matches,
+  );
   const headerRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -64,9 +73,11 @@ export function Header() {
   }, [menuOpen]);
 
   // The dropdown belongs to small screens; close it if the window grows.
+  // The same query mounts the desktop navigation only on large screens.
   useEffect(() => {
     const media = window.matchMedia("(min-width: 1024px)");
     const onChange = (event: MediaQueryListEvent) => {
+      setIsDesktop(event.matches);
       if (event.matches) setMenuOpen(false);
     };
     media.addEventListener("change", onChange);
@@ -85,36 +96,68 @@ export function Header() {
       <div className="mx-auto flex h-16 w-full max-w-site items-center justify-between gap-4 px-4 sm:px-6">
         <Logo />
 
-        {/* Desktop navigation */}
-        <nav aria-label="Main" className="hidden lg:block">
-          <ul className="flex items-center gap-1">
-            {nav.map((item) => {
-              const isActive = active === item.spy;
-              return (
-                <li key={item.href}>
-                  <a
-                    href={item.href}
-                    aria-current={isActive ? "location" : undefined}
-                    className={`relative inline-flex h-10 items-center rounded-md px-3 text-sm font-medium whitespace-nowrap no-underline transition-colors duration-150 ${
-                      isActive
-                        ? "text-foreground"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {item.label}
-                    {isActive ? (
-                      <m.span
-                        layoutId="nav-indicator"
-                        className="absolute inset-x-3 bottom-1 h-0.5 rounded-full bg-primary"
-                        transition={{ duration: 0.2, ease: EASE_OUT }}
-                      />
-                    ) : null}
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
+        {/* Desktop navigation. It is only mounted on large screens so phones
+            never run the GooeyNav canvas or its clip-path effect. */}
+        {isDesktop ? (
+          reduceMotion ? (
+            <nav aria-label="Main">
+              <ul className="flex items-center gap-1">
+                {nav.map((item) => {
+                  const isActive = active === item.spy;
+                  return (
+                    <li key={item.href}>
+                      <a
+                        href={item.href}
+                        aria-current={isActive ? "location" : undefined}
+                        className={`relative inline-flex h-10 items-center rounded-md px-3 text-sm font-medium whitespace-nowrap no-underline transition-colors duration-150 ${
+                          isActive
+                            ? "text-foreground"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {item.label}
+                        {isActive ? (
+                          <m.span
+                            layoutId="nav-indicator"
+                            className="absolute inset-x-3 bottom-1 h-0.5 rounded-full bg-primary"
+                            transition={{ duration: 0.2, ease: EASE_OUT }}
+                          />
+                        ) : null}
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+          ) : (
+            <GooeyNav
+              ariaLabel="Main"
+              items={nav.map(({ label, href }) => ({ label, href }))}
+              activeIndex={Math.max(
+                0,
+                nav.findIndex((item) => item.spy === active),
+              )}
+              theme={documentTheme}
+              color={palette.primary}
+              activeTextColor={palette.primaryForeground}
+              size="md"
+              frame={false}
+              particleCount={10}
+              spread={40}
+              gooeyness={0.4}
+              wobble={0.4}
+              timeVariance={200}
+              animationTime={500}
+              hoverEffect
+              style={
+                {
+                  "--gn-ink": "var(--foreground)",
+                  "--gn-muted": "var(--muted-foreground)",
+                } as CSSProperties
+              }
+            />
+          )
+        ) : null}
 
         <div className="flex items-center gap-1 sm:gap-2">
           <ThemeToggle theme={theme} onToggle={toggleTheme} />

@@ -1,6 +1,6 @@
-import { m } from "motion/react";
 import type { ReactNode } from "react";
-import { EASE_OUT } from "../lib/motion";
+import { useReducedMotion } from "../hooks/useReducedMotion";
+import FadeContent from "./reactbits/FadeContent";
 
 type RevealProps = {
   children: ReactNode;
@@ -9,19 +9,28 @@ type RevealProps = {
 };
 
 /**
- * Fades and lifts its children once, when about a fifth of the block has
- * scrolled into view. MotionConfig disables the rise for reduced motion.
+ * Fades its children in once, when about a fifth of the block has scrolled
+ * into view (React Bits FadeContent). With reduced motion the content is
+ * shown immediately, with no fade.
  */
 export function Reveal({ children, className, delay = 0 }: RevealProps) {
+  const reduceMotion = useReducedMotion();
+
+  if (reduceMotion) {
+    return <div className={className}>{children}</div>;
+  }
+
   return (
-    <m.div
+    <FadeContent
       className={className}
-      initial={{ opacity: 0, y: 16 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.2 }}
-      transition={{ duration: 0.6, ease: EASE_OUT, delay }}
+      effect="fade"
+      duration={0.6}
+      ease="power3.out"
+      delay={delay}
+      threshold={0.2}
+      once
     >
       {children}
-    </m.div>
+    </FadeContent>
   );
 }

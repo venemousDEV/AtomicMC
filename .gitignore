@@ -11,6 +11,9 @@ node_modules
 dist
 dist-ssr
 *.local
+
+# Vercel CLI project link
+.vercel
 docs
 
 # Editor directories and files
@@ -29,3 +32,6 @@ docs
 AGENTS.md
 PROGRESS.md
 
+
+# Website lives in its own repo (venemousDEV/AtomicMC-website)
+website/

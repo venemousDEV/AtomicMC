@@ -2,6 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { scenarios } from "../data/content";
 import { Reveal } from "./Reveal";
 import AnimatedContent from "./reactbits/AnimatedContent";
+import PixelCard from "./reactbits/PixelCard";
 
 export function ScenarioPicker() {
   return (
@@ -27,7 +28,7 @@ export function ScenarioPicker() {
 
         <AnimatedContent
           as="ul"
-          className="mt-8 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-5"
+          className="mt-8 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-4"
           distance={18}
           duration={0.6}
           ease="expo.out"
@@ -38,30 +39,52 @@ export function ScenarioPicker() {
             const Icon = scenario.icon;
             return (
               <li key={scenario.number} className="list-none">
-                <a
-                  href={scenario.href}
-                  className="group flex h-full flex-col gap-3 rounded-xl border border-border bg-card p-4 no-underline transition-colors duration-150 hover:border-control-border"
+                {/* Pixel shimmer on hover/focus: React Bits PixelCard paints
+                    small patina pixels behind the card content and stops when
+                    reduced motion is on. */}
+                <PixelCard
+                  colors={["var(--primary)", "var(--muted-foreground)"]}
+                  gap={4}
+                  speed={16}
+                  pixelSize={2}
+                  shape="square"
+                  origin="pointer"
+                  revealDuration={300}
+                  spotlight={0.35}
+                  glow={0}
+                  opacity={0.24}
+                  fade={0.6}
+                  trigger="hover"
+                  intro={false}
+                  noFocus
+                  clickPulse
+                  radius={12}
                 >
-                  <span className="flex items-center justify-between gap-2">
+                  <a
+                    href={scenario.href}
+                    className="group flex h-full flex-col gap-3 p-4 no-underline focus-visible:rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                  >
                     <span className="text-meta font-medium text-muted-foreground tabular-nums">
                       {scenario.number}
                     </span>
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted text-foreground transition-colors duration-150 group-hover:text-primary">
-                      <Icon className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                    <span className="flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-muted text-foreground transition-colors duration-150 group-hover:text-primary">
+                        <Icon className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                      </span>
+                      <span className="text-base leading-6 font-medium text-foreground">
+                        {scenario.title}
+                      </span>
                     </span>
-                  </span>
-                  <span className="text-base leading-6 font-medium text-foreground">
-                    {scenario.title}
-                  </span>
-                  <span className="flex-1 text-sm leading-5 text-muted-foreground">
-                    {scenario.description}
-                  </span>
-                  <ArrowRight
-                    className="arrow-nudge h-4 w-4 self-end text-muted-foreground"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                </a>
+                    <span className="flex-1 text-sm leading-5 text-muted-foreground">
+                      {scenario.description}
+                    </span>
+                    <ArrowRight
+                      className="arrow-nudge h-4 w-4 self-end text-muted-foreground"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  </a>
+                </PixelCard>
               </li>
             );
           })}

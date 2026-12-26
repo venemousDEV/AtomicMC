@@ -1,6 +1,7 @@
 import { steps } from "../data/content";
 import { Reveal } from "./Reveal";
 import AnimatedContent from "./reactbits/AnimatedContent";
+import CountUp from "./reactbits/CountUp";
 
 export function Steps() {
   return (
@@ -20,20 +21,25 @@ export function Steps() {
 
         <AnimatedContent
           as="ol"
-          className="mt-10 grid list-none grid-cols-1 gap-8 p-0 md:grid-cols-3 md:gap-10"
+          className="mt-8 grid list-none grid-cols-1 gap-6 border-y border-border py-6 p-0 md:grid-cols-3 md:gap-0"
           distance={18}
           duration={0.6}
           ease="expo.out"
           stagger={0.08}
           threshold={0.15}
         >
-          {steps.map((step) => (
-            <li key={step.number} className="list-none">
-              <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-card text-base font-medium text-primary tabular-nums">
-                {step.number}
-              </span>
-              <h3 className="mt-4 text-h3 font-medium">{step.title}</h3>
-              <p className="mt-2 max-w-sm text-base leading-7 text-muted-foreground">
+          {steps.map((step, index) => (
+            <li
+              key={step.number}
+              className={`list-none md:px-6 ${index === 0 ? "md:pl-0" : "md:border-l md:border-border"} ${index === steps.length - 1 ? "md:pr-0" : ""}`}
+            >
+              <div className="flex items-baseline gap-2.5">
+                <span className="text-meta font-medium text-primary tabular-nums">
+                  <CountUp to={index + 1} trigger="view" duration={1.2} />
+                </span>
+                <h3 className="text-base leading-6 font-medium">{step.title}</h3>
+              </div>
+              <p className="mt-1.5 max-w-sm text-sm leading-6 text-muted-foreground">
                 {step.body}
               </p>
             </li>
@@ -41,7 +47,7 @@ export function Steps() {
         </AnimatedContent>
 
         <Reveal delay={0.1}>
-          <p className="mt-10 text-meta text-muted-foreground">
+          <p className="mt-6 text-meta text-muted-foreground">
             Requires Windows 10 or 11 (64-bit). Microsoft Edge WebView2 comes
             with Windows 11 and is installed on most Windows 10 PCs.
           </p>

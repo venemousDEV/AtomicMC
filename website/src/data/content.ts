@@ -2,16 +2,19 @@
 // download file or a headline never means hunting through components.
 
 import {
-  Boxes,
   CloudOff,
-  History,
+  Coffee,
+  Feather,
+  FileJson,
+  Gauge,
   HardDrive,
+  Images,
   KeyRound,
-  Monitor,
   Package,
   Play,
   Share2,
   ShieldCheck,
+  Shirt,
   Stethoscope,
   type LucideIcon,
 } from "lucide-react";
@@ -21,10 +24,10 @@ export const site = {
   headlineLines: ["Everything you need.", "Nothing you don't."],
   headline: "Everything you need. Nothing you don't.",
   subhead:
-    "AtomicMC is a local-first Minecraft: Java Edition launcher for Windows. Each world lives in its own instance, mods install in a click, and Time Machine and Crash Doctor have your back when something breaks.",
+    "A full Minecraft: Java Edition launcher that weighs just 3.7 MB and idles at around 7 MB of memory.",
   finalCtaHeading: "Make every launch atomic.",
   finalCtaBody:
-    "One small installer. Every world in its own place. Everything stays on your PC.",
+    "One 3.7 MB installer. Every world in its own place. Everything stays on your PC.",
   disclaimer:
     "Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.",
 };
@@ -41,25 +44,22 @@ export const download = {
   os: "Windows 10/11 (64-bit)",
   meta: "Windows 10/11 (64-bit) · v0.1.0 · 3.7 MB",
   note: "Free · No account required",
+  // SHA-256 of public/downloads/AtomicMC-0.1.0-setup.exe. Recompute with
+  // Get-FileHash whenever the installer file is replaced.
+  sha256: "1B5DDAA2C8A9F3BAD19877D7A6AA6E45A9440837339DB3B21675176267CFB90B",
 };
+
+export const osNote =
+  "Looks like you're on a non-Windows device — AtomicMC needs Windows 10/11 for now.";
 
 export type NavItem = { label: string; href: string; spy: string };
 
 export const nav: NavItem[] = [
   { label: "Features", href: "#features", spy: "features" },
-  { label: "Time Machine", href: "#time-machine", spy: "time-machine" },
-  { label: "Crash Doctor", href: "#crash-doctor", spy: "crash-doctor" },
-  { label: "FAQ", href: "#faq", spy: "faq" },
+  { label: "Download", href: "#download", spy: "download" },
 ];
 
 export const spyIds = nav.map((item) => item.spy);
-
-export const facts: { icon: LucideIcon; label: string }[] = [
-  { icon: Monitor, label: "Windows 10/11" },
-  { icon: Boxes, label: "Fabric & Quilt" },
-  { icon: ShieldCheck, label: "SHA-1 verified downloads" },
-  { icon: CloudOff, label: "No cloud account needed" },
-];
 
 export type Scenario = {
   number: string;
@@ -86,20 +86,13 @@ export const scenarios: Scenario[] = [
   },
   {
     number: "03",
-    title: "Undo a bad move",
-    description: "Roll an instance back to before the change.",
-    href: "#time-machine",
-    icon: History,
-  },
-  {
-    number: "04",
-    title: "Fix a crash",
-    description: "Read why the game stopped and apply the fix.",
-    href: "#crash-doctor",
+    title: "When it breaks",
+    description: "Undo a bad change or let Crash Doctor explain the crash.",
+    href: "#crash-doctor-demo",
     icon: Stethoscope,
   },
   {
-    number: "05",
+    number: "04",
     title: "Share a world",
     description: "Use one save across instances without copying files.",
     href: "#sharing",
@@ -192,6 +185,75 @@ export const features: Feature[] = [
   },
 ];
 
+export const lightweight = {
+  eyebrow: "Light by design",
+  figure: "3.7 MB",
+  figureLabel: "the whole launcher",
+  memory: "7 MB",
+  memoryLabel: "memory while idle",
+  heading: "Small enough to forget it's there.",
+  body: "Most launchers ship a whole browser engine with them. AtomicMC doesn't. It is built with Tauri and Rust, and uses the WebView2 runtime that already comes with Windows. It is 3.7 MB on disk and sits at around 7 MB of memory while idle, so the RAM stays with your game.",
+  points: [
+    {
+      icon: Feather,
+      title: "No bundled browser",
+      body: "Uses the WebView2 that is already on Windows 10/11 instead of carrying its own engine, and stays around 7 MB of RAM while idle.",
+    },
+    {
+      icon: FileJson,
+      title: "Plain files, no database",
+      body: "Config, accounts and instances live as JSON and folders you can open yourself.",
+    },
+    {
+      icon: Gauge,
+      title: "Fast where it counts",
+      body: "Long lists render only visible rows, game output arrives in batches and metadata is cached.",
+    },
+  ],
+};
+
+export const alsoInside = [
+  {
+    icon: Shirt,
+    title: "Skin library",
+    body: "Import PNG skins, preview them flat and put one on your offline character.",
+  },
+  {
+    icon: Images,
+    title: "Worlds & screenshots",
+    body: "Browse and back up worlds, and view or delete screenshots in the built-in gallery.",
+  },
+  {
+    icon: Coffee,
+    title: "Java handled",
+    body: "Finds installed Java runtimes, picks a compatible one and can download the right version.",
+  },
+];
+
+export const whatsNew = {
+  eyebrow: "What's new",
+  heading: "Version 0.1.0",
+  items: [
+    "Isolated instances with their own Java, memory and launch arguments",
+    "Modrinth browsing with dependency installs and .mrpack import",
+    "Time Machine snapshots and Crash Doctor diagnoses",
+    "Sharing groups, Ely.by accounts and the skin library",
+  ],
+};
+
+export const roadmap = {
+  eyebrow: "Coming next",
+  heading: "On the workbench.",
+  note: "Planned, not shipped yet.",
+  items: [
+    { title: "Forge & NeoForge", body: "Support for the other two big mod loaders." },
+    {
+      title: "Microsoft sign-in",
+      body: "Sign in with a Microsoft account instead of offline or Ely.by.",
+    },
+  ],
+};
+
 export const steps = [
   {
     number: "1",
@@ -243,6 +305,11 @@ export const faqs = [
     question: "Is AtomicMC free?",
     answer:
       "Yes. AtomicMC is free to use. There is no store, no premium tier and no login wall.",
+  },
+  {
+    question: "How big is AtomicMC?",
+    answer:
+      "The installer is about 3.7 MB, and AtomicMC uses around 7 MB of memory while idle. It is built with Tauri and uses the WebView2 runtime that already comes with Windows, so it doesn't bundle its own browser engine.",
   },
   {
     question: "Which Minecraft versions and loaders are supported?",

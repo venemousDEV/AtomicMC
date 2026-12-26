@@ -64,20 +64,42 @@ export function MockTile({
   );
 }
 
-export function Toggle({ on }: { on: boolean }) {
-  return (
+type ToggleProps = {
+  on: boolean;
+  /** When given, the toggle is a real switch button. */
+  onToggle?: () => void;
+  /** Accessible name for the interactive switch. */
+  label?: string;
+};
+
+export function Toggle({ on, onToggle, label }: ToggleProps) {
+  const className = `inline-flex h-5 w-9 flex-none items-center rounded-full p-0.5 transition-colors duration-150 ${
+    on ? "bg-primary" : "bg-muted-foreground"
+  }`;
+  const knob = (
     <span
-      className={`inline-flex h-5 w-9 flex-none items-center rounded-full p-0.5 transition-colors duration-150 ${
-        on ? "bg-primary" : "bg-muted-foreground"
+      className={`block h-4 w-4 rounded-full bg-card transition-transform duration-150 ${
+        on ? "translate-x-4" : "translate-x-0"
       }`}
-    >
-      <span
-        className={`block h-4 w-4 rounded-full bg-card transition-transform duration-150 ${
-          on ? "translate-x-4" : "translate-x-0"
-        }`}
-      />
-    </span>
+    />
   );
+
+  if (onToggle) {
+    return (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={label}
+        onClick={onToggle}
+        className={className}
+      >
+        {knob}
+      </button>
+    );
+  }
+
+  return <span className={className}>{knob}</span>;
 }
 
 export function Progress({ value }: { value: number }) {

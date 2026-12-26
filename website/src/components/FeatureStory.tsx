@@ -97,7 +97,7 @@ export function FeatureStory() {
                   <div className="flex items-center gap-3 text-meta font-medium">
                     <span
                       className={`tabular-nums transition-colors duration-200 ${
-                        isActive ? "text-primary" : "text-muted-foreground"
+                        isActive ? "text-accent-text" : "text-muted-foreground"
                       }`}
                     >
                       {feature.step}
@@ -135,7 +135,7 @@ export function FeatureStory() {
 
                   {/* Stacked visual on phones and tablets */}
                   <Reveal className="mt-8 lg:hidden">
-                    <MockWindow className="overflow-hidden">
+                    <MockWindow className="mock-3d overflow-hidden">
                       <Mock />
                     </MockWindow>
                   </Reveal>
@@ -145,11 +145,11 @@ export function FeatureStory() {
           </div>
 
           {/* Sticky visual stage for large screens */}
-          <div className="hidden lg:block" aria-hidden="true">
+          <div className="hidden lg:block">
             <div className="sticky top-24 flex h-[calc(100vh-7rem)] max-h-[640px] items-center">
               <div className="w-full">
                 {/* Progress: one segment per feature */}
-                <div className="mb-4 flex gap-1.5">
+                <div className="mb-4 flex gap-1.5" aria-hidden="true">
                   {features.map((feature, index) => (
                     <span
                       key={feature.id}
@@ -180,7 +180,7 @@ export function FeatureStory() {
                         transition: { duration: 0.15, ease: EASE_IN },
                       }}
                     >
-                      <MockWindow className="h-full">
+                      <MockWindow className="mock-3d h-full">
                         <ActiveMock />
                       </MockWindow>
                     </m.div>

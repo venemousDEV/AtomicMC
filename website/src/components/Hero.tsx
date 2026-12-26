@@ -1,9 +1,15 @@
+import { useRef } from "react";
 import { m, type Variants } from "motion/react";
 import { ArrowDown } from "lucide-react";
-import { download, facts, site } from "../data/content";
+import { download, site } from "../data/content";
+import { useReducedMotion } from "../hooks/useReducedMotion";
 import { EASE_OUT, staggerParent } from "../lib/motion";
+import { CtaCursor } from "./CtaCursor";
+import { HeroBackdrop } from "./HeroBackdrop";
 import { LauncherMockup } from "./LauncherMockup";
+import { OsNote } from "./OsNote";
 import { SparkCta } from "./SparkCta";
+import BlurText from "./reactbits/BlurText";
 import SplitText from "./reactbits/SplitText";
 
 const textParent = staggerParent(0.07, 0.12);
@@ -28,24 +34,16 @@ const mockEnter: Variants = {
 };
 
 export function Hero() {
+  const ctaRef = useRef<HTMLDivElement>(null);
+  const reduceMotion = useReducedMotion();
+
   return (
     <section
       aria-labelledby="hero-heading"
       className="relative overflow-hidden"
     >
-      {/* Faint orbit rings: decoration only, no color or motion needed. */}
-      <svg
-        aria-hidden="true"
-        className="pointer-events-none absolute top-[360px] left-1/2 hidden h-[900px] w-[900px] -translate-x-1/2 md:block"
-        viewBox="0 0 900 900"
-      >
-        <circle className="orbit-line" cx="450" cy="450" r="420" strokeWidth="1" opacity="0.7" />
-        <circle className="orbit-line" cx="450" cy="450" r="320" strokeWidth="1" opacity="0.55" />
-        <circle className="orbit-line" cx="450" cy="450" r="220" strokeWidth="1" opacity="0.4" />
-        <circle className="orbit-dot" cx="450" cy="30" r="5" />
-        <circle className="orbit-dot" cx="677" cy="682" r="4" />
-        <circle className="orbit-dot" cx="208" cy="258" r="3" />
-      </svg>
+      {/* Interactive dot lattice: the decorative backdrop for the whole hero. */}
+      <HeroBackdrop />
 
       <div className="relative mx-auto w-full max-w-site px-4 pt-12 pb-16 sm:px-6 sm:pt-16 lg:pt-20 lg:pb-24">
         <m.div
@@ -88,54 +86,54 @@ export function Hero() {
             />
           </h1>
 
-          <m.p
-            variants={textItem}
-            className="mt-6 max-w-[620px] text-lead text-pretty text-muted-foreground"
-          >
-            {site.subhead}
-          </m.p>
+          {reduceMotion ? (
+            <m.p
+              variants={textItem}
+              className="mt-6 max-w-[620px] text-lead text-pretty text-muted-foreground"
+            >
+              {site.subhead}
+            </m.p>
+          ) : (
+            <m.div variants={textItem} className="mt-6 w-full max-w-[620px]">
+              <BlurText
+                text={site.subhead}
+                trigger="load"
+                animateBy="words"
+                delay={35}
+                stepDuration={0.4}
+                blur={8}
+                distance={24}
+                className="justify-center text-lead text-pretty text-muted-foreground"
+              />
+            </m.div>
+          )}
 
           <m.div
+            ref={ctaRef}
             variants={textItem}
             className="mt-8 flex w-full flex-col items-center justify-center gap-3 sm:w-auto sm:flex-row"
           >
             <SparkCta className="w-full sm:w-auto" linkClassName="w-full sm:w-auto" />
-            <a href="#features" className="btn btn-secondary btn-lg w-full sm:w-auto">
+            <a
+              href="#features"
+              className="btn btn-secondary btn-lg cursor-target w-full sm:w-auto"
+            >
               See what&apos;s inside
               <ArrowDown className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </a>
+            {/* Reticle cursor for this call-to-action row only. */}
+            <CtaCursor scopeRef={ctaRef} />
           </m.div>
 
           <m.p variants={textItem} className="mt-4 text-meta text-muted-foreground">
             {download.meta} · {download.note}
           </m.p>
-
-          <m.ul
-            variants={textItem}
-            className="mt-8 flex list-none flex-wrap justify-center gap-2 p-0"
-          >
-            {facts.map((fact) => {
-              const Icon = fact.icon;
-              return (
-                <li
-                  key={fact.label}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-meta font-medium text-foreground"
-                >
-                  <Icon
-                    className="h-3.5 w-3.5 text-muted-foreground"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                  {fact.label}
-                </li>
-              );
-            })}
-          </m.ul>
+          <OsNote className="mt-2 text-center" />
         </m.div>
 
         {/* Interactive launcher preview */}
         <m.div
-          className="relative mx-auto mt-12 w-full max-w-[900px] sm:mt-14"
+          className="relative mx-auto mt-10 w-full max-w-[900px] sm:mt-12"
           variants={mockEnter}
           initial="hidden"
           animate="visible"
